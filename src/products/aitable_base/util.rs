@@ -21,9 +21,7 @@ pub(super) const COMPOSITE_VERSION: &str = "aitable.composite.v1";
 /* 错误与参数                                                          */
 /* ------------------------------------------------------------------ */
 
-pub(super) fn verr(msg: impl Into<String>) -> DtError {
-    DtError::validation(msg)
-}
+pub(super) use crate::products::common::verr;
 
 /// 响应 / 写后校验错误，`reason` 写进 `error_code`。
 pub(super) fn aerr(reason: &str, msg: impl Into<String>) -> DtError {
@@ -103,10 +101,7 @@ pub(super) fn type_name(v: &Value) -> &'static str {
     }
 }
 
-/// UTF-16 长度（dws `aitableprotocol.UTF16Length`）。
-pub(super) fn utf16_len(s: &str) -> usize {
-    s.encode_utf16().count()
-}
+pub(super) use crate::products::common::utf16_len;
 
 /// dws `aitableprotocol.ValidateFieldName`。
 pub(super) fn validate_field_name(v: &str) -> Result<(), String> {
@@ -454,21 +449,7 @@ pub(super) fn deep_contains(v: &Value, expected: &str) -> bool {
     }
 }
 
-/// JSON 值相等（数字按数值比较）。
-pub(super) fn json_eq(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
-        (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| json_eq(p, q))
-        }
-        (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len()
-                && x.iter()
-                    .all(|(k, v)| y.get(k).is_some_and(|w| json_eq(v, w)))
-        }
-        _ => a == b,
-    }
-}
+pub(super) use crate::products::common::json_eq;
 
 /// dws `declaredValueMatches`：对象按声明的键子集匹配，数组等长逐项匹配。
 pub(super) fn declared_matches(actual: &Value, expected: &Value) -> bool {

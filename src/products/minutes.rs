@@ -303,9 +303,7 @@ pub struct MinutesSetDefaultTemplateOptions {
 /* 工具函数                                                            */
 /* ------------------------------------------------------------------ */
 
-fn verr(msg: impl Into<String>) -> DtError {
-    DtError::validation(msg)
-}
+use crate::products::common::verr;
 
 fn tool_at(tool: &str) -> Option<String> {
     Some(format!("{P}/{tool}"))
@@ -378,7 +376,7 @@ fn post_write(mut r: ApiResult, f: impl FnOnce(&Value) -> DtResult<Value>) -> Ap
         Err(e) => {
             r.ok = false;
             r.error = Some(e.message.clone());
-            r.error_code = e.code.clone();
+            r.error_code = e.code;
         }
     }
     r
@@ -487,9 +485,7 @@ fn policy_of(permission: &str) -> Option<i64> {
     }
 }
 
-fn utf16_len(s: &str) -> usize {
-    s.encode_utf16().count()
-}
+use crate::products::common::utf16_len;
 
 /// dws `minutesTimeRange`：严格 RFC3339；start 不能晚于 end。
 fn rfc3339_range(start: &Option<String>, end: &Option<String>) -> DtResult<(i64, i64)> {
@@ -532,7 +528,7 @@ fn flex_range(
 
 /// dws `missingMarkdownImages`：原纪要里的 Markdown 图片引用在新纪要里必须仍然存在。
 fn missing_markdown_images(before: &str, after: &str) -> Vec<String> {
-    let re = regex::Regex::new(r"!\[[^\]]*\]\(([^)]+)\)").unwrap();
+    let re = crate::util::static_regex!(r"!\[[^\]]*\]\(([^)]+)\)");
     let remaining: HashSet<&str> = re
         .captures_iter(after)
         .map(|c| c.get(1).unwrap().as_str())
@@ -3799,7 +3795,7 @@ fn prepare_export_target(cwd: &Path, output: &str) -> DtResult<(PathBuf, String,
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(|| base.clone());
-    let mut cur = base.clone();
+    let mut cur = base;
     if let Some(prel) = rel.parent() {
         for c in prel.components() {
             cur.push(c);

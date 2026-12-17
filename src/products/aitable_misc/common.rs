@@ -91,15 +91,7 @@ pub(super) fn string_value(m: &Obj, keys: &[&str]) -> String {
         .to_string()
 }
 
-/// dws `aitabletarget.firstString`：去空白后第一个非空字符串。
-pub(super) fn first_string(m: &Obj, keys: &[&str]) -> String {
-    keys.iter()
-        .filter_map(|k| m.get(*k).and_then(Value::as_str))
-        .map(str::trim)
-        .find(|s| !s.is_empty())
-        .unwrap_or_default()
-        .to_string()
-}
+pub(super) use crate::products::common::first_str as first_string;
 
 /// dws `aitabletarget.findObjectList`：固定的集合 / 信封优先级，不搜索任意对象。
 pub(super) fn find_object_list(data: &Obj, keys: &[&str]) -> Result<Option<Vec<Obj>>, String> {
@@ -208,21 +200,7 @@ pub(super) fn find_string_by_keys(value: &Value, keys: &[&str]) -> String {
     walk(value, &set)
 }
 
-/// Go `reflect.DeepEqual` 作用于 `encoding/json` 解码结果：数字一律按 float64 比较。
-pub(super) fn json_eq(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
-        (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| json_eq(p, q))
-        }
-        (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len()
-                && x.iter()
-                    .all(|(k, v)| y.get(k).is_some_and(|w| json_eq(v, w)))
-        }
-        _ => a == b,
-    }
-}
+pub(super) use crate::products::common::json_eq;
 
 /// Go `json.Marshal(map[string]any)`：对象键按字典序排列，并转义 `<` `>` `&` 与 U+2028/U+2029。
 pub(super) fn go_marshal(v: &Value) -> String {

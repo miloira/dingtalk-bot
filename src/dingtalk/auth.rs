@@ -767,7 +767,7 @@ fn apply_token_response(base: &TokenData, body: &str) -> DtResult<TokenData> {
         let msg = if r.error_msg.is_empty() {
             "token 接口没有返回 accessToken".to_string()
         } else {
-            r.error_msg.clone()
+            r.error_msg
         };
         let err = if code == "invalidParameter.authCode.notFound" {
             DtError::auth(format!("刷新令牌已失效，需要重新登录（{msg}）"))
@@ -980,10 +980,38 @@ impl Session {
             .map_err(|e| DtError::api(e.to_string()))?
     }
 
+    /// 刷新放在独立任务里跑：服务端一旦轮换 refresh token，旧的就作废了，
+    /// 调用方 future 被取消（如外层 `timeout`）也必须把新 token 写回存储。
     async fn refresh_locked(&self, rejected: Option<&str>) -> DtResult<LoadedToken> {
+        let job = RefreshJob {
+            cfg: self.cfg.clone(),
+            selector: self.selector.clone(),
+            http: self.http.clone(),
+            rejected: rejected.map(str::to_string),
+        };
+        tokio::spawn(job.run())
+            .await
+            .map_err(|e| DtError::api(format!("刷新任务异常退出: {e}")))?
+    }
+}
+
+struct RefreshJob {
+    cfg: PathBuf,
+    selector: Option<String>,
+    http: reqwest::Client,
+    rejected: Option<String>,
+}
+
+impl RefreshJob {
+    async fn run(self) -> DtResult<LoadedToken> {
         let _lock = DataLock::acquire_async(self.cfg.clone()).await?;
         // 拿到锁后重读：另一个进程（dws）可能刚刷新过
-        let loaded = self.load().await?;
+        let cfg = self.cfg.clone();
+        let sel = self.selector.clone();
+        let loaded = tokio::task::spawn_blocking(move || load_token(&cfg, sel.as_deref()))
+            .await
+            .map_err(|e| DtError::api(e.to_string()))??;
+        let rejected = self.rejected.as_deref();
         let usable =
             loaded.token.access_valid() && rejected.is_none_or(|r| r != loaded.token.access_token);
         if usable {
@@ -1013,12 +1041,28 @@ impl Session {
             }
         }
         let nt = result?;
-        let cfg = self.cfg.clone();
-        let l2 = loaded.clone();
-        let nt2 = nt.clone();
-        tokio::task::spawn_blocking(move || publish_refreshed(&cfg, &l2, &nt2))
-            .await
-            .map_err(|e| DtError::api(e.to_string()))??;
+        // 旧 refresh token 已作废：写回失败时重试，仍失败也返回新 token，
+        // 至少保证本进程在 access token 有效期内可用。
+        let mut last_err = None;
+        for attempt in 0..3u64 {
+            if attempt > 0 {
+                tokio::time::sleep(Duration::from_millis(200 * attempt)).await;
+            }
+            let cfg = self.cfg.clone();
+            let l2 = loaded.clone();
+            let nt2 = nt.clone();
+            match tokio::task::spawn_blocking(move || publish_refreshed(&cfg, &l2, &nt2)).await {
+                Ok(Ok(())) => {
+                    last_err = None;
+                    break;
+                }
+                Ok(Err(e)) => last_err = Some(e.to_string()),
+                Err(e) => last_err = Some(e.to_string()),
+            }
+        }
+        if let Some(e) = last_err {
+            eprintln!("[auth:warn] 新 token 写回存储失败，仅保存在内存中（重启后需重新登录）: {e}");
+        }
         Ok(LoadedToken {
             token: nt,
             ..loaded

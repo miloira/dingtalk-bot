@@ -192,16 +192,7 @@ fn type_name(v: Option<&Value>) -> &'static str {
     }
 }
 
-fn first_str(o: &Obj, keys: &[&str]) -> String {
-    for k in keys {
-        if let Some(Value::String(s)) = o.get(*k) {
-            if !s.trim().is_empty() {
-                return s.trim().to_string();
-            }
-        }
-    }
-    String::new()
-}
+use crate::products::common::first_str;
 
 /// dws `responsecheck.RequireSuccess`。
 fn require_success(data: &Value) -> DtResult<&Obj> {

@@ -424,8 +424,20 @@ impl DingTalkBot {
         if !o.no_enrich && !raw.is_empty() {
             let ids: Vec<String> = raw.iter().map(stable_message_id).collect();
             let mut details: HashMap<String, Value> = HashMap::new();
-            for chunk in ids.chunks(50) {
-                match self.caller().call("im", "list_messages_by_ids", json!({ "openMsgIds": chunk })).await {
+            // 各批互不依赖：并发请求，结果按批次顺序处理（缺失判断依赖之前批次的结果）
+            let chunks: Vec<&[String]> = ids.chunks(50).collect();
+            let results: Vec<_> = {
+                use futures_util::StreamExt;
+                futures_util::stream::iter(chunks.iter().map(|chunk| {
+                    self.caller()
+                        .call("im", "list_messages_by_ids", json!({ "openMsgIds": chunk }))
+                }))
+                .buffered(4)
+                .collect()
+                .await
+            };
+            for (chunk, res) in chunks.iter().zip(results) {
+                match res {
                     Ok(d) => {
                         for m in chatmsg::search_items(&d) {
                             details.insert(stable_message_id(&m), m);

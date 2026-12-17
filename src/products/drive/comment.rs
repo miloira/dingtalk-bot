@@ -422,10 +422,7 @@ fn node_space(node: &str, space: &Option<String>) -> DtResult<(String, Option<St
     Ok((n, s))
 }
 
-/// UTF-16 长度（dws `fileCommentUTF16Length`）。
-fn utf16_len(s: &str) -> usize {
-    s.encode_utf16().count()
-}
+use crate::products::common::utf16_len;
 
 impl DingTalkBot {
     async fn comment_write(&self, label: &str, tool: &str, a: DtResult<Value>) -> ApiResult {

@@ -161,7 +161,7 @@ fn fail_at(tool: &str, e: DtError) -> ApiResult {
 fn after_write_fail(mut r: ApiResult, e: DtError) -> ApiResult {
     r.ok = false;
     r.error = Some(e.message.clone());
-    r.error_code = e.code.clone();
+    r.error_code = e.code;
     r
 }
 

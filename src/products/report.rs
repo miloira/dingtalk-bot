@@ -1324,7 +1324,7 @@ impl DingTalkBot {
                 return ApiResult {
                     ok: false,
                     error: Some(e.message.clone()),
-                    error_code: e.code.clone(),
+                    error_code: e.code,
                     ..r
                 };
             }

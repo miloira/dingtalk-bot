@@ -49,6 +49,9 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 /// 客户端 WS ping 间隔，用来尽早发现半开连接。
 const CLIENT_PING: Duration = Duration::from_secs(60);
 const DEDUP_CAPACITY: usize = 8192;
+/// 订阅刚建立、路由还没写入时到达的事件最多缓存这么多条、这么久。
+const PENDING_CAP: usize = 64;
+const PENDING_TTL: Duration = Duration::from_secs(5);
 const CLI_VERSION: &str = "unknown";
 
 /// 已解析的监听目标（姓名 / 群名需要先用 resolver 解析成 ID）。
@@ -1775,6 +1778,9 @@ async fn run_connection(
     let mut handled = false;
     let mut ping = tokio::time::interval(CLIENT_PING);
     ping.tick().await;
+    // 空闲计时以"最后一次收到任何帧（含 Pong）"为准；客户端发 ping 不重置它。
+    let idle = tokio::time::sleep(IDLE_TIMEOUT);
+    tokio::pin!(idle);
     loop {
         let next = tokio::select! {
             _ = stop.changed() => {
@@ -1787,19 +1793,21 @@ async fn run_connection(
                 }
                 continue;
             }
-            r = tokio::time::timeout(IDLE_TIMEOUT, stream.next()) => r,
+            _ = &mut idle => return (handled, DtError::network("Stream 长时间无数据")),
+            r = stream.next() => r,
         };
         let msg = match next {
-            Err(_) => return (handled, DtError::network("Stream 长时间无数据")),
-            Ok(None) => return (handled, DtError::network("Stream 连接已关闭")),
-            Ok(Some(Err(e))) => {
+            None => return (handled, DtError::network("Stream 连接已关闭")),
+            Some(Err(e)) => {
                 return (
                     handled,
                     DtError::network(format!("Stream 读取失败: {}", redact_ws(&e.to_string()))),
                 )
             }
-            Ok(Some(Ok(m))) => m,
+            Some(Ok(m)) => m,
         };
+        idle.as_mut()
+            .reset(tokio::time::Instant::now() + IDLE_TIMEOUT);
         let text = match msg {
             WsMessage::Text(t) => t,
             WsMessage::Close(_) => return (handled, DtError::network("服务端关闭了 Stream")),
@@ -1864,11 +1872,13 @@ pub async fn run_stream(
             backoff = RECONNECT_MIN;
         }
         let delay = if retryable(&err) {
+            // 加抖动：服务端整体重启时，多个实例不会在同一时刻一起重连
+            let wait = crate::util::jitter(backoff);
             let _ = states.send(StreamState::Reconnecting {
                 reason: err.to_string(),
-                delay: backoff,
+                delay: wait,
             });
-            backoff
+            wait
         } else {
             let _ = states.send(StreamState::Fatal(err.to_string()));
             Duration::from_secs(60)
@@ -1911,10 +1921,98 @@ struct Route {
     include_voip_sdk_token: bool,
 }
 
+fn route_for(routes: &Mutex<HashMap<String, Route>>, raw: &RawEvent) -> Option<Route> {
+    let r = routes.lock().unwrap();
+    if raw.subscribe_id.is_empty() {
+        r.values().find(|x| x.event_key == raw.event_type).cloned()
+    } else {
+        r.get(&raw.subscribe_id)
+            .filter(|x| raw.event_type.is_empty() || x.event_key == raw.event_type)
+            .cloned()
+    }
+}
+
+fn deliver(
+    dedup: &mut Dedup,
+    out: &mpsc::UnboundedSender<HubEvent>,
+    raw: RawEvent,
+    route: Route,
+) {
+    if dedup.seen(&raw.dedup_key()) {
+        return;
+    }
+    let projected = if route.flatten {
+        project_with(&raw, route.include_voip_sdk_token)
+    } else {
+        Ok(transport_record(&raw, route.include_voip_sdk_token))
+    };
+    match projected {
+        Ok(record) => {
+            let _ = out.send(HubEvent::Record {
+                listener: route.listener,
+                kind: route.kind,
+                record,
+            });
+        }
+        Err(e) => {
+            let _ = out.send(HubEvent::Warn(format!(
+                "事件投影失败 event_id={} type={}: {e}",
+                raw.event_id, raw.event_type
+            )));
+        }
+    }
+}
+
+/// 事件消费循环：去重 → 按订阅路由 → 投影 → 发给 Hub 的输出。
+///
+/// 服务端可能在 create_subscription 返回、路由写入之前就推事件（这时已 ACK，不会重投）。
+/// 查不到路由的事件先缓存（最多 [`PENDING_CAP`] 条、[`PENDING_TTL`]），路由更新后重放；
+/// 去重只在真正投递时记账，免得重放被当成重复。
+async fn consume_events(
+    mut erx: mpsc::UnboundedReceiver<RawEvent>,
+    routes: Arc<Mutex<HashMap<String, Route>>>,
+    routes_changed: Arc<tokio::sync::Notify>,
+    out: mpsc::UnboundedSender<HubEvent>,
+    dedup_cap: usize,
+) {
+    let mut dedup = Dedup::new(dedup_cap);
+    let mut pending: VecDeque<(tokio::time::Instant, RawEvent)> = VecDeque::new();
+    loop {
+        tokio::select! {
+            raw = erx.recv() => {
+                let Some(raw) = raw else { break };
+                match route_for(&routes, &raw) {
+                    Some(route) => deliver(&mut dedup, &out, raw, route),
+                    None => {
+                        if pending.len() >= PENDING_CAP {
+                            pending.pop_front();
+                        }
+                        pending.push_back((tokio::time::Instant::now(), raw));
+                    }
+                }
+            }
+            _ = routes_changed.notified() => {}
+        }
+        if !pending.is_empty() {
+            let now = tokio::time::Instant::now();
+            for (at, raw) in std::mem::take(&mut pending) {
+                if now.duration_since(at) > PENDING_TTL {
+                    continue;
+                }
+                match route_for(&routes, &raw) {
+                    Some(route) => deliver(&mut dedup, &out, raw, route),
+                    None => pending.push_back((at, raw)),
+                }
+            }
+        }
+    }
+}
+
 /// 一个身份共用一条 Stream 连接；每个监听（ListenSpec）往里加自己的订阅。
 pub struct EventHub {
     client: Arc<EventClient>,
     routes: Arc<Mutex<HashMap<String, Route>>>,
+    routes_changed: Arc<tokio::sync::Notify>,
     out: mpsc::UnboundedSender<HubEvent>,
     stop_tx: watch::Sender<bool>,
     started: Mutex<bool>,
@@ -1933,6 +2031,7 @@ impl EventHub {
             Arc::new(EventHub {
                 client,
                 routes: Arc::new(Mutex::new(HashMap::new())),
+                routes_changed: Arc::new(tokio::sync::Notify::new()),
                 out,
                 stop_tx,
                 started: Mutex::new(false),
@@ -1944,6 +2043,16 @@ impl EventHub {
 
     pub fn client(&self) -> &Arc<EventClient> {
         &self.client
+    }
+
+    /// 是否已 `shutdown`。
+    pub fn is_stopped(&self) -> bool {
+        *self.stop_tx.borrow()
+    }
+
+    /// 订阅停止信号：`shutdown` 后值变为 true。
+    pub fn stop_signal(&self) -> watch::Receiver<bool> {
+        self.stop_tx.subscribe()
     }
 
     /// 取消上次遗留的订阅（读 state_file）。
@@ -1965,11 +2074,14 @@ impl EventHub {
 
     fn persist(&self) {
         let Some(f) = &self.state_file else { return };
-        let ids: Vec<String> = self.routes.lock().unwrap().keys().cloned().collect();
+        // 持锁写：并发 subscribe 时旧快照不会后写覆盖新快照（文件很小，持锁时间很短）
+        let routes = self.routes.lock().unwrap();
+        let ids: Vec<&String> = routes.keys().collect();
         if ids.is_empty() {
             let _ = std::fs::remove_file(f);
-        } else {
-            let _ = std::fs::write(f, serde_json::to_string(&ids).unwrap());
+        } else if let Ok(s) = serde_json::to_string(&ids) {
+            // 原子替换：写到一半崩溃不会留下解析不了的文件，下次仍能清理遗留订阅
+            let _ = super::auth::atomic_write(f, s.as_bytes());
         }
     }
 
@@ -1980,7 +2092,7 @@ impl EventHub {
             return;
         }
         *started = true;
-        let (etx, mut erx) = mpsc::unbounded_channel::<RawEvent>();
+        let (etx, erx) = mpsc::unbounded_channel::<RawEvent>();
         let (stx, mut srx) = mpsc::unbounded_channel::<StreamState>();
         tokio::spawn(run_stream(
             self.client.clone(),
@@ -1994,52 +2106,17 @@ impl EventHub {
                 let _ = out.send(HubEvent::State(s));
             }
         });
-        let out = self.out.clone();
-        let routes = self.routes.clone();
-        tokio::spawn(async move {
-            let mut dedup = Dedup::new(
-                std::env::var("DWS_EVENT_DEDUP_LRU")
-                    .ok()
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(DEDUP_CAPACITY),
-            );
-            while let Some(raw) = erx.recv().await {
-                if dedup.seen(&raw.dedup_key()) {
-                    continue;
-                }
-                let route = {
-                    let r = routes.lock().unwrap();
-                    if raw.subscribe_id.is_empty() {
-                        r.values().find(|x| x.event_key == raw.event_type).cloned()
-                    } else {
-                        r.get(&raw.subscribe_id)
-                            .filter(|x| raw.event_type.is_empty() || x.event_key == raw.event_type)
-                            .cloned()
-                    }
-                };
-                let Some(route) = route else { continue };
-                let projected = if route.flatten {
-                    project_with(&raw, route.include_voip_sdk_token)
-                } else {
-                    Ok(transport_record(&raw, route.include_voip_sdk_token))
-                };
-                match projected {
-                    Ok(record) => {
-                        let _ = out.send(HubEvent::Record {
-                            listener: route.listener,
-                            kind: route.kind,
-                            record,
-                        });
-                    }
-                    Err(e) => {
-                        let _ = out.send(HubEvent::Warn(format!(
-                            "事件投影失败 event_id={} type={}: {e}",
-                            raw.event_id, raw.event_type
-                        )));
-                    }
-                }
-            }
-        });
+        let dedup_cap = std::env::var("DWS_EVENT_DEDUP_LRU")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(DEDUP_CAPACITY);
+        tokio::spawn(consume_events(
+            erx,
+            self.routes.clone(),
+            self.routes_changed.clone(),
+            self.out.clone(),
+            dedup_cap,
+        ));
     }
 
     /// 为一个监听创建订阅。任何一个失败都会逆序回滚已创建的。
@@ -2066,6 +2143,7 @@ impl EventHub {
                         },
                     );
                     created.push(id);
+                    self.routes_changed.notify_one();
                     self.persist();
                 }
                 Err(e) => {
@@ -2412,5 +2490,45 @@ mod tests {
         assert!(!d.seen("b"));
         assert!(!d.seen("c"));
         assert!(!d.seen("a"));
+    }
+
+    /// 路由写入前到达的事件：路由就绪后重放一次，重复投递仍被去重。
+    #[tokio::test]
+    async fn events_before_route_are_replayed_once() {
+        let (etx, erx) = mpsc::unbounded_channel();
+        let (otx, mut orx) = mpsc::unbounded_channel();
+        let routes: Arc<Mutex<HashMap<String, Route>>> = Default::default();
+        let changed = Arc::new(tokio::sync::Notify::new());
+        tokio::spawn(consume_events(erx, routes.clone(), changed.clone(), otx, 16));
+        let raw = RawEvent {
+            event_id: "e1".into(),
+            event_type: "k".into(),
+            subscribe_id: "s1".into(),
+            data: "{}".into(),
+            ..Default::default()
+        };
+        etx.send(raw.clone()).unwrap();
+        etx.send(raw).unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert!(orx.try_recv().is_err(), "路由就绪前不应投递");
+
+        routes.lock().unwrap().insert(
+            "s1".into(),
+            Route {
+                listener: 7,
+                kind: "x".into(),
+                event_key: "k".into(),
+                flatten: false,
+                include_voip_sdk_token: false,
+            },
+        );
+        changed.notify_one();
+        let ev = tokio::time::timeout(Duration::from_secs(1), orx.recv())
+            .await
+            .expect("应重放缓存的事件")
+            .unwrap();
+        assert!(matches!(ev, HubEvent::Record { listener: 7, .. }));
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert!(orx.try_recv().is_err(), "重复事件应被去重");
     }
 }

@@ -1533,7 +1533,7 @@ impl DingTalkBot {
             .await
             .map_err(|e| DtError::api(format!("回读校验失败: {}", e.message)))?;
         let csv = s_of(unwrap_result(&v), "csv");
-        let re = regex::Regex::new(r"\[row=\d+\]\s*").unwrap();
+        let re = crate::util::static_regex!(r"\[row=\d+\]\s*");
         let stripped: String = re
             .replace_all(&csv, "")
             .chars()

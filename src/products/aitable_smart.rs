@@ -72,14 +72,7 @@ fn valid_id(v: &str) -> bool {
     !v.is_empty() && v.len() <= 512 && !v.contains(['/', '?', '#']) && v.chars().all(|c| c as u32 > 0x20 && c as u32 != 0x7f)
 }
 
-fn first_string(m: &Map<String, Value>, keys: &[&str]) -> String {
-    keys.iter()
-        .filter_map(|k| m.get(*k).and_then(Value::as_str))
-        .map(str::trim)
-        .find(|s| !s.is_empty())
-        .unwrap_or_default()
-        .to_string()
-}
+use crate::products::common::first_str as first_string;
 
 /// dws `findObjectList`：按候选键找对象数组，可以穿过嵌套对象和 data / result / response 包装。
 /// `Ok(None)` = 没找到集合；集合里有非对象项或字段类型不对返回错误。

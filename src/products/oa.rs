@@ -107,7 +107,7 @@ pub(crate) mod common {
             Err(e) => ApiResult {
                 ok: false,
                 error: Some(e.message.clone()),
-                error_code: e.code.clone(),
+                error_code: e.code,
                 ..r
             },
         }
@@ -440,17 +440,7 @@ fn require_collection<'a>(data: &'a Value, path: &str) -> DtResult<Vec<&'a Obj>>
         .collect()
 }
 
-fn first_string(m: &Obj, keys: &[&str]) -> String {
-    keys.iter()
-        .find_map(|k| {
-            m.get(*k)
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-        })
-        .unwrap_or_default()
-        .to_string()
-}
+use crate::products::common::first_str as first_string;
 
 /// dws `oaScalarString`：字符串去空白、数字转文本，其余为空。
 fn scalar_string(v: Option<&Value>) -> String {
@@ -1764,7 +1754,7 @@ fn after_write_err(r: ApiResult, e: DtError) -> ApiResult {
     ApiResult {
         ok: false,
         error: Some(e.message.clone()),
-        error_code: e.code.clone(),
+        error_code: e.code,
         ..r
     }
 }
@@ -2779,9 +2769,12 @@ impl DingTalkBot {
         const PRODUCT: &str = "dingtalk-file";
         const T: &str = "upload_media";
         const BIZ: &str = "approval_image";
-        let img = required(file, "file")
+        let img = match required(file, "file")
             .and_then(|f| files::safe_input_path(&self.options().cwd, &f))
-            .and_then(|abs| files::prepare_image(&abs));
+        {
+            Ok(abs) => files::prepare_image_async(abs).await,
+            Err(e) => Err(e),
+        };
         let img = match img {
             Ok(i) => i,
             Err(e) => return fail(PRODUCT, T, e),

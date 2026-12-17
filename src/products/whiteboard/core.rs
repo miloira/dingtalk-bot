@@ -115,8 +115,8 @@ pub struct UpdateTarget {
     pub request_id: Option<String>,
 }
 
-pub(crate) fn request_id_re() -> Regex {
-    Regex::new(r"^[A-Za-z0-9._:-]{1,128}$").unwrap()
+pub(crate) fn request_id_re() -> &'static Regex {
+    crate::util::static_regex!(r"^[A-Za-z0-9._:-]{1,128}$")
 }
 
 /// dws `whiteboard.BuildUpdateCall`。`nodes_json` 为已校验节点数组的 JSON 文本。
@@ -762,7 +762,7 @@ pub fn canonical_source_digest(nodes: &[Obj]) -> String {
 pub fn check_expected_digest(expected: Option<&str>, p: &ParsedUpdate) -> DtResult<()> {
     let Some(e) = expected else { return Ok(()) };
     let e = e.trim();
-    if !Regex::new(r"^sha256:[0-9a-fA-F]{64}$").unwrap().is_match(e) {
+    if !crate::util::static_regex!(r"^sha256:[0-9a-fA-F]{64}$").is_match(e) {
         return Err(
             verr("--expected-source-digest 必须是 sha256:<64位十六进制> 格式")
                 .with_code("invalid_expected_source_digest"),

@@ -37,9 +37,7 @@ pub(crate) fn rerr(_op: &str, reason: &str, msg: impl Into<String>) -> DtError {
     DtError::api(msg).with_code(reason)
 }
 
-pub(crate) fn verr(msg: impl Into<String>) -> DtError {
-    DtError::validation(msg)
-}
+pub(crate) use crate::products::common::verr;
 
 /// 把流程结果变成 `ApiResult`（`tool` = `op`，如 `drive/list_files`）。
 pub(crate) fn finish(op: &str, r: FResult<Value>) -> ApiResult {
@@ -89,17 +87,7 @@ pub(crate) fn obj(v: &Value) -> Obj {
     v.as_object().cloned().unwrap_or_default()
 }
 
-/// 第一个去空白后非空的字符串字段（只认字符串）。dws `firstString`。
-pub(crate) fn first_string(m: &Obj, keys: &[&str]) -> String {
-    for k in keys {
-        if let Some(Value::String(s)) = m.get(*k) {
-            if !s.trim().is_empty() {
-                return s.trim().to_string();
-            }
-        }
-    }
-    String::new()
-}
+pub(crate) use crate::products::common::first_str as first_string;
 
 /// 先本层，再 `result` / `data` 一层。dws `nestedString`。
 pub(crate) fn nested_string(m: &Obj, keys: &[&str]) -> String {

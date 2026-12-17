@@ -8,6 +8,17 @@ use serde_json::Value;
 /// 处理链使用的装箱 Future。
 pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
+/// 字面量正则：进程内只编译一次，返回 `&'static Regex`。
+/// 用在函数体里代替每次调用都 `Regex::new(...)`。
+macro_rules! static_regex {
+    ($pat:expr) => {{
+        static RE: std::sync::LazyLock<regex::Regex> =
+            std::sync::LazyLock::new(|| regex::Regex::new($pat).expect("内置正则"));
+        &*RE
+    }};
+}
+pub(crate) use static_regex;
+
 #[cfg(windows)]
 pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -65,6 +76,12 @@ pub fn pid_alive(pid: u32) -> bool {
     }
 }
 
+/// 退避抖动：返回 `d` 的 50%~100% 之间的随机时长。
+/// 服务端整体重启时，多个实例不会在同一时刻一起重连。
+pub fn jitter(d: std::time::Duration) -> std::time::Duration {
+    let r = (uuid::Uuid::new_v4().as_u128() % 1000) as f64 / 1000.0;
+    d.mul_f64(0.5 + r * 0.5)
+}
 /// 解析 JSON，失败返回 None。
 pub fn try_json(s: &str) -> Option<Value> {
     let t = s.trim();

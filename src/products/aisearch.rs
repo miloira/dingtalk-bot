@@ -243,7 +243,7 @@ fn natural_range(raw: &str, now: Dt) -> Option<(Dt, Dt)> {
         }
         _ => {}
     }
-    let re = regex::Regex::new(r"^(?:最近|近)([一二三四五六七八九十0-9]+)天$").unwrap();
+    let re = crate::util::static_regex!(r"^(?:最近|近)([一二三四五六七八九十0-9]+)天$");
     let c = re.captures(raw)?;
     let days = cn_number(&c[1]).filter(|d| *d > 0)?;
     Some((day_start(now) - Duration::days(days - 1), now))
@@ -318,7 +318,7 @@ fn task_id_from_url(raw: &str) -> String {
             }
         }
     }
-    let re = regex::Regex::new(r"[?&]taskId=([^&#]+)").unwrap();
+    let re = crate::util::static_regex!(r"[?&]taskId=([^&#]+)");
     re.captures(&decoded)
         .map(|c| c[1].to_string())
         .unwrap_or_default()

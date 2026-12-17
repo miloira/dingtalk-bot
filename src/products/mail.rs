@@ -1107,11 +1107,9 @@ async fn post_attachment(url: &str, f: &Attach) -> DtResult<()> {
         .await
         .map_err(|e| DtError::validation(format!("打开文件失败: {e}")))?;
     let body = reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(file));
-    let resp = reqwest::Client::builder()
-        .timeout(MAIL_HTTP_TIMEOUT)
-        .build()
-        .map_err(|e| DtError::network(e.to_string()))?
+    let resp = crate::dingtalk::files::transfer_http()?
         .post(url)
+        .timeout(MAIL_HTTP_TIMEOUT)
         .header("Content-Type", "application/octet-stream")
         .header("Content-Length", f.size.to_string())
         .body(body)
@@ -1163,7 +1161,7 @@ fn write_atomic(dest: &Path, data: &[u8], overwrite: bool) -> DtResult<()> {
     std::fs::write(&tmp, data)
         .map_err(|e| DtError::validation(format!("写入临时文件失败: {e}")))?;
     let r = if overwrite {
-        std::fs::rename(&tmp, dest).map_err(|e| DtError::validation(format!("重命名文件失败: {e}")))
+        rename_retry(&tmp, dest).map_err(|e| DtError::validation(format!("重命名文件失败: {e}")))
     } else {
         match std::fs::hard_link(&tmp, dest) {
             Ok(()) => Ok(()),
@@ -1177,6 +1175,20 @@ fn write_atomic(dest: &Path, data: &[u8], overwrite: bool) -> DtResult<()> {
     };
     let _ = std::fs::remove_file(&tmp);
     r
+}
+
+/// Windows 上覆盖刚写过的文件时，杀毒/索引服务可能短暂占用目标，rename 返回拒绝访问；重试几次。
+fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut attempt = 0;
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && attempt < 10 => {
+                attempt += 1;
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            r => return r,
+        }
+    }
 }
 
 /* ---------------- 批量查员工（dws mail_user_batch.go） ---------------- */
@@ -3686,7 +3698,7 @@ fn verified(r: ApiResult, v: DtResult<Value>) -> ApiResult {
         Err(e) => ApiResult {
             ok: false,
             error: Some(format!("写入已提交，但读回核对失败：{}", e.message)),
-            error_code: e.code.clone(),
+            error_code: e.code,
             data: Some(json!({ "receipt": r.data })),
             ..r
         },

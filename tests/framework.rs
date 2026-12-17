@@ -589,3 +589,46 @@ async fn own_reply_coming_back_is_skipped_as_echo() {
     assert_eq!(calls.lock().unwrap().len(), 2);
     assert_eq!(dir_eq(&logs, "skip", "reason"), ["self-echo"]);
 }
+
+/// 一个 on() 回调 panic 不能影响其他订阅者，也不能把 panic 传给 emit 的调用方。
+#[test]
+fn emit_isolates_panicking_subscriber() {
+    let (caller, _) = mock(|_, _, _| Ok(json!({})));
+    let bot = DingTalkBot::with_caller(opts(true), caller);
+    let hits = Arc::new(AtomicUsize::new(0));
+    bot.on(|_| panic!("boom"));
+    let h = hits.clone();
+    bot.on(move |_| {
+        h.fetch_add(1, Ordering::SeqCst);
+    });
+    bot.emit(&BotEvent::Error("x".into()));
+    bot.emit(&BotEvent::Error("y".into()));
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+}
+
+/// 日志由后台线程写入：flush_logs 后文件里按顺序有全部记录。
+#[test]
+fn log_lines_written_in_order_after_flush() {
+    let dir = std::env::temp_dir().join(format!("dingtalk-bot-log-{}", uuid::Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (caller, _) = mock(|_, _, _| Ok(json!({})));
+    let bot = DingTalkBot::with_caller(
+        BotOptions {
+            log_dir: Some(dir.clone()),
+            ..Default::default()
+        },
+        caller,
+    );
+    for i in 0..200 {
+        bot.log(json!({ "dir": "in", "n": i }));
+    }
+    bot.flush_logs();
+    let mut lines = Vec::new();
+    for e in std::fs::read_dir(&dir).unwrap() {
+        let text = std::fs::read_to_string(e.unwrap().path()).unwrap();
+        lines.extend(text.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()));
+    }
+    let ns: Vec<i64> = lines.iter().map(|r| r["n"].as_i64().unwrap()).collect();
+    assert_eq!(ns, (0..200).collect::<Vec<_>>());
+    let _ = std::fs::remove_dir_all(&dir);
+}

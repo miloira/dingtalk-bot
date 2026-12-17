@@ -659,9 +659,7 @@ fn validate_reaction(v: &str) -> DtResult<()> {
     Ok(())
 }
 
-fn utf16_len(s: &str) -> usize {
-    s.encode_utf16().count()
-}
+use crate::products::common::utf16_len;
 
 /// dws `sliceUTF16Range`：拒绝切开代理对。
 fn slice_utf16(text: &str, start: i64, end: i64) -> Option<String> {

@@ -22,9 +22,7 @@ pub(crate) const SERVICE_PAGE: usize = 20;
 /// 普通扫描的大页。
 pub(crate) const SCAN_PAGE: usize = 100;
 
-pub(crate) fn verr(msg: impl Into<String>) -> DtError {
-    DtError::validation(msg)
-}
+pub(crate) use crate::products::common::verr;
 
 /// 响应 / 流程错误：`error_code` 为 dws 的 reason。
 pub(crate) fn rerr(reason: &str, msg: impl Into<String>) -> DtError {
@@ -167,10 +165,9 @@ pub(crate) fn validate_client_token(v: &str) -> DtResult<()> {
     if v.is_empty() {
         return Ok(());
     }
-    let re = regex::Regex::new(
-        r"(?i)^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-    )
-    .expect("uuid regex");
+    let re = crate::util::static_regex!(
+        r"(?i)^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    );
     if re.is_match(v) {
         Ok(())
     } else {

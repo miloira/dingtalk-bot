@@ -1094,62 +1094,75 @@ pub fn parse_time_ms(v: &Value) -> Option<i64> {
 /// reaction 补查（`im/list_message_emotion_replies`，每批 20）。直接改写 rows 的 `emotionReplyList`。
 /// 返回 (请求次数, 失败列表)。
 pub async fn enrich_reactions(caller: &dyn ToolCaller, rows: &mut [Value]) -> (usize, Vec<Value>) {
+    use futures_util::StreamExt;
+    // 消息 ID → 行下标（保持首次出现顺序），避免对每个 ID 都扫一遍全部行
     let mut ids: Vec<String> = Vec::new();
-    for r in rows.iter() {
+    let mut idx: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, r) in rows.iter().enumerate() {
         let id = stable_message_id(r);
-        if !id.is_empty() && !ids.contains(&id) {
-            ids.push(id);
+        if id.is_empty() {
+            continue;
         }
+        idx.entry(id.clone())
+            .or_insert_with(|| {
+                ids.push(id);
+                Vec::new()
+            })
+            .push(i);
     }
+    let batches: Vec<&[String]> = ids.chunks(20).collect();
+    // 各批互不依赖：最多 ENRICH_CONCURRENCY 个并发预取，结果仍按批次顺序处理；
+    // 某批失败即停止（与串行时一致），未消费的预取随 stream 丢弃。
+    let mut results = futures_util::stream::iter(batches.iter().map(|batch| {
+        caller.call(
+            "im",
+            "list_message_emotion_replies",
+            json!({ "openMessageIds": batch }),
+        )
+    }))
+    .buffered(ENRICH_CONCURRENCY);
     let mut failures = Vec::new();
     let mut requests = 0;
-    for batch in ids.chunks(20) {
+    for batch in &batches {
+        let Some(resp) = results.next().await else { break };
         requests += 1;
-        let resp = caller
-            .call(
-                "im",
-                "list_message_emotion_replies",
-                json!({ "openMessageIds": batch }),
-            )
-            .await;
         let coll = resp.ok().as_ref().and_then(mget_collection);
         let Some(coll) = coll else {
             failures.push(json!({ "stage": "reaction", "messageIds": batch, "reason": "lookup_failed_or_unknown" }));
             break;
         };
-        for id in batch {
-            let Some(hit) = coll.iter().find(|x| stable_message_id(x) == *id) else {
+        // 同一 ID 返回多条时取第一条（与 iter().find 一致）
+        let mut by_id: HashMap<String, &Value> = HashMap::new();
+        for x in &coll {
+            by_id.entry(stable_message_id(x)).or_insert(x);
+        }
+        for id in batch.iter() {
+            let Some(hit) = by_id.get(id) else {
                 failures.push(
                     json!({ "stage": "reaction", "messageId": id, "reason": "not_returned" }),
                 );
                 continue;
             };
-            match hit.get("emotionReplyList") {
-                Some(Value::Array(a)) if a.iter().all(Value::is_object) => {
-                    for r in rows.iter_mut() {
-                        if stable_message_id(r) == *id {
-                            if let Some(o) = r.as_object_mut() {
-                                o.insert("emotionReplyList".into(), Value::Array(a.clone()));
-                            }
-                        }
-                    }
+            let list = match hit.get("emotionReplyList") {
+                Some(Value::Array(a)) if a.iter().all(Value::is_object) => Value::Array(a.clone()),
+                Some(Value::Null) | None => json!([]),
+                _ => {
+                    failures.push(json!({ "stage": "reaction", "messageId": id, "reason": "response_shape_unknown" }));
+                    continue;
                 }
-                Some(Value::Null) | None => {
-                    for r in rows.iter_mut() {
-                        if stable_message_id(r) == *id {
-                            if let Some(o) = r.as_object_mut() {
-                                o.insert("emotionReplyList".into(), json!([]));
-                            }
-                        }
-                    }
+            };
+            for &i in &idx[id] {
+                if let Some(o) = rows[i].as_object_mut() {
+                    o.insert("emotionReplyList".into(), list.clone());
                 }
-                _ => failures.push(json!({ "stage": "reaction", "messageId": id, "reason": "response_shape_unknown" })),
             }
         }
     }
     (requests, failures)
 }
 
+/// 补查时同时在途的只读请求数。
+const ENRICH_CONCURRENCY: usize = 4;
 pub const THREAD_PER_LIMIT: usize = 10;
 pub const THREAD_TOTAL_LIMIT: usize = 500;
 pub const THREAD_REQUEST_LIMIT: usize = 50;
@@ -1172,6 +1185,43 @@ pub async fn enrich_details(
     let mut complete = true;
     let mut thread_parents = 0usize;
     if !no_threads {
+        use futures_util::StreamExt;
+        // 预取：按首次出现顺序列出最多 THREAD_REQUEST_LIMIT 个话题，最多 ENRICH_CONCURRENCY 个并发请求。
+        // 下面的循环仍按原顺序逐个消费结果，限额、遇错即停等逻辑不变；
+        // 提前停止时未消费的预取随 stream 丢弃（都是只读请求）。
+        let mut planned: Vec<(String, String, String)> = Vec::new();
+        let mut planned_keys: HashSet<String> = HashSet::new();
+        for r in rows.iter() {
+            if planned.len() >= THREAD_REQUEST_LIMIT {
+                break;
+            }
+            let Some(tid) = thread_id(r).map(scalar_string).filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            let cid = conversation_id(r).map(scalar_string).unwrap_or_default();
+            let key = format!("{cid}\0{tid}");
+            if !cid.is_empty() && planned_keys.insert(key.clone()) {
+                planned.push((key, cid, tid));
+            }
+        }
+        let fetch = |cid: &str, tid: &str| {
+            caller.call(
+                "chat",
+                "list_topic_replies",
+                json!({ "openconversationId": cid, "topicId": tid, "pageSize": THREAD_PER_LIMIT, "forward": false }),
+            )
+        };
+        let mut prefetch = futures_util::stream::iter(
+            planned
+                .iter()
+                .map(|(k, c, t)| {
+                    let f = fetch(c, t);
+                    async move { (k.clone(), f.await) }
+                })
+                .collect::<Vec<_>>(),
+        )
+        .buffered(ENRICH_CONCURRENCY);
+        let mut consumed: HashSet<String> = HashSet::new();
         for r in rows.iter() {
             let Some(tid) = thread_id(r).map(scalar_string).filter(|s| !s.is_empty()) else {
                 continue;
@@ -1202,13 +1252,15 @@ pub async fn enrich_details(
                 continue;
             }
             thread_requests += 1;
-            let resp = caller
-                .call(
-                    "chat",
-                    "list_topic_replies",
-                    json!({ "openconversationId": cid, "topicId": tid, "pageSize": THREAD_PER_LIMIT, "forward": false }),
-                )
-                .await;
+            // 首次请求某话题时取预取结果（顺序与预取一致）；同一话题再次请求（上次响应形状未知、未缓存）时直接调用
+            let resp = if planned_keys.contains(&key) && consumed.insert(key.clone()) {
+                match prefetch.next().await {
+                    Some((k, r)) if k == key => r,
+                    _ => fetch(&cid, &tid).await,
+                }
+            } else {
+                fetch(&cid, &tid).await
+            };
             let data = match resp {
                 Ok(d) => d,
                 Err(e) => {
@@ -1374,6 +1426,73 @@ pub fn sorted(m: Map<String, Value>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    struct BatchCaller {
+        calls: std::sync::Mutex<Vec<Vec<String>>>,
+        fail_batch: Option<usize>,
+    }
+
+    impl ToolCaller for BatchCaller {
+        fn call(&self, _p: &str, _t: &str, args: Value) -> super::super::ToolFuture {
+            let ids: Vec<String> = args["openMessageIds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_str().unwrap().to_string())
+                .collect();
+            let n = {
+                let mut c = self.calls.lock().unwrap();
+                c.push(ids.clone());
+                c.len() - 1
+            };
+            let fail = self.fail_batch == Some(n);
+            Box::pin(async move {
+                if fail {
+                    return Err(DtError::api("boom"));
+                }
+                let items: Vec<Value> = ids
+                    .iter()
+                    .map(|i| json!({ "openMessageId": i, "emotionReplyList": [{ "emotion": i }] }))
+                    .collect();
+                Ok(json!({ "result": items }))
+            })
+        }
+    }
+
+    fn reaction_rows(n: usize) -> Vec<Value> {
+        // 每个 ID 出现两次，验证同 ID 的多行都会被回填
+        (0..n)
+            .flat_map(|i| [json!({ "openMessageId": format!("m{i}") }), json!({ "openMessageId": format!("m{i}") })])
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn enrich_reactions_fills_all_batches_in_order() {
+        let c = BatchCaller { calls: Default::default(), fail_batch: None };
+        let mut rows = reaction_rows(45);
+        let (req, fails) = enrich_reactions(&c, &mut rows).await;
+        assert_eq!(req, 3);
+        assert!(fails.is_empty(), "{fails:?}");
+        let sizes: Vec<usize> = c.calls.lock().unwrap().iter().map(Vec::len).collect();
+        assert_eq!(sizes, [20, 20, 5]);
+        for r in &rows {
+            let id = r["openMessageId"].as_str().unwrap();
+            assert_eq!(r["emotionReplyList"][0]["emotion"], id);
+        }
+    }
+
+    #[tokio::test]
+    async fn enrich_reactions_stops_at_failed_batch() {
+        let c = BatchCaller { calls: Default::default(), fail_batch: Some(1) };
+        let mut rows = reaction_rows(45);
+        let (req, fails) = enrich_reactions(&c, &mut rows).await;
+        assert_eq!(req, 2, "失败批次之后不再计数");
+        assert_eq!(fails.len(), 1);
+        assert_eq!(fails[0]["messageIds"].as_array().unwrap().len(), 20);
+        // 第 1 批已回填，第 2、3 批没有
+        assert!(rows[0].get("emotionReplyList").is_some());
+        assert!(rows[2 * 20].get("emotionReplyList").is_none());
+        assert!(rows[2 * 44].get("emotionReplyList").is_none());
+    }
 
     #[test]
     fn readers_and_projection() {

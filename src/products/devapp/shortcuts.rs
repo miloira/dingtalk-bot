@@ -571,7 +571,7 @@ fn finish(mut r: ApiResult, res: DtResult<Value>) -> ApiResult {
         Err(e) => {
             r.ok = false;
             r.error = Some(e.message.clone());
-            r.error_code = e.code.clone();
+            r.error_code = e.code;
         }
     }
     r

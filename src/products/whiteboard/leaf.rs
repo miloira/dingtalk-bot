@@ -403,7 +403,7 @@ impl DingTalkBot {
             let v: Value = serde_json::from_str(&text)
                 .map_err(|e| verr(format!("--source 不是合法 OpenNodes V1 JSON: {e}")))?;
             let wrapped = if v.get("source").is_some() {
-                text.clone()
+                text
             } else {
                 format!("{{\"source\":{text}}}")
             };
@@ -420,9 +420,7 @@ impl DingTalkBot {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
             {
-                if !regex::Regex::new(r"^sha256:[0-9a-fA-F]{64}$")
-                    .unwrap()
-                    .is_match(e)
+                if !crate::util::static_regex!(r"^sha256:[0-9a-fA-F]{64}$").is_match(e)
                 {
                     return Err(verr(
                         "--expected-source-digest 必须是 sha256:<64位十六进制> 格式",

@@ -30,9 +30,7 @@ pub struct AitableCommentWriteOptions {
     pub rich_content: Option<Value>,
 }
 
-fn utf16_len(s: &str) -> usize {
-    s.encode_utf16().count()
-}
+use crate::products::common::utf16_len;
 
 fn text_content(raw: &str) -> DtResult<Value> {
     if raw.trim().is_empty() {

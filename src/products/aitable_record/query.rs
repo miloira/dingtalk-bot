@@ -1875,7 +1875,7 @@ impl DingTalkBot {
                     "只读查询 {i} 失败；其余已读结果保留: {}",
                     e.message
                 )),
-                error_code: e.code.clone(),
+                error_code: e.code,
                 data: Some(data),
                 tool: tool_name(P, T),
                 ..Default::default()

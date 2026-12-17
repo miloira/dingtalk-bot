@@ -498,13 +498,11 @@ fn validate_cover_upload_url(raw: &str) -> DtResult<()> {
 
 /// dws `putFloatImageFileWithClient`：原始字节 PUT，带 Content-Type，不跟随重定向，只认 200。
 async fn put_cover_file(url: &str, f: &CoverFile) -> DtResult<()> {
-    let client = reqwest::Client::builder()
-        .timeout(files::FILE_PUT_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
+    let client = files::transfer_http()
         .map_err(|_| DtError::network("浮动图片文件上传失败：HTTP 客户端不可用"))?;
     let resp = client
         .put(url)
+        .timeout(files::FILE_PUT_TIMEOUT)
         .header(reqwest::header::CONTENT_TYPE, f.mime.as_str())
         .body(f.bytes.clone())
         .send()

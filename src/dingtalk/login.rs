@@ -167,8 +167,9 @@ async fn current_user_profile(cfg: &Path, t: &TokenData) -> DtResult<(String, St
         .ok_or_else(|| DtError::api("contact 端点缺失"))?;
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::none())
         .build()
-        .expect("reqwest");
+        .map_err(|e| DtError::network(e.to_string()))?;
     let resp = http
         .post(url)
         .header("Content-Type", "application/json")

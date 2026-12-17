@@ -291,7 +291,7 @@ impl DingTalkBot {
 pub(crate) fn set_err(mut r: ApiResult, e: DtError, details: Option<Value>) -> ApiResult {
     r.ok = false;
     r.error = Some(e.message.clone());
-    r.error_code = e.code.clone();
+    r.error_code = e.code;
     if let Some(d) = details {
         r.data = Some(d);
     }

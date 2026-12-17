@@ -2411,17 +2411,7 @@ fn extract_rows(v: &Value) -> Vec<Value> {
     vec![]
 }
 
-fn first_str(m: &Map<String, Value>, keys: &[&str]) -> String {
-    keys.iter()
-        .find_map(|k| {
-            m.get(*k)
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-        })
-        .unwrap_or_default()
-        .to_string()
-}
+use crate::products::common::first_str;
 
 fn extract_candidates(rows: &[Value]) -> Vec<Value> {
     rows.iter()

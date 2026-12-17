@@ -330,11 +330,8 @@ async fn export_writes_eml() {
             .await
             .ok
     );
-    assert!(
-        b.mail_export("a@x.com", "m1", Some("周报_1"), true)
-            .await
-            .ok
-    );
+    let r = b.mail_export("a@x.com", "m1", Some("周报_1"), true).await;
+    assert!(r.ok, "{:?}", r.error);
 
     let (b, c) = bot_in(dir, true, |_, _| unreachable!());
     let r = b.mail_export("a@x.com", "m1", None, false).await;

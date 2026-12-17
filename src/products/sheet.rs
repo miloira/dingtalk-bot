@@ -37,9 +37,7 @@ pub(crate) const P: &str = "sheet";
 /* 共用工具                                                            */
 /* ------------------------------------------------------------------ */
 
-pub(crate) fn verr(msg: impl Into<String>) -> DtError {
-    DtError::validation(msg)
-}
+pub(crate) use crate::products::common::verr;
 
 /// 必填参数：去空白后不能为空；返回原值（dws `validateRequiredFlags` + `mustGetFlag`）。
 pub(crate) fn req<'a>(v: &'a str, flag: &str) -> DtResult<&'a str> {
@@ -116,25 +114,23 @@ pub(crate) async fn put_file(
     content_type: Option<&str>,
     ok_200_only: bool,
 ) -> DtResult<()> {
-    let body = tokio::fs::read(path)
+    // 流式上传，不把整个文件读进内存
+    let file = tokio::fs::File::open(path)
         .await
         .map_err(|e| verr(format!("无法读取本地文件 {}: {e}", path.display())))?;
-    let client = reqwest::Client::builder()
-        .timeout(files::FILE_PUT_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| DtError::network(e.to_string()))?;
-    let mut req = client
+    let body = reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(file));
+    let mut req = files::transfer_http()?
         .put(url)
+        .timeout(files::FILE_PUT_TIMEOUT)
         .header("Content-Length", size.to_string())
         .body(body);
     if let Some(ct) = content_type {
         req = req.header("Content-Type", ct);
     }
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| DtError::network(format!("文件上传失败：网络请求失败: {e}")))?;
+    // without_url：reqwest 的错误文本带完整 URL，预签名地址里有签名参数
+    let resp = req.send().await.map_err(|e| {
+        DtError::network(format!("文件上传失败：网络请求失败: {}", e.without_url()))
+    })?;
     let st = resp.status().as_u16();
     let ok = if ok_200_only {
         st == 200

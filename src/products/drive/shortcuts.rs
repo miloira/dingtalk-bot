@@ -833,7 +833,7 @@ impl DingTalkBot {
             }
             let remote_name = first_string(&verified, &["name", "fileName"]);
             if !readback_name_matches(&verified, &name) {
-                let mut res = verified.clone();
+                let mut res = verified;
                 res.insert("resourceType".into(), json!("file"));
                 res.insert("nodeId".into(), json!(id));
                 res.insert("requestedName".into(), json!(name));

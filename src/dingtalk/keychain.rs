@@ -263,9 +263,36 @@ mod imp {
         }
     }
 
+    /// 明文 token：目录 0700、文件 0600，同机其他用户读不到（Unix）。
     pub fn set(cfg: &Path, account: &str, plaintext: &str) -> Result<()> {
-        std::fs::create_dir_all(dir(cfg))?;
-        std::fs::write(dir(cfg).join(value_name(account)), plaintext)?;
+        use std::io::Write;
+        let d = dir(cfg);
+        let mut db = std::fs::DirBuilder::new();
+        db.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+            db.mode(0o700);
+            db.create(&d)?;
+            // 目录可能早就以默认权限存在
+            std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700))?;
+        }
+        #[cfg(not(unix))]
+        db.create(&d)?;
+        let path = d.join(value_name(account));
+        let mut oo = std::fs::OpenOptions::new();
+        oo.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            oo.mode(0o600);
+            let mut f = oo.open(&path)?;
+            // 已存在的文件不受 mode() 影响，显式收紧
+            f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+            f.write_all(plaintext.as_bytes())?;
+        }
+        #[cfg(not(unix))]
+        oo.open(&path)?.write_all(plaintext.as_bytes())?;
         Ok(())
     }
 

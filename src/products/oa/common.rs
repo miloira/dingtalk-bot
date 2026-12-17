@@ -16,10 +16,7 @@ pub(crate) fn rerr(reason: &str, msg: impl Into<String>) -> DtError {
     DtError::api(msg).with_code(reason)
 }
 
-/// 参数校验失败。
-pub(crate) fn verr(msg: impl Into<String>) -> DtError {
-    DtError::validation(msg)
-}
+pub(crate) use crate::products::common::verr;
 
 pub(crate) fn fail(product: &str, tool: &str, e: DtError) -> ApiResult {
     ApiResult {
@@ -79,17 +76,7 @@ pub(crate) fn scalar(v: Option<&Value>) -> String {
     }
 }
 
-/// 第一个非空字符串字段（只认字符串，dws `oaFirstString`）。
-pub(crate) fn first_str(m: &Map<String, Value>, keys: &[&str]) -> String {
-    for k in keys {
-        if let Some(Value::String(s)) = m.get(*k) {
-            if !s.trim().is_empty() {
-                return s.trim().to_string();
-            }
-        }
-    }
-    String::new()
-}
+pub(crate) use crate::products::common::first_str;
 
 /// 去空白、去空项、去重（保持顺序）。
 pub(crate) fn clean_list(v: &[String]) -> Vec<String> {

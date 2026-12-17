@@ -59,6 +59,8 @@ impl McpClient {
         let http = reqwest::Client::builder()
             .timeout(timeout)
             .connect_timeout(Duration::from_secs(5))
+            // 请求头带 x-user-access-token；reqwest 跨主机重定向不会剥掉自定义头。
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .expect("reqwest client");
         McpClient {
@@ -119,10 +121,7 @@ impl McpClient {
         }
         let resp = req.json(&body).send().await?;
         let status = resp.status().as_u16();
-        let bytes = resp.bytes().await?;
-        if bytes.len() > MAX_BODY {
-            return Err(DtError::api("MCP 响应超过 10 MiB"));
-        }
+        let bytes = read_limited(resp, MAX_BODY).await?;
         let text = String::from_utf8_lossy(&bytes);
         if !(200..300).contains(&status) {
             let snippet: String = text.chars().take(300).collect();
@@ -137,6 +136,22 @@ impl McpClient {
         }
         parse_response(tool, &text)
     }
+}
+
+/// 边读边累计，超过 `max` 立即中止，不会先把超大响应整个读进内存。
+async fn read_limited(mut resp: reqwest::Response, max: usize) -> DtResult<Vec<u8>> {
+    let too_big = || DtError::api(format!("MCP 响应超过 {} MiB", max >> 20));
+    if resp.content_length().is_some_and(|n| n > max as u64) {
+        return Err(too_big());
+    }
+    let mut buf = Vec::with_capacity(resp.content_length().unwrap_or(0) as usize);
+    while let Some(chunk) = resp.chunk().await? {
+        if buf.len() + chunk.len() > max {
+            return Err(too_big());
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(buf)
 }
 
 /// https 且主机属于 `*.dingtalk.com` / `*.dingtalk.io`（或 `DWS_TRUSTED_DOMAINS`）才带 token。
@@ -255,7 +270,7 @@ pub fn parse_response(tool: &str, body: &str) -> DtResult<Value> {
     let content = result.get("content").cloned().unwrap_or(Value::Null);
     let mut texts: Vec<String> = Vec::new();
     let payload: Option<Value> = match &content {
-        Value::Null => structured.clone(),
+        Value::Null => structured,
         Value::Object(_) => Some(content.clone()),
         Value::Array(blocks) => {
             for b in blocks {
@@ -263,7 +278,7 @@ pub fn parse_response(tool: &str, body: &str) -> DtResult<Value> {
                     texts.push(t.to_string());
                 }
             }
-            structured.clone().or_else(|| {
+            structured.or_else(|| {
                 texts.iter().find_map(|t| {
                     serde_json::from_str::<Value>(t.trim())
                         .ok()
@@ -271,7 +286,7 @@ pub fn parse_response(tool: &str, body: &str) -> DtResult<Value> {
                 })
             })
         }
-        _ => structured.clone(),
+        _ => structured,
     };
 
     if result.get("isError").and_then(Value::as_bool) == Some(true) {

@@ -1,6 +1,7 @@
 //! dws 其余产品（chat / event 之外）的原生移植。每个子模块对应 dws `internal/shortcut/<产品>`，
 //! 以 `impl DingTalkBot` 方法的形式提供；方法注释里标了对应的 dws 命令。
 
+pub(crate) mod common;
 pub mod contact;
 pub mod aisearch;
 pub mod calendar;

@@ -846,16 +846,7 @@ fn containers(data: &Value) -> Vec<&Map<String, Value>> {
     out
 }
 
-fn first_str(m: &Map<String, Value>, keys: &[&str]) -> String {
-    for k in keys {
-        if let Some(s) = m.get(*k).and_then(Value::as_str) {
-            if !s.trim().is_empty() {
-                return s.trim().to_string();
-            }
-        }
-    }
-    String::new()
-}
+use crate::products::common::first_str;
 
 fn nested_str(data: &Value, keys: &[&str]) -> String {
     for c in containers(data) {

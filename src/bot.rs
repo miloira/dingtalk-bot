@@ -6,7 +6,7 @@
 //! 处理链：原始事件 → [`Message`] → 去重 / 过滤自己 → 中间件 → 路由（hear / fallback）。
 //! 写操作受 `dry_run` 控制：dry_run 时只解析目标、拼好参数并记日志，不发请求。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -59,6 +59,9 @@ pub struct BotOptions {
     pub timeout: Duration,
     /// 工作目录：发送本地文件 / Markdown 图片、下载资源的相对路径都相对它（且不能越出它）。
     pub cwd: PathBuf,
+    /// 监听收到的消息最多同时处理多少条，默认 16；0 = 不限。
+    /// 超出的按到达顺序排队，避免消息突发时同时发起大量 MCP 调用。
+    pub max_concurrency: usize,
 }
 
 impl Default for BotOptions {
@@ -76,6 +79,7 @@ impl Default for BotOptions {
             max_restarts: 5,
             timeout: Duration::from_secs(30),
             cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+            max_concurrency: 16,
         }
     }
 }
@@ -386,11 +390,21 @@ impl ListenerHandle {
 
     /// 停止这个监听并取消它的订阅。
     pub async fn stop(&self) {
-        self.entry.stopped.store(true, Ordering::SeqCst);
+        let was_stopped = self.entry.stopped.swap(true, Ordering::SeqCst);
         if let Some(hub) = self.bot.hub() {
             hub.unsubscribe(self.entry.id).await;
         }
         self.entry.subscribed.lock().unwrap().clear();
+        // 从监听表移除：长期运行时反复 listen / stop 不会让表无限增长，事件路由查找也不用扫已停止的项
+        self.bot
+            .inner
+            .listeners
+            .lock()
+            .unwrap()
+            .retain(|e| e.id != self.entry.id);
+        if !was_stopped {
+            self.bot.status(&self.entry.spec.kind, "exit", None, vec![]);
+        }
     }
 }
 
@@ -409,17 +423,131 @@ struct Inner {
     hub_init: tokio::sync::Mutex<()>,
     connected: AtomicBool,
     stream_failures: AtomicU32,
-    seen: Mutex<HashMap<String, Instant>>,
+    seen: Mutex<TtlMap>,
     /// 本程序发出的正文指纹（sha1 → 时间），用来识别回流的自己的回复。
-    echoes: Mutex<HashMap<String, Instant>>,
+    echoes: Mutex<TtlMap>,
     stopping: AtomicBool,
     subscribers: RwLock<Vec<Subscriber>>,
-    lock_held: AtomicBool,
+    /// 持有单实例锁的文件句柄（关闭即释放）。
+    lock_held: Mutex<Option<std::fs::File>>,
+    /// 监听消息的并发上限（None = 不限）。
+    dispatch_limit: Option<Arc<tokio::sync::Semaphore>>,
+    /// 日志写入线程（首次写日志时启动）。
+    log_writer: std::sync::OnceLock<LogWriter>,
+}
+
+/// 按插入时间过期的键集合。过期只从队头弹出，单次操作均摊 O(1)，
+/// 不必像 `HashMap::retain` 那样每次扫全表。
+#[derive(Default)]
+struct TtlMap {
+    map: HashMap<String, Instant>,
+    order: VecDeque<(Instant, String)>,
+}
+
+impl TtlMap {
+    fn expire(&mut self, ttl: Duration) {
+        while let Some((at, _)) = self.order.front() {
+            if at.elapsed() < ttl {
+                break;
+            }
+            let (at, k) = self.order.pop_front().unwrap();
+            // 同一个键可能被重新插入过；只有时间对得上才是这条记录
+            if self.map.get(&k) == Some(&at) {
+                self.map.remove(&k);
+            }
+        }
+    }
+
+    fn insert(&mut self, k: String) {
+        let now = Instant::now();
+        self.map.insert(k.clone(), now);
+        self.order.push_back((now, k));
+    }
+
+    fn contains(&self, k: &str, ttl: Duration) -> bool {
+        self.map.get(k).is_some_and(|at| at.elapsed() < ttl)
+    }
+}
+
+/// 后台日志写入：一个专用线程持有按日期打开的文件和 `BufWriter`，
+/// `log()` 只做一次 channel 发送，不在调用方（通常是 tokio 工作线程）上做文件 IO。
+struct LogWriter {
+    tx: Mutex<std::sync::mpsc::Sender<LogLine>>,
+}
+
+enum LogLine {
+    Write {
+        file: PathBuf,
+        line: String,
+    },
+    /// 写完之前排队的全部日志后回 ack。
+    Flush(std::sync::mpsc::Sender<()>),
+}
+
+impl LogWriter {
+    fn spawn() -> LogWriter {
+        let (tx, rx) = std::sync::mpsc::channel::<LogLine>();
+        let _ = std::thread::Builder::new()
+            .name("dingtalk-bot-log".into())
+            .spawn(move || {
+                use std::io::Write;
+                let mut cur: Option<(PathBuf, std::io::BufWriter<std::fs::File>)> = None;
+                // 阻塞等第一条，再把已排队的一次写完、flush：突发时合并写，空闲时不留缓冲
+                while let Ok(first) = rx.recv() {
+                    let mut acks = Vec::new();
+                    let mut next = Some(first);
+                    while let Some(l) = next {
+                        match l {
+                            LogLine::Flush(ack) => acks.push(ack),
+                            LogLine::Write { file, line } => {
+                                if cur.as_ref().is_none_or(|(p, _)| *p != file) {
+                                    if let Some((_, mut w)) = cur.take() {
+                                        let _ = w.flush();
+                                    }
+                                    cur = std::fs::OpenOptions::new()
+                                        .create(true)
+                                        .append(true)
+                                        .open(&file)
+                                        .ok()
+                                        .map(|f| (file, std::io::BufWriter::new(f)));
+                                }
+                                if let Some((_, w)) = cur.as_mut() {
+                                    let _ = w.write_all(line.as_bytes());
+                                }
+                            }
+                        }
+                        next = rx.try_recv().ok();
+                    }
+                    if let Some((_, w)) = cur.as_mut() {
+                        let _ = w.flush();
+                    }
+                    for a in acks {
+                        let _ = a.send(());
+                    }
+                }
+            });
+        LogWriter { tx: Mutex::new(tx) }
+    }
+
+    fn send(&self, file: PathBuf, line: String) {
+        let _ = self.tx.lock().unwrap().send(LogLine::Write { file, line });
+    }
+
+    /// 等已排队的日志落盘，最多等 `wait`。
+    fn flush(&self, wait: Duration) {
+        let (ack, done) = std::sync::mpsc::channel();
+        if self.tx.lock().unwrap().send(LogLine::Flush(ack)).is_ok() {
+            let _ = done.recv_timeout(wait);
+        }
+    }
 }
 
 impl Drop for Inner {
     fn drop(&mut self) {
-        release_lock(&self.opts, &self.lock_held);
+        if let Some(w) = self.log_writer.get() {
+            w.flush(Duration::from_secs(2));
+        }
+        release_lock(&self.lock_held);
     }
 }
 
@@ -449,7 +577,6 @@ impl DingTalkBot {
     fn build(opts: BotOptions, caller: Arc<dyn ToolCaller>, dt: Option<DingTalk>) -> Self {
         DingTalkBot {
             inner: Arc::new(Inner {
-                opts,
                 caller,
                 dt,
                 self_open_id: RwLock::new(None),
@@ -463,11 +590,15 @@ impl DingTalkBot {
                 hub_init: tokio::sync::Mutex::new(()),
                 connected: AtomicBool::new(false),
                 stream_failures: AtomicU32::new(0),
-                seen: Mutex::new(HashMap::new()),
-                echoes: Mutex::new(HashMap::new()),
+                seen: Mutex::new(TtlMap::default()),
+                echoes: Mutex::new(TtlMap::default()),
                 stopping: AtomicBool::new(false),
                 subscribers: RwLock::new(Vec::new()),
-                lock_held: AtomicBool::new(false),
+                lock_held: Mutex::new(None),
+                dispatch_limit: (opts.max_concurrency > 0)
+                    .then(|| Arc::new(tokio::sync::Semaphore::new(opts.max_concurrency))),
+                log_writer: std::sync::OnceLock::new(),
+                opts,
             }),
         }
     }
@@ -568,8 +699,16 @@ impl DingTalkBot {
             e.subscribed.lock().unwrap().clear();
             self.status(&e.spec.kind, "exit", None, vec![]);
         }
-        release_lock(&self.inner.opts, &self.inner.lock_held);
+        release_lock(&self.inner.lock_held);
         self.emit(&BotEvent::Stop);
+        self.flush_logs();
+    }
+
+    /// 等已排队的日志写入文件（最多 2 秒）。`stop()` 会自动调用；进程直接退出前也可手动调用。
+    pub fn flush_logs(&self) {
+        if let Some(w) = self.inner.log_writer.get() {
+            w.flush(Duration::from_secs(2));
+        }
     }
 
     /* ---------------- 处理链注册 ---------------- */
@@ -626,7 +765,10 @@ impl DingTalkBot {
             return;
         }
         for s in subs {
-            s(ev);
+            // 回调大多在 Hub 分发任务里同步执行；一个回调 panic 不能把整个分发循环带走。
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s(ev))).is_err() {
+                eprintln!("[bot:error] on() 回调 panic，已忽略");
+            }
         }
     }
 
@@ -691,8 +833,15 @@ impl DingTalkBot {
     /// 首次监听时建立 EventHub（一条长连接）。
     async fn ensure_hub(&self) -> DtResult<Arc<EventHub>> {
         let _g = self.inner.hub_init.lock().await;
+        if self.inner.stopping.load(Ordering::SeqCst) {
+            return Err(DtError::validation("bot 已停止"));
+        }
         if let Some(h) = self.hub() {
-            return Ok(h);
+            if !h.is_stopped() {
+                return Ok(h);
+            }
+            // 连续失败后已 shutdown 的 Hub 不能复用，否则订阅建好了却没有长连接收事件
+            *self.inner.hub.lock().unwrap() = None;
         }
         let dt = self
             .inner
@@ -706,9 +855,18 @@ impl DingTalkBot {
         *self.inner.hub.lock().unwrap() = Some(hub.clone());
         let bot = self.clone();
         let hub2 = hub.clone();
+        let mut stop = hub.stop_signal();
+        // 任务持有 hub2，而 hub 持有本 rx 的 Sender：必须在 shutdown 后主动退出，否则互相引用永不释放
         tokio::spawn(async move {
-            while let Some(ev) = rx.recv().await {
-                bot.on_hub_event(&hub2, ev).await;
+            loop {
+                tokio::select! {
+                    ev = rx.recv() => match ev {
+                        Some(ev) => bot.on_hub_event(&hub2, ev).await,
+                        None => break,
+                    },
+                    // 值只会从 false 变 true；Sender 被丢弃时 changed() 也会返回
+                    _ = stop.changed() => break,
+                }
             }
         });
         Ok(hub)
@@ -749,7 +907,20 @@ impl DingTalkBot {
                     }));
                 } else {
                     let bot = self.clone();
-                    tokio::spawn(async move { bot.dispatch(record, &kind).await });
+                    let limit = self.inner.dispatch_limit.clone();
+                    tokio::spawn(async move {
+                        // 在任务里等许可，不阻塞 Hub 事件循环（状态事件照常处理）；
+                        // Semaphore 公平排队，按到达顺序开始处理。限流只加在监听入口，
+                        // handler 里再调 dispatch 不会因为等许可而死锁。
+                        let _permit = match limit {
+                            Some(s) => match s.acquire_owned().await {
+                                Ok(p) => Some(p),
+                                Err(_) => return,
+                            },
+                            None => None,
+                        };
+                        bot.dispatch(record, &kind).await
+                    });
                 }
             }
             HubEvent::Warn(w) => self.status("stream", "info", Some(w), vec![]),
@@ -770,7 +941,7 @@ impl DingTalkBot {
                 self.status(
                     "stream",
                     "info",
-                    Some(format!("{reason}，{} 秒后重连", delay.as_secs())),
+                    Some(format!("{reason}，{:.1} 秒后重连", delay.as_secs_f64())),
                     vec![],
                 );
             }
@@ -783,6 +954,20 @@ impl DingTalkBot {
                         "[stream] 连续失败 {n} 次，停止监听；用 dingtalk-bot status 检查登录态"
                     ));
                     hub.shutdown().await;
+                    {
+                        let mut cur = self.inner.hub.lock().unwrap();
+                        if cur.as_ref().is_some_and(|h| Arc::ptr_eq(h, hub)) {
+                            *cur = None;
+                        }
+                    }
+                    // 这些监听的订阅已随 Hub 一起取消；标记停止，避免看起来仍在监听
+                    let entries: Vec<_> = self.inner.listeners.lock().unwrap().clone();
+                    for e in &entries {
+                        if !e.stopped.swap(true, Ordering::SeqCst) {
+                            e.subscribed.lock().unwrap().clear();
+                            self.status(&e.spec.kind, "exit", None, vec![]);
+                        }
+                    }
                     self.status("stream", "exit", Some(reason), vec![]);
                 }
             }
@@ -834,7 +1019,10 @@ impl DingTalkBot {
                         self.status(&kind, "exit", Some(e.to_string()), vec![]);
                         return;
                     }
-                    tokio::time::sleep(Duration::from_secs(u64::from(attempt * 3).min(30))).await;
+                    tokio::time::sleep(crate::util::jitter(Duration::from_secs(
+                        u64::from(attempt * 3).min(30),
+                    )))
+                    .await;
                 }
             }
         }
@@ -888,12 +1076,12 @@ impl DingTalkBot {
         {
             let mut seen = self.inner.seen.lock().unwrap();
             let ttl = Duration::from_secs(600);
-            seen.retain(|_, t| t.elapsed() < ttl);
-            if seen.contains_key(&msg.event_id) {
+            seen.expire(ttl);
+            if seen.contains(&msg.event_id, ttl) {
                 drop(seen);
                 return self.log_skip(&msg, "duplicate");
             }
-            seen.insert(msg.event_id.clone(), Instant::now());
+            seen.insert(msg.event_id.clone());
         }
 
         self.emit(&BotEvent::Event(msg.clone()));
@@ -1048,7 +1236,7 @@ impl DingTalkBot {
         let args = async {
             let t = self.resolve(to).await?;
             let abs = crate::dingtalk::files::safe_input_path(&self.inner.opts.cwd, image_path)?;
-            let img = crate::dingtalk::files::prepare_image(&abs)?;
+            let img = crate::dingtalk::files::prepare_image_async(abs).await?;
             if self.inner.opts.dry_run {
                 let mut a = chat::image_args(&t, "<upload>", &o);
                 a["image"] = json!({ "path": image_path, "imageType": img.image_type, "compressed": img.compressed });
@@ -1528,8 +1716,8 @@ impl DingTalkBot {
             return;
         }
         let mut m = self.inner.echoes.lock().unwrap();
-        m.retain(|_, at| at.elapsed() < Self::ECHO_TTL);
-        m.insert(crate::util::sha1_hex(t), Instant::now());
+        m.expire(Self::ECHO_TTL);
+        m.insert(crate::util::sha1_hex(t));
     }
 
     /// 这段正文是否是本程序最近（2 分钟内）发出的。
@@ -1541,8 +1729,7 @@ impl DingTalkBot {
                 .echoes
                 .lock()
                 .unwrap()
-                .get(&crate::util::sha1_hex(t))
-                .is_some_and(|at| at.elapsed() < Self::ECHO_TTL)
+                .contains(&crate::util::sha1_hex(t), Self::ECHO_TTL)
     }
 
     /* ---------------- 日志 / 锁 ---------------- */
@@ -1578,14 +1765,10 @@ impl DingTalkBot {
             .take(10)
             .collect();
         let file = dir.join(format!("{date}.jsonl"));
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(file)
-        {
-            use std::io::Write;
-            let _ = f.write_all(format!("{rec}\n").as_bytes());
-        }
+        self.inner
+            .log_writer
+            .get_or_init(LogWriter::spawn)
+            .send(file, format!("{rec}\n"));
     }
 
     /// 记一条 `dir=skip` 日志。
@@ -1600,44 +1783,51 @@ impl DingTalkBot {
         let Some(f) = &self.inner.opts.lock_file else {
             return true;
         };
-        let me = std::process::id();
-        let created = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(f)
-            .and_then(|mut file| {
-                use std::io::Write;
-                file.write_all(me.to_string().as_bytes())
-            });
-        if created.is_err() {
-            let old = std::fs::read_to_string(f).unwrap_or_default();
-            if let Ok(pid) = old.trim().parse::<u32>() {
-                if pid != me && pid_alive(pid) {
-                    return false;
-                }
-            }
-            if std::fs::write(f, me.to_string()).is_err() {
-                return false;
-            }
+        let mut held = self.inner.lock_held.lock().unwrap();
+        if held.is_some() {
+            return true; // 本实例已持有（重复 start）
         }
-        self.inner.lock_held.store(true, Ordering::SeqCst);
-        true
+        match acquire_lock_file(f, std::process::id()) {
+            Some(file) => {
+                *held = Some(file);
+                true
+            }
+            None => false,
+        }
     }
 }
 
-fn release_lock(opts: &BotOptions, held: &AtomicBool) {
-    let Some(f) = &opts.lock_file else { return };
-    if !held.swap(false, Ordering::SeqCst) {
-        return;
+/// 单实例锁：对锁文件加操作系统级排他锁（Windows `LockFileEx` / Unix `flock`），持有期间保持文件打开。
+/// 进程退出时系统自动释放，不需要判断"旧锁是否失效"，也就没有删旧锁、再创建之间的竞争。
+/// 文件内容写本进程 PID；拿到锁后若发现里面的 PID 仍存活且不是自己，说明是只认 PID 文件的旧版本实例在运行，同样视为占用。
+fn acquire_lock_file(f: &std::path::Path, me: u32) -> Option<std::fs::File> {
+    use std::io::{Read, Seek, Write};
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(f)
+        .ok()?;
+    file.try_lock().ok()?;
+    let mut old = String::new();
+    let _ = file.read_to_string(&mut old);
+    if let Ok(pid) = old.trim().parse::<u32>() {
+        if pid != me && pid_alive(pid) {
+            return None;
+        }
     }
-    if std::fs::read_to_string(f)
-        .map(|s| s.trim() == std::process::id().to_string())
-        .unwrap_or(false)
-    {
-        let _ = std::fs::remove_file(f);
-    }
+    file.set_len(0).ok()?;
+    file.rewind().ok()?;
+    file.write_all(me.to_string().as_bytes()).ok()?;
+    let _ = file.flush();
+    Some(file)
 }
 
+/// 释放单实例锁：关闭文件即解锁。锁文件本身保留，删除它会让别的进程锁到不同的文件上。
+fn release_lock(held: &Mutex<Option<std::fs::File>>) {
+    held.lock().unwrap().take();
+}
 /// write() 的附加信息（日志用）。
 #[derive(Debug, Clone, Default)]
 pub struct WriteMeta {
@@ -1678,4 +1868,46 @@ pub(crate) fn merge(mut a: Value, b: Value) -> Value {
         }
     }
     a
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ttl_map_expires_from_front_and_keeps_reinserted_keys() {
+        let mut m = TtlMap::default();
+        m.insert("a".into());
+        std::thread::sleep(Duration::from_millis(30));
+        m.insert("b".into());
+        m.insert("a".into()); // 重新插入：旧的队头记录过期时不能把它删掉
+        let ttl = Duration::from_millis(20);
+        m.expire(ttl);
+        assert!(m.contains("a", ttl));
+        assert!(m.contains("b", ttl));
+        assert_eq!(m.order.len(), 2);
+        std::thread::sleep(Duration::from_millis(30));
+        m.expire(ttl);
+        assert!(m.map.is_empty() && m.order.is_empty());
+    }
+
+    #[test]
+    fn lock_file_is_exclusive_and_ignores_stale_content() {
+        let f = std::env::temp_dir().join(format!("dtbot-lock-{}", uuid::Uuid::new_v4().simple()));
+        let me = std::process::id();
+        let held = acquire_lock_file(&f, me).expect("首次获取");
+        // 持有期间任何人（包括本进程的另一个句柄）都拿不到：操作系统级排他锁
+        assert!(acquire_lock_file(&f, me).is_none());
+        drop(held);
+        // 关闭即释放；残留文件里是失效 PID 或乱码都不影响获取
+        std::fs::write(&f, "4294967290").unwrap();
+        let held = acquire_lock_file(&f, me).expect("失效 PID");
+        drop(held);
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), me.to_string());
+        std::fs::write(&f, "garbage").unwrap();
+        drop(acquire_lock_file(&f, me).expect("乱码内容"));
+        // 文件里是另一个仍存活的进程（这里用本进程 PID 冒充）：视为旧版本实例占用
+        assert!(acquire_lock_file(&f, me.wrapping_add(1)).is_none());
+        let _ = std::fs::remove_file(&f);
+    }
 }

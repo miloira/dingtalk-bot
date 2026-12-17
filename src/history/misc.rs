@@ -254,11 +254,20 @@ impl DingTalkBot {
             }
             let mut details: HashMap<String, Value> = HashMap::new();
             let mut dup = HashSet::new();
-            for chunk in ids.chunks(50) {
-                let d = self
-                    .caller()
-                    .call("im", "list_messages_by_ids", json!({ "openMsgIds": chunk }))
-                    .await;
+            // 并发预取各批，按批次顺序处理；某批失败即停止（与串行一致），未消费的预取随 stream 丢弃
+            let chunks: Vec<&[String]> = ids.chunks(50).collect();
+            let mut fetched = {
+                use futures_util::StreamExt;
+                futures_util::stream::iter(chunks.iter().map(|chunk| {
+                    self.caller()
+                        .call("im", "list_messages_by_ids", json!({ "openMsgIds": chunk }))
+                }))
+                .buffered(4)
+            };
+            for chunk in &chunks {
+                let Some(d) = futures_util::StreamExt::next(&mut fetched).await else {
+                    break;
+                };
                 let Some(coll) = d.ok().as_ref().and_then(chatmsg::mget_collection) else {
                     efail.push(json!({ "stage": "favorite-enrichment", "messageIds": chunk, "reason": "read_failed_or_unknown" }));
                     break;
@@ -750,7 +759,7 @@ impl DingTalkBot {
             if s.trim().is_empty() {
                 return Err(DtError::validation("时间不能为空"));
             }
-            let frac = regex::Regex::new(r"[.,]0*[1-9]").unwrap();
+            let frac = crate::util::static_regex!(r"[.,]0*[1-9]");
             if frac.is_match(s) {
                 return Err(DtError::validation("时间不支持小数秒"));
             }

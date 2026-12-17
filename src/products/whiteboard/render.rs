@@ -436,8 +436,8 @@ impl<'a> Renderer<'a> {
             approx: 0,
             placehold: 0,
             layout_error: None,
-            color_re: Regex::new(r"^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?([0-9a-fA-F]{2})?$").unwrap(),
-            path_re: Regex::new(r"^[MmLlHhVvCcSsQqTtAaZz0-9+eE., \t\r\n-]+$").unwrap(),
+            color_re: crate::util::static_regex!(r"^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?([0-9a-fA-F]{2})?$").clone(),
+            path_re: crate::util::static_regex!(r"^[MmLlHhVvCcSsQqTtAaZz0-9+eE., \t\r\n-]+$").clone(),
         };
         for n in nodes {
             let ty = str_val(n.get("type")).unwrap_or_default().to_lowercase();

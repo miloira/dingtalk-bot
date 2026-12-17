@@ -268,7 +268,7 @@ impl DingTalkBot {
             .await;
         if !r.ok {
             let mut e = DtError::api(err_text(&r));
-            e.code = r.error_code.clone();
+            e.code = r.error_code;
             return Err(e);
         }
         let raw = r.data.unwrap_or(Value::Null);
@@ -306,7 +306,7 @@ impl DingTalkBot {
                 .await;
             if !r.ok {
                 let mut e = DtError::api(err_text(&r));
-                e.code = r.error_code.clone();
+                e.code = r.error_code;
                 return Err(e);
             }
             let data = response_object(r.data.as_ref().unwrap_or(&Value::Null));

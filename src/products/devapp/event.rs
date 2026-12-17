@@ -67,8 +67,8 @@ pub struct DevEventDebugOptions {
     pub timeout: Option<String>,
 }
 
-fn event_key_re() -> Regex {
-    Regex::new(r"^app_user_[a-z][a-z0-9]*(?:_[a-z0-9]+){2,}$").unwrap()
+fn event_key_re() -> &'static Regex {
+    crate::util::static_regex!(r"^app_user_[a-z][a-z0-9]*(?:_[a-z0-9]+){2,}$")
 }
 
 fn trimmed(v: Option<&str>) -> Option<String> {
@@ -103,11 +103,11 @@ fn revision_args(app: &str, key: &str, rev: i64) -> DtResult<Obj> {
 
 /// Go `time.ParseDuration` 的常用子集（`h / m / s / ms`，可组合如 `1m30s`）。
 fn parse_go_duration(s: &str) -> Option<f64> {
-    let re = Regex::new(r"^(?:(\d+(?:\.\d+)?)(h|ms|m|s|us|ns))+$").ok()?;
+    let re = crate::util::static_regex!(r"^(?:(\d+(?:\.\d+)?)(h|ms|m|s|us|ns))+$");
     if !re.is_match(s) {
         return None;
     }
-    let part = Regex::new(r"(\d+(?:\.\d+)?)(h|ms|m|s|us|ns)").ok()?;
+    let part = crate::util::static_regex!(r"(\d+(?:\.\d+)?)(h|ms|m|s|us|ns)");
     let mut secs = 0.0;
     for c in part.captures_iter(s) {
         let n: f64 = c[1].parse().ok()?;
@@ -743,7 +743,7 @@ impl DingTalkBot {
             r.error_code = Some(reason.into());
             return r;
         }
-        let safe = Regex::new(r"^[A-Za-z0-9_.-]+$").unwrap();
+        let safe = crate::util::static_regex!(r"^[A-Za-z0-9_.-]+$");
         let app = o.unified_app_id.trim();
         let key = o.event_key.trim();
         if first_s(&content, &["nextCommand"]).is_empty()

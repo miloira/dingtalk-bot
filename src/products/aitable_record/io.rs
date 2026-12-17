@@ -301,8 +301,7 @@ fn validate_import_url(raw: &str) -> DtResult<()> {
             | "alidocs-notable-sg.ap-southeast-1.oss.aliyuncs.com"
             | "alidocs-notable-test.cn-zhangjiakou.oss.aliyuncs.com"
     );
-    let path_ok = regex::Regex::new(r"^/notable/mcp_import_temp/[0-9a-f]{32}/[^/]+$")
-        .expect("regex")
+    let path_ok = crate::util::static_regex!(r"^/notable/mcp_import_temp/[0-9a-f]{32}/[^/]+$")
         .is_match(u.path());
     let last = u.path().rsplit('/').next().unwrap_or_default();
     if u.scheme() != "https"

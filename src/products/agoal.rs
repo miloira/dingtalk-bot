@@ -180,16 +180,7 @@ fn require_success<'a>(data: &'a Value, op: &str) -> DtResult<&'a Obj> {
     Ok(m)
 }
 
-fn first_str(m: &Obj, keys: &[&str]) -> String {
-    for k in keys {
-        if let Some(Value::String(s)) = m.get(*k) {
-            if !s.trim().is_empty() {
-                return s.trim().to_string();
-            }
-        }
-    }
-    String::new()
-}
+use crate::products::common::first_str;
 
 fn require_list(v: Option<&Value>, id_keys: &[&str]) -> DtResult<Vec<Obj>> {
     let Some(Value::Array(a)) = v else {

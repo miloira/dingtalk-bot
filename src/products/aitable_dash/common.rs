@@ -175,24 +175,7 @@ pub(super) fn find_named_object_list(v: &Value, names: &[&str]) -> Option<Vec<Ob
     walk(v, &names)
 }
 
-/// Go `reflect.DeepEqual`（JSON 数字都按 float64 比较）。
-pub(super) fn json_eq(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Number(x), Value::Number(y)) => match (x.as_f64(), y.as_f64()) {
-            (Some(p), Some(q)) => p == q,
-            _ => x == y,
-        },
-        (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| json_eq(p, q))
-        }
-        (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len()
-                && x.iter()
-                    .all(|(k, p)| y.get(k).map(|q| json_eq(p, q)).unwrap_or(false))
-        }
-        _ => a == b,
-    }
-}
+pub(super) use crate::products::common::json_eq;
 
 /// dws `declaredValueMatches`：对象按声明键子集比较，数组逐项，其它深比较。缺失值按 null。
 pub(super) fn declared_matches(actual: &Value, expected: &Value) -> bool {

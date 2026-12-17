@@ -9,7 +9,6 @@
 //!   资源下载（整文件 / 分段续传）与批量下载账本
 
 use std::collections::{HashMap, HashSet};
-use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
@@ -300,12 +299,23 @@ pub fn file_content(f: &LocalFile, dentry: i64, space: i64) -> String {
     )
 }
 
-fn plain_http(timeout: Duration) -> reqwest::Client {
-    reqwest::Client::builder()
-        .timeout(timeout)
-        .connect_timeout(Duration::from_secs(30))
-        .build()
-        .expect("reqwest client")
+/// 文件上传/下载共用的 HTTP 客户端：进程内只建一次，复用连接池。
+///
+/// 不跟随重定向（PUT 遇到 301/302 会被改成不带请求体的 GET，还会把签名头带到新主机；
+/// 下载的重定向由 [`get_following`] 手动处理）。没有全局总超时，调用方用
+/// `RequestBuilder::timeout` 按请求设置。
+pub(crate) fn transfer_http() -> DtResult<&'static reqwest::Client> {
+    static CLIENT: std::sync::LazyLock<Result<reqwest::Client, String>> =
+        std::sync::LazyLock::new(|| {
+            reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(30))
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .map_err(|e| e.to_string())
+        });
+    CLIENT
+        .as_ref()
+        .map_err(|e| DtError::network(format!("HTTP 客户端不可用: {e}")))
 }
 
 /// 把文件 PUT 到预签名地址（原始字节、显式 Content-Length、无 Content-Type，只认 200）。
@@ -314,8 +324,9 @@ pub async fn put_file(info: &UploadInfo, f: &LocalFile, timeout: Duration) -> Dt
         .await
         .map_err(|e| io_err("打开文件失败", e))?;
     let body = reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(file));
-    let mut req = plain_http(timeout)
+    let mut req = transfer_http()?
         .put(&info.resource_url)
+        .timeout(timeout)
         .header("Content-Length", f.size.to_string());
     for (k, v) in &info.headers {
         req = req.header(k.as_str(), v.as_str());
@@ -580,6 +591,14 @@ pub fn prepare_image(abs: &Path) -> DtResult<PreparedImage> {
     })
 }
 
+/// [`prepare_image`] 的异步版本：读文件和解码/压缩（最坏几十次 JPEG 编码）放到阻塞线程池，
+/// 不占 tokio 工作线程。
+pub async fn prepare_image_async(abs: PathBuf) -> DtResult<PreparedImage> {
+    tokio::task::spawn_blocking(move || prepare_image(&abs))
+        .await
+        .map_err(|e| DtError::api(format!("处理图片时出错: {e}")))?
+}
+
 /// `dingtalk-file/upload_media`（bizType CHAT_IMAGE），返回 mediaIdV2。
 pub async fn upload_chat_image(caller: &dyn ToolCaller, img: &PreparedImage) -> DtResult<String> {
     let d = caller
@@ -836,11 +855,13 @@ pub async fn resolve_markdown_images(
     if dry_run {
         return Ok(r);
     }
-    // 读取 + 按内容去重
+    // 读取 + 按内容去重。最多 MAX_LOCAL_IMAGES 张，在阻塞线程池里并行处理；结果按原顺序收集
+    let prepared =
+        futures_util::future::join_all(paths.iter().cloned().map(prepare_image_async)).await;
     let mut by_path: HashMap<PathBuf, String> = HashMap::new();
     let mut by_hash: HashMap<String, (PreparedImage, Option<String>)> = HashMap::new();
-    for p in &paths {
-        let img = prepare_image(p)?;
+    for (p, img) in paths.iter().zip(prepared) {
+        let img = img?;
         if img.compressed {
             r.compressed_count += 1;
         }
@@ -1149,16 +1170,11 @@ async fn get_following(
     info: &DownloadInfo,
     extra: &[(&str, String)],
 ) -> DtResult<reqwest::Response> {
-    let http = reqwest::Client::builder()
-        .timeout(DOWNLOAD_TIMEOUT)
-        .connect_timeout(Duration::from_secs(30))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .expect("reqwest client");
+    let http = transfer_http()?;
     let first = url::Url::parse(&info.url).map_err(|_| DtError::api("下载地址无效"))?;
     let mut cur = first.clone();
     for _ in 0..=5 {
-        let mut req = http.get(cur.as_str());
+        let mut req = http.get(cur.as_str()).timeout(DOWNLOAD_TIMEOUT);
         if origin(&cur) == origin(&first) {
             for (k, v) in &info.headers {
                 req = req.header(k.as_str(), v.as_str());
@@ -1225,37 +1241,54 @@ pub async fn download_atomically(
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
-    let temp = temp_in(dir, &base, "part");
-    let written = write_body(resp, &temp).await;
-    let n = match written {
-        Ok(n) => n,
-        Err(e) => {
-            let _ = std::fs::remove_file(&temp);
-            return Err(e);
-        }
-    };
+    let temp = TempFile(temp_in(dir, &base, "part"));
+    let n = write_body(resp, &temp.0).await?;
     if let Some(exp) = expected {
         if exp != n {
-            let _ = std::fs::remove_file(&temp);
             return Err(DtError::api(format!("下载不完整：{n}/{exp} 字节")));
         }
     }
-    publish(&temp, dest, overwrite)?;
+    publish(&temp.0, dest, overwrite)?;
     Ok(n)
 }
 
-async fn write_body(mut resp: reqwest::Response, path: &Path) -> DtResult<u64> {
-    let mut f = std::fs::OpenOptions::new()
+/// 下载用的临时文件：离开作用域时删除。出错返回、`?` 提前返回、调用方取消 future
+/// 都会走到这里，不会在用户目录里留下 `.xxx.part-*` / `.xxx.range-*`。
+/// 发布成功后 `publish` 已移走或删除了它，这里再删一次是无害的空操作。
+struct TempFile(PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+async fn create_temp(path: &Path) -> DtResult<tokio::fs::File> {
+    tokio::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(path)
-        .map_err(|e| io_err("创建临时文件失败", e))?;
+        .await
+        .map_err(|e| io_err("创建临时文件失败", e))
+}
+
+async fn finish_temp(mut f: tokio::fs::File) -> DtResult<()> {
+    use tokio::io::AsyncWriteExt;
+    f.flush().await.map_err(|e| io_err("写入失败", e))?;
+    f.sync_all().await.map_err(|e| io_err("写入失败", e))
+}
+
+async fn write_body(mut resp: reqwest::Response, path: &Path) -> DtResult<u64> {
+    use tokio::io::AsyncWriteExt;
+    let mut f = create_temp(path).await?;
     let mut n = 0u64;
     while let Some(chunk) = resp.chunk().await? {
-        f.write_all(&chunk).map_err(|e| io_err("写入失败", e))?;
+        f.write_all(&chunk)
+            .await
+            .map_err(|e| io_err("写入失败", e))?;
         n += chunk.len() as u64;
     }
-    f.sync_all().map_err(|e| io_err("写入失败", e))?;
+    finish_temp(f).await?;
     Ok(n)
 }
 
@@ -1298,18 +1331,11 @@ where
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
-    let temp = temp_in(&dir, &base, "range");
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temp)
-        .map_err(|e| io_err("创建临时文件失败", e))?;
+    let temp = TempFile(temp_in(&dir, &base, "range"));
+    let mut f = create_temp(&temp.0).await?;
     let mut offset = 0u64;
     let mut total: Option<u64> = None;
     let mut etag: Option<String> = None;
-    let cleanup = |t: &Path| {
-        let _ = std::fs::remove_file(t);
-    };
     loop {
         if total == Some(offset) {
             break;
@@ -1339,21 +1365,15 @@ where
             }
             break r;
         };
-        let resp = match resp {
-            Ok(r) => r,
-            Err(e) => {
-                cleanup(&temp);
-                return Err(e);
-            }
-        };
+        let resp = resp?;
         let status = resp.status().as_u16();
         if offset == 0 && (status == 200 || status == 416) {
+            // 先删掉分段临时文件，再退回整文件下载
             drop(f);
-            cleanup(&temp);
+            drop(temp);
             return download_atomically(&info, dest, overwrite).await;
         }
         if status != 206 {
-            cleanup(&temp);
             return Err(DtError::api(format!("分段下载失败: HTTP {status}")).with_status(status));
         }
         let cr = resp
@@ -1367,12 +1387,11 @@ where
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
         let Some((s, e, size)) = cr else {
-            cleanup(&temp);
             return Err(DtError::api("分段响应缺少有效的 Content-Range"));
         };
         if offset == 0 && tag.as_deref().is_none_or(|t| t.starts_with("W/")) {
             drop(f);
-            cleanup(&temp);
+            drop(temp);
             return download_atomically(&info, dest, overwrite).await;
         }
         let unstable = s != offset
@@ -1381,11 +1400,9 @@ where
             || total.is_some_and(|t| t != size)
             || (etag.is_some() && etag != tag);
         if unstable {
-            cleanup(&temp);
             return Err(DtError::api("资源版本、总长或字节范围变化，停止以防混拼"));
         }
         if size > o.part_size * 10000 {
-            cleanup(&temp);
             return Err(DtError::validation("分段数量超过 10000，请增大 part_size"));
         }
         total = Some(size);
@@ -1394,18 +1411,20 @@ where
         let cl = resp.content_length();
         let bytes = resp.bytes().await?;
         if bytes.len() as u64 != expect || cl.is_some_and(|c| c != expect) {
-            cleanup(&temp);
             return Err(DtError::api("分段长度与 Content-Range 不一致"));
         }
-        f.write_all(&bytes).map_err(|e| io_err("写入失败", e))?;
+        {
+            use tokio::io::AsyncWriteExt;
+            f.write_all(&bytes)
+                .await
+                .map_err(|e| io_err("写入失败", e))?;
+        }
         offset += expect;
     }
-    f.sync_all().map_err(|e| io_err("写入失败", e))?;
-    drop(f);
-    publish(&temp, dest, overwrite)?;
+    finish_temp(f).await?;
+    publish(&temp.0, dest, overwrite)?;
     Ok(offset)
 }
-
 /// 相对工作目录、正斜杠的路径。
 pub fn rel_path(cwd: &Path, p: &Path) -> String {
     let base = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
@@ -1460,27 +1479,49 @@ pub async fn download_message_resources(
     let mut failures = Vec::new();
     let mut used: HashSet<String> = HashSet::new();
     let out_dir = output_dir.trim_end_matches(['/', '\\']);
-    for e in &entries {
-        let ty = e["type"].as_str().unwrap_or_default().to_string();
-        let id = e["resourceId"].as_str().unwrap_or_default().to_string();
-        let a = &e["download"]["arguments"];
-        let mid = a["message-id"].as_str().unwrap_or_default().to_string();
-        let mut cid = a["open-conversation-id"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string();
-        if cid.is_empty() {
-            cid = fallback_conversation.to_string();
-        }
+    // (type, resourceId, messageId, conversationId, 引用是否完整)
+    let parsed: Vec<(String, String, String, String, bool)> = entries
+        .iter()
+        .map(|e| {
+            let ty = e["type"].as_str().unwrap_or_default().to_string();
+            let id = e["resourceId"].as_str().unwrap_or_default().to_string();
+            let a = &e["download"]["arguments"];
+            let mid = a["message-id"].as_str().unwrap_or_default().to_string();
+            let mut cid = a["open-conversation-id"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            if cid.is_empty() {
+                cid = fallback_conversation.to_string();
+            }
+            let ok = !(id.is_empty() || (ty == "mediaId" && (mid.is_empty() || cid.is_empty())));
+            (ty, id, mid, cid, ok)
+        })
+        .collect();
+    // 获取下载地址（MCP 往返）最多提前 4 个并发进行；下载本身仍按顺序，
+    // 因为文件名去重依赖前面的下载结果。预取是惰性的，临时地址不会提前太久拿到。
+    let mut infos = {
+        use futures_util::StreamExt;
+        futures_util::stream::iter(parsed.iter().map(|(ty, id, mid, cid, ok)| async move {
+            if *ok {
+                Some(resource_download_info(caller, ty, id, mid, cid).await)
+            } else {
+                None
+            }
+        }))
+        .buffered(4)
+    };
+    for (e, (ty, id, mid, _cid, _)) in entries.iter().zip(&parsed) {
+        let info = futures_util::StreamExt::next(&mut infos).await.flatten();
         let fail = |err: String| json!({ "resourceType": ty, "resourceId": id, "messageId": mid, "error": err });
-        if id.is_empty() || (ty == "mediaId" && (mid.is_empty() || cid.is_empty())) {
+        let Some(info) = info else {
             failures.push(fail(
                 "资源引用缺少 resource-id，或 mediaId 缺少 message-id/open-conversation-id".into(),
             ));
             continue;
-        }
+        };
         let r = async {
-            let info = resource_download_info(caller, &ty, &id, &mid, &cid).await?;
+            let info = info?;
             let preferred = if info.preferred_name.is_empty() {
                 e["name"].as_str().unwrap_or_default().to_string()
             } else {
@@ -1572,6 +1613,107 @@ pub fn attach_downloads(payload: &mut Map<String, Value>, ledger: Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// 本机 HTTP 服务：第 i 个连接回 `responses[i]`（超出则回最后一个），然后关闭连接。
+    async fn canned_server(responses: Vec<Vec<u8>>) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        tokio::spawn(async move {
+            let mut i = 0;
+            loop {
+                let (mut s, _) = l.accept().await.unwrap();
+                let resp = responses[i.min(responses.len() - 1)].clone();
+                i += 1;
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 1024];
+                while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match s.read(&mut tmp).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => buf.extend_from_slice(&tmp[..n]),
+                    }
+                }
+                let _ = s.write_all(&resp).await;
+                let _ = s.shutdown().await;
+            }
+        });
+        format!("http://{addr}/f")
+    }
+
+    fn part(range: &str, body: &[u8]) -> Vec<u8> {
+        let mut v = format!(
+            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {range}\r\nETag: \"v1\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .into_bytes();
+        v.extend_from_slice(body);
+        v
+    }
+
+    fn leftovers(d: &Path) -> Vec<String> {
+        std::fs::read_dir(d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+            .filter(|n| n.starts_with('.'))
+            .collect()
+    }
+
+    fn info(url: String) -> DownloadInfo {
+        DownloadInfo {
+            url,
+            headers: vec![],
+            preferred_name: String::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn ranged_download_assembles_parts() {
+        let url = canned_server(vec![part("0-3/6", b"abcd"), part("4-5/6", b"ef")]).await;
+        let d = tmpdir();
+        let dest = d.join("out.bin");
+        let o = RangeOptions {
+            part_size: 4,
+            retries: 0,
+            retry_delay_ms: 0,
+        };
+        let u2 = url.clone();
+        let n = download_ranged(info(url), &dest, false, o, || {
+            let u = u2.clone();
+            async move { Ok(info(u)) }
+        })
+        .await
+        .unwrap();
+        assert_eq!(n, 6);
+        assert_eq!(std::fs::read(&dest).unwrap(), b"abcdef");
+        assert!(leftovers(&d).is_empty(), "{:?}", leftovers(&d));
+    }
+
+    #[tokio::test]
+    async fn ranged_download_error_removes_temp() {
+        // 第二段声明 4 字节、只给 2 字节就断开：读响应体出错（旧实现在这里会遗留临时文件）
+        let err = b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 4-7/8\r\nETag: \"v1\"\r\nContent-Length: 4\r\nConnection: close\r\n\r\nef"
+            .to_vec();
+        let url = canned_server(vec![part("0-3/8", b"abcd"), err]).await;
+        let d = tmpdir();
+        let dest = d.join("out.bin");
+        let o = RangeOptions {
+            part_size: 4,
+            retries: 0,
+            retry_delay_ms: 0,
+        };
+        let u2 = url.clone();
+        let r = download_ranged(info(url), &dest, false, o, || {
+            let u = u2.clone();
+            async move { Ok(info(u)) }
+        })
+        .await;
+        assert!(r.is_err());
+        assert!(!dest.exists());
+        assert!(
+            leftovers(&d).is_empty(),
+            "临时文件未清理: {:?}",
+            leftovers(&d)
+        );
+    }
 
     fn tmpdir() -> PathBuf {
         let d =

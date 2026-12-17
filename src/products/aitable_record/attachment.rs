@@ -4,7 +4,6 @@
 //! 本地文件读写限制在 `options().cwd` 内。
 
 use std::path::Path;
-use std::time::Duration;
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -269,17 +268,15 @@ pub(crate) async fn put_bytes(
     size: u64,
     headers: &[(String, String)],
 ) -> DtResult<u16> {
-    let client = reqwest::Client::builder()
-        .timeout(files::FILE_PUT_TIMEOUT)
-        .connect_timeout(Duration::from_secs(30))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| DtError::network(e.to_string()))?;
+    let client = files::transfer_http()?;
     let file = tokio::fs::File::open(path)
         .await
         .map_err(|e| verr(format!("打开文件失败: {e}")))?;
     let body = reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(file));
-    let mut req = client.put(url).header("Content-Length", size.to_string());
+    let mut req = client
+        .put(url)
+        .timeout(files::FILE_PUT_TIMEOUT)
+        .header("Content-Length", size.to_string());
     for (k, v) in headers {
         req = req.header(k.as_str(), v.as_str());
     }
