@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use dingtalk_bot::dingtalk::{DtError, ToolFuture};
 use dingtalk_bot::{
     AppEventSend, BotOptions, ChatSearchOptions, ConsumeSpec, DingTalkBot, EditMessageOptions,
-    JoinAudit, RuleOptions, SendOptions, TextEmotion, ToolCaller,
+    JoinAudit, RuleOptions, TextEmotion, ToolCaller,
 };
 use serde_json::{json, Value};
 
@@ -164,7 +164,7 @@ async fn reply_as_bot_and_send_status() {
         "query_message_send_status" => Ok(json!({ "result": { "openMessageId": "m9", "openConversationId": CID } })),
         _ => with_message(t),
     });
-    b.reply_as_bot("rc", "m1", "收到", SendOptions::default()).await;
+    b.reply_as_bot("rc", "m1", "收到", dingtalk_bot::ReplyOptions::default()).await;
     let (p, t, a) = last(&calls);
     assert_eq!((p.as_str(), t.as_str()), ("bot", "send_robot_group_message"));
     assert_eq!(a["referenceOpenMessageId"], "m1");

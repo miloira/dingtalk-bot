@@ -93,7 +93,7 @@ async fn main() -> anyhow::Result<()> {
     println!("\n要引用的消息 ID: {mid}");
 
     let q = bot
-        .reply(&mid, "这是 dingtalk-bot 对上一条的引用回复", SendOptions { wait_delivery: true, ..Default::default() })
+        .reply(&mid, "这是 dingtalk-bot 对上一条的引用回复", dingtalk_bot::ReplyOptions { wait_delivery: true, ..Default::default() })
         .await;
     show("3. 引用回复 reply()", &q);
     println!("\n{}", if q.ok { "引用回复成功，去钉钉“我自己”的会话里看一下。" } else { "引用回复失败，见上面的 error。" });

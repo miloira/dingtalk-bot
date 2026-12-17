@@ -2,6 +2,7 @@
 //!
 //! 拦截时调用 `msg.skip(reason)` 并且不调用 `next`，处理链会写一条 `dir=skip` 日志。
 
+use crate::util::MutexExt;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -193,7 +194,7 @@ pub fn rate_limit(cfg: RateLimit) -> impl Guard {
             };
             let cooldown = Duration::from_secs(cfg.cooldown_seconds);
             let slot = {
-                let mut st = state.lock().unwrap();
+                let mut st = state.lock_ok();
                 let now = Instant::now();
                 // 清理过期会话，避免长期运行时无限增长
                 st.retain(|_, w| {
@@ -226,7 +227,7 @@ pub fn rate_limit(cfg: RateLimit) -> impl Guard {
             };
             next.run().await;
             if msg.replied() {
-                let mut st = state.lock().unwrap();
+                let mut st = state.lock_ok();
                 if let Some(w) = st.get_mut(&key) {
                     w.last = Some(Instant::now());
                     w.count += 1;

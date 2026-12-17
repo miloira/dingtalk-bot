@@ -1,13 +1,14 @@
 //! 会话、群、收藏、事件订阅等操作（原生 MCP 调用）。消息读取在 [`crate::history`]，发送扩展在 [`crate::send`]。
 //!
-//! 读操作走 [`DingTalkBot::read`]（不受 dry_run 影响）；写操作走 [`DingTalkBot::write`]（受 dry_run 控制）。
+//! 读操作走 [`Client::read`]（不受 dry_run 影响）；写操作走 [`Client::write`]（受 dry_run 控制）。
 //! 返回值都是 [`ApiResult`]，业务数据在 `data`。
 
+use crate::types::{ChatSort, ConversationFilter, ConversationKind, EventCategory, GroupType, MemberType, SubscriptionStatus};
 use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, Target, WriteMeta};
+use crate::bot::{ApiResult, Client, Target, WriteMeta};
 use crate::dingtalk::chat::{self, ResolvedTarget};
 use crate::dingtalk::chatmsg;
 use crate::dingtalk::registry::{Def, DEFINITIONS};
@@ -27,8 +28,8 @@ pub struct UnreadChatsOptions {
 /// `chat +chat-list`
 #[derive(Debug, Clone, Default)]
 pub struct ChatListOptions {
-    /// `group` 和 / 或 `p2p`，省略只返回群聊
-    pub types: Vec<String>,
+    /// 群聊和 / 或单聊，省略只返回群聊
+    pub types: Vec<ConversationKind>,
     pub exclude_muted: bool,
     /// 每页 1-100（默认 20）
     pub page_size: Option<u32>,
@@ -37,8 +38,8 @@ pub struct ChatListOptions {
     /// 默认 50，最大 500
     pub page_limit: Option<u32>,
     pub page_delay_ms: Option<u64>,
-    /// `create_time`（升序）| `active_time`（最近消息降序）
-    pub sort: Option<String>,
+    /// 排序方式，省略保持服务端顺序
+    pub sort: Option<ChatSort>,
 }
 
 /// `chat +my-groups`
@@ -60,8 +61,8 @@ pub struct MyGroupsOptions {
 /// `chat +chat-members-list`
 #[derive(Debug, Clone, Default)]
 pub struct ChatMembersOptions {
-    /// `user` / `bot`，省略同时返回
-    pub member_types: Vec<String>,
+    /// 成员类型，省略同时返回用户和机器人
+    pub member_types: Vec<MemberType>,
     pub cursor: Option<String>,
     /// 只读一页用户成员
     pub single_page: bool,
@@ -72,8 +73,8 @@ pub struct ChatMembersOptions {
 /// `chat +conversation-list-top`
 #[derive(Debug, Clone, Default)]
 pub struct TopConversationsOptions {
-    /// `all`（默认）| `group` | `direct`，本地过滤
-    pub conversation_type: Option<String>,
+    /// 本地过滤，默认 `All`
+    pub conversation_type: Option<ConversationFilter>,
     pub limit: Option<u32>,
     pub cursor: Option<u64>,
     pub exclude_muted: bool,
@@ -94,8 +95,8 @@ pub struct ChatCreateOptions {
     pub owner_query: Option<String>,
     /// 创建为话题群
     pub thread: bool,
-    /// `INTERNAL`（默认）| `EXTERNAL` | `NORMAL`
-    pub group_type: Option<String>,
+    /// 群类型，默认 `Internal`
+    pub group_type: Option<GroupType>,
     /// 建群后添加的机器人 robotCode，最多 10 个
     pub bots: Vec<String>,
 }
@@ -103,8 +104,8 @@ pub struct ChatCreateOptions {
 /// `event list`
 #[derive(Debug, Clone, Default)]
 pub struct EventListOptions {
-    /// im | oa | yida | voip | todo | card | contact | minutes | calendar | meeting | drive | aitable | appEvent
-    pub category: Option<String>,
+    /// 事件类别，省略返回全部
+    pub category: Option<EventCategory>,
     pub enabled_only: bool,
     pub include_pending: bool,
     /// 按 eventKey 精确匹配（忽略大小写）
@@ -118,8 +119,8 @@ pub struct EventListOptions {
 pub struct EventStatusOptions {
     /// event_key 过滤
     pub event: Option<String>,
-    /// `active`（默认）| `paused` | `error` | `deleted` | `all`
-    pub status: Option<String>,
+    /// 订阅状态，默认 `Active`
+    pub status: Option<SubscriptionStatus>,
     pub subscribe_id: Option<String>,
 }
 
@@ -200,7 +201,7 @@ fn def_json(d: &Def) -> Value {
     Value::Object(m)
 }
 
-impl DingTalkBot {
+impl Client {
     fn fail(e: DtError) -> ApiResult {
         ApiResult::err(&e)
     }
@@ -273,14 +274,14 @@ impl DingTalkBot {
     }
 
     async fn chat_list_inner(&self, o: ChatListOptions) -> DtResult<ApiResult> {
-        let mut types = unique(o.types.iter().map(|t| t.to_lowercase()));
+        let mut types = unique(o.types.iter().map(|t| t.as_str().to_string()));
         if types.is_empty() {
             types = vec!["group".into()];
         }
         if types.iter().any(|t| t != "group" && t != "p2p") {
             return Err(DtError::validation("types 只能是 group / p2p"));
         }
-        if let Some(s) = &o.sort {
+        if let Some(s) = o.sort.map(ChatSort::as_str) {
             if s != "create_time" && s != "active_time" {
                 return Err(DtError::validation("sort 只能是 create_time / active_time"));
             }
@@ -471,7 +472,7 @@ impl DingTalkBot {
                 _ => false,
             },
         );
-        if let Some(s) = &o.sort {
+        if let Some(s) = o.sort.map(ChatSort::as_str) {
             let (key, desc) = if s == "create_time" {
                 ("createAt", false)
             } else {
@@ -757,7 +758,7 @@ impl DingTalkBot {
             Ok(c) => c.open_conversation_id,
             Err(e) => return Self::fail(e),
         };
-        let want = |t: &str| o.member_types.is_empty() || o.member_types.iter().any(|x| x == t);
+        let want = |t: &str| o.member_types.is_empty() || o.member_types.iter().any(|x| x.as_str() == t);
         let mut out = Map::new();
         let mut failures = Vec::new();
         if want("user") {
@@ -859,7 +860,7 @@ impl DingTalkBot {
 
     /// 置顶会话列表（`chat/list_top_conversations`），按类型本地过滤，默认逐个补查会话详情。
     pub async fn list_top_conversations(&self, o: TopConversationsOptions) -> ApiResult {
-        let ty = o.conversation_type.clone().unwrap_or_else(|| "all".into());
+        let ty = o.conversation_type.map(|c| c.as_str().to_string()).unwrap_or_else(|| "all".into());
         if !["all", "group", "direct", ""].contains(&ty.as_str()) {
             return ApiResult::invalid("conversation_type 只能是 all / group / direct");
         }
@@ -1085,7 +1086,7 @@ impl DingTalkBot {
         if bots.len() > 10 {
             return ApiResult::invalid("最多添加 10 个机器人");
         }
-        let gtype = o.group_type.clone().unwrap_or_else(|| "INTERNAL".into());
+        let gtype = o.group_type.map(|g| g.as_str().to_string()).unwrap_or_else(|| "INTERNAL".into());
         if !["INTERNAL", "EXTERNAL", "NORMAL"].contains(&gtype.as_str()) {
             return ApiResult::invalid("group_type 只能是 INTERNAL / EXTERNAL / NORMAL");
         }
@@ -1415,12 +1416,7 @@ impl DingTalkBot {
 
     /// 个人事件目录（dws `event list`）：内置官方事件 + 远端自建应用事件（`GET /dws/event/catalog`）。
     pub async fn list_events(&self, o: EventListOptions) -> ApiResult {
-        let category = o
-            .category
-            .as_deref()
-            .map(str::trim)
-            .unwrap_or_default()
-            .to_string();
+        let category = o.category.map(EventCategory::as_str).unwrap_or_default().to_string();
         let keyword = o
             .keyword
             .as_deref()
@@ -1518,7 +1514,7 @@ impl DingTalkBot {
                 return ApiResult::invalid(&format!("event {k} is not publicly available yet"));
             }
         }
-        let status = o.status.clone().unwrap_or_else(|| "active".into());
+        let status = o.status.map(|s| s.as_str().to_string()).unwrap_or_else(|| "active".into());
         match self.event_client().await {
             Ok(c) => match c.list_subscriptions().await {
                 Ok(list) => {

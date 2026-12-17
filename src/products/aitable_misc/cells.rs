@@ -12,7 +12,7 @@ use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, TimeZone, Timelike
 use serde_json::{json, Value};
 
 use super::common::*;
-use crate::bot::DingTalkBot;
+use crate::bot::Client;
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::rerr;
 
@@ -414,7 +414,7 @@ fn verification_cells(expected: &Obj, actual: &Obj, fields: &[Obj]) -> Result<Ob
 }
 
 /// dws `loadRecordFields`：`get_fields` 必须给出非空、完整（无续页）的字段目录。
-async fn load_fields(bot: &DingTalkBot, base: &str, table: &str) -> DtResult<Vec<Obj>> {
+async fn load_fields(bot: &Client, base: &str, table: &str) -> DtResult<Vec<Obj>> {
     let data = call(
         bot,
         MAIN,
@@ -444,7 +444,7 @@ async fn load_fields(bot: &DingTalkBot, base: &str, table: &str) -> DtResult<Vec
 
 /// dws `recordFieldTypeResolver.verify`：先精确比较；只有可能是类型投影差异时才读字段目录再比较。
 pub(super) async fn verify_record(
-    bot: &DingTalkBot,
+    bot: &Client,
     base: &str,
     table: &str,
     record: &Obj,

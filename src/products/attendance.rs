@@ -15,14 +15,14 @@
 //! - 详情类命令：`{value: {...}}`；
 //! - dws 直接透传的命令：工具原始返回。
 //!
-//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`crate::Client::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::HashSet;
 
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, TimeZone};
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, Client, WriteMeta};
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{as_int, cst, fail, post_write, rerr, trim_list, verr};
 
@@ -1613,7 +1613,7 @@ fn validate_leave_time_prefix(flag: &str, v: &str) -> DtResult<()> {
 
 /// 只读调用 + 响应校验 / 投影；参数错误不发请求。
 async fn rd(
-    bot: &DingTalkBot,
+    bot: &Client,
     product: &str,
     tool: &str,
     args: DtResult<Value>,
@@ -1626,7 +1626,7 @@ async fn rd(
 }
 
 /// 只读调用，原样返回（dws `rt.CallMCP` / `callMCPTool`）。
-async fn rd_raw(bot: &DingTalkBot, product: &str, tool: &str, args: DtResult<Value>) -> ApiResult {
+async fn rd_raw(bot: &Client, product: &str, tool: &str, args: DtResult<Value>) -> ApiResult {
     match args {
         Ok(a) => bot.read(product, tool, a).await,
         Err(e) => fail(product, tool, e),
@@ -1635,7 +1635,7 @@ async fn rd_raw(bot: &DingTalkBot, product: &str, tool: &str, args: DtResult<Val
 
 /// 写调用（受 dry_run 控制），原样返回。
 async fn wr(
-    bot: &DingTalkBot,
+    bot: &Client,
     label: &str,
     to: Value,
     tool: &str,

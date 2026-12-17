@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use super::common::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, Client};
 use crate::dingtalk::{files, DtError, DtResult, ErrorKind};
 
 /* ================================================================== */
@@ -145,7 +145,7 @@ fn view_err(msg: &str) -> DtError {
 
 /// 读取准确视图的 filter / sort 并编译进 `query_records` 参数；`restrict` 时与显式筛选取交集（写入用）。
 pub(crate) async fn query_with_view(
-    bot: &DingTalkBot,
+    bot: &Client,
     params: &Obj,
     view_id: &str,
     restrict: bool,
@@ -425,7 +425,7 @@ pub(crate) struct Window {
 const AMBIGUOUS_EMPTY: &str = "record_query_ambiguous_empty";
 const LARGE_PAGE_TIMEOUT: &str = "record_query_large_page_timeout";
 
-async fn call_page(bot: &DingTalkBot, req: &Obj, policy: Policy) -> DtResult<Value> {
+async fn call_page(bot: &Client, req: &Obj, policy: Policy) -> DtResult<Value> {
     let size = req.get("limit").and_then(Value::as_u64).unwrap_or(0) as usize;
     match call(bot, P, "query_records", Value::Object(req.clone())).await {
         Err(e)
@@ -565,7 +565,7 @@ fn validate_empty_page(
 
 /// 读取至多 `limit` 条（dws `queryRecordWindowWithPolicy`）：游标环、重复 ID、空页无进展都明确失败。
 pub(crate) async fn query_window(
-    bot: &DingTalkBot,
+    bot: &Client,
     params: &Obj,
     limit: usize,
     policy: Policy,
@@ -687,7 +687,7 @@ pub(crate) async fn query_window(
 
 /// 完整读取（dws `queryAllRecordsWithPolicy`）；超过 `max` 条明确失败（`max=0` 不限）。
 pub(crate) async fn query_all(
-    bot: &DingTalkBot,
+    bot: &Client,
     params: &Obj,
     max: usize,
     policy: Policy,
@@ -813,7 +813,7 @@ pub(crate) async fn query_all(
 }
 
 /// 普通扫描（100 条页）；大页超时 / 旧式空对象时从原游标重新以 20 条页读一次，不合并两次结果。
-async fn query_window_scan(bot: &DingTalkBot, params: &Obj, limit: usize) -> DtResult<Window> {
+async fn query_window_scan(bot: &Client, params: &Obj, limit: usize) -> DtResult<Window> {
     match query_window(bot, params, limit, Policy::SCAN).await {
         Err(e) if needs_small_page(&e) => {
             query_window(bot, params, limit, Policy::SMALL_SCAN).await
@@ -822,7 +822,7 @@ async fn query_window_scan(bot: &DingTalkBot, params: &Obj, limit: usize) -> DtR
     }
 }
 
-async fn query_all_scan(bot: &DingTalkBot, params: &Obj, max: usize) -> DtResult<Vec<Obj>> {
+async fn query_all_scan(bot: &Client, params: &Obj, max: usize) -> DtResult<Vec<Obj>> {
     match query_all(bot, params, max, Policy::SCAN).await {
         Err(e) if needs_small_page(&e) => query_all(bot, params, max, Policy::SMALL_SCAN).await,
         r => r,
@@ -862,7 +862,7 @@ pub(crate) fn validate_exact(records: &[Obj], wanted: &[String]) -> DtResult<boo
 
 /// 按 ID 分片（每片 20 条或更小的 limit）读取，并逐片校验（dws `queryRecordsByIDParams`）。
 pub(crate) async fn query_by_ids(
-    bot: &DingTalkBot,
+    bot: &Client,
     params: &Obj,
     ids: &[String],
 ) -> DtResult<Vec<Obj>> {
@@ -896,7 +896,7 @@ pub(crate) async fn query_by_ids(
 }
 
 pub(crate) async fn query_records_by_ids(
-    bot: &DingTalkBot,
+    bot: &Client,
     base: &str,
     table: &str,
     ids: &[String],
@@ -909,7 +909,7 @@ const QUERY_CHUNK_CONCURRENCY: usize = 4;
 
 /// 删除核验：返回仍存在的记录（不要求完整）。
 pub(crate) async fn query_remaining(
-    bot: &DingTalkBot,
+    bot: &Client,
     base: &str,
     table: &str,
     ids: &[String],
@@ -934,7 +934,7 @@ pub(crate) async fn query_remaining(
 }
 
 /// 读取字段目录（`get_fields`）。
-pub(crate) async fn load_fields(bot: &DingTalkBot, base: &str, table: &str) -> DtResult<Vec<Obj>> {
+pub(crate) async fn load_fields(bot: &Client, base: &str, table: &str) -> DtResult<Vec<Obj>> {
     let data = call(
         bot,
         P,

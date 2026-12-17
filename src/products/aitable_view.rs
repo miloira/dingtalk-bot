@@ -6,7 +6,7 @@
 //! 方法统一以 `aitable_` 开头，注释第一行标了对应的 dws 命令。
 //!
 //! MCP 产品：`aitable`（主服务）与 `aitable-helper`（辅助服务），与 dws 的 `serverMain` / `serverHelper` 对应。
-//! 写操作走 [`crate::bot::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`crate::bot::Client::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 mod common;
 mod form;

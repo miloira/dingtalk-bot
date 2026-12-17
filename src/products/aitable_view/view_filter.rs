@@ -9,6 +9,7 @@
 //! `internal/shortcut/aitable/parity_view.go`（`executeFilteredViewUpdate`）以及
 //! `view_preset.go` / `base_composite.go` 里的读回比较小函数。
 
+use crate::util::MutexExt;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -22,7 +23,7 @@ use super::common::{
     call, dry_preview, fail_at, find_named_object_list, need, pagination, string_value, type_name,
     write, MAIN,
 };
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, Client};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{rerr, verr};
 
@@ -564,7 +565,7 @@ fn find_aitable_object_list(value: &Value, names: &[&str]) -> Option<Vec<Map<Str
 
 /// dws `loadAitableFieldTypes`：`aitable/get_fields {baseId, tableId}`。
 async fn load_field_types(
-    bot: &DingTalkBot,
+    bot: &Client,
     base_id: &str,
     table_id: &str,
 ) -> DtResult<FieldTypes> {
@@ -908,7 +909,7 @@ fn is_tool_not_found(e: &DtError) -> bool {
 
 /// dws `aitabletarget.SearchEntities`：`aitable/search_entities {entityType, keyword, limit, cursor?}`，读完所有页。
 async fn search_entities(
-    bot: &DingTalkBot,
+    bot: &Client,
     et: EntityType,
     keyword: &str,
 ) -> DtResult<Vec<Candidate>> {
@@ -1030,7 +1031,7 @@ async fn search_entities(
 }
 
 /// dws `aitabletarget.ResolveEntity`：只接受唯一的精确名称匹配。
-async fn resolve_entity(bot: &DingTalkBot, et: EntityType, query: &str) -> DtResult<EntityRef> {
+async fn resolve_entity(bot: &Client, et: EntityType, query: &str) -> DtResult<EntityRef> {
     let cands = search_entities(bot, et, query).await?;
     let q = normalize_entity_name(query).to_lowercase();
     let exact: Vec<Candidate> = cands
@@ -1155,7 +1156,7 @@ fn normalize_stable_ref(et: EntityType, v: &Map<String, Value>) -> DtResult<Valu
 
 /// 实体解析上下文：同一次归一里按 (类型, 名称) 缓存解析结果。
 struct EntityCx<'a> {
-    bot: &'a DingTalkBot,
+    bot: &'a Client,
     cache: Mutex<HashMap<String, EntityRef>>,
 }
 
@@ -1198,12 +1199,12 @@ fn normalize_entity_value<'a>(
                 return Err(invalid_ref(et, "entityName 不能与稳定实体标识同时提供"));
             }
             let key = format!("{}\u{0}{name}", et.as_str()).to_lowercase();
-            let cached = cx.cache.lock().unwrap().get(&key).cloned();
+            let cached = cx.cache.lock_ok().get(&key).cloned();
             let resolved = match cached {
                 Some(r) => r,
                 None => {
                     let r = resolve_entity(cx.bot, et, name).await?;
-                    cx.cache.lock().unwrap().insert(key, r.clone());
+                    cx.cache.lock_ok().insert(key, r.clone());
                     r
                 }
             };
@@ -1260,7 +1261,7 @@ fn normalize_entity_condition<'a>(
 
 /// dws `normalizeAitableViewFilterEntities`：写之前解析所有 entityName，返回新的 filter 与是否做过搜索。
 async fn normalize_filter_entities(
-    bot: &DingTalkBot,
+    bot: &Client,
     filter: &[Value],
     types: &FieldTypes,
 ) -> DtResult<(Vec<Value>, bool)> {
@@ -1447,7 +1448,7 @@ fn compare_read_back(
 
 /// dws `getViewRaw`：`aitable/get_views {baseId, tableId, viewIds:[viewId]}`，取 `data.views[0]`。
 async fn get_view_raw(
-    bot: &DingTalkBot,
+    bot: &Client,
     base_id: &str,
     table_id: &str,
     view_id: &str,
@@ -1488,7 +1489,7 @@ async fn get_view_raw(
 
 /// dws `readExactParityView`：`aitable/get_views`，按 viewId 精确选一条，并核对 baseId / tableId。
 async fn read_exact_parity_view(
-    bot: &DingTalkBot,
+    bot: &Client,
     base_id: &str,
     table_id: &str,
     id: &str,
@@ -1726,7 +1727,7 @@ fn declared_value_matches(actual: &Value, expected: &Value) -> bool {
 /// dws `normalizeAndValidateViewConfig` / `NormalizeAITableViewConfig`：create/update --config 写入前的校验与归一
 /// （含 config.filter 字段类型校验与实体名称解析，必要时只读调用 `aitable/get_fields`、`aitable/search_entities`）。
 pub(super) async fn normalize_view_config(
-    bot: &DingTalkBot,
+    bot: &Client,
     base_id: &str,
     table_id: &str,
     cfg: &mut Map<String, Value>,
@@ -1783,7 +1784,7 @@ fn after_write_fail(tool: &str, args: &Value, data: Value, e: DtError) -> ApiRes
 /// `params` 已含 baseId/tableId/viewId 及可选 newViewName/viewDescription；`config` 为解析好的 --config。
 /// 流程：归一校验 config → dry_run 预览 → 写前读视图 → `aitable/update_view` → 读回核对 config / 名称 / 描述。
 pub(super) async fn filtered_view_update(
-    bot: &DingTalkBot,
+    bot: &Client,
     mut params: Map<String, Value>,
     mut config: Map<String, Value>,
 ) -> ApiResult {
@@ -1900,7 +1901,7 @@ pub(super) async fn filtered_view_update(
 
 /// `view update filter` 在写入之前的准备：校验、字段类型、实体解析。返回 (filter, resolutionPerformed, fieldTypes)。
 async fn prepare_update_filter(
-    bot: &DingTalkBot,
+    bot: &Client,
     base_id: &str,
     table_id: &str,
     filter_json: &str,
@@ -2320,9 +2321,9 @@ mod tests {
         }
     }
 
-    fn mock_bot(dry_run: bool) -> (DingTalkBot, Calls) {
+    fn mock_bot(dry_run: bool) -> (Client, Calls) {
         let calls: Calls = Default::default();
-        let b = DingTalkBot::with_caller(
+        let b = Client::with_caller(
             crate::bot::BotOptions {
                 dry_run,
                 cwd: std::env::temp_dir(),
@@ -2351,7 +2352,7 @@ mod tests {
         let (b, calls) = mock_bot(false);
         let r = filtered_view_update(&b, params(), config()).await;
         assert!(r.ok, "{:?}", r.error);
-        let c = calls.lock().unwrap().clone();
+        let c = calls.lock_ok().clone();
         let names: Vec<&str> = c.iter().map(|x| x.0.as_str()).collect();
         assert_eq!(
             names,
@@ -2390,7 +2391,7 @@ mod tests {
         let r = filtered_view_update(&b, params(), config()).await;
         assert!(r.ok && r.dry_run);
         assert_eq!(r.data.as_ref().unwrap()["executed"], false);
-        let names: Vec<String> = calls.lock().unwrap().iter().map(|x| x.0.clone()).collect();
+        let names: Vec<String> = calls.lock_ok().iter().map(|x| x.0.clone()).collect();
         assert_eq!(names, vec!["aitable/get_fields"]);
 
         let (b, calls) = mock_bot(false);
@@ -2403,7 +2404,7 @@ mod tests {
         assert!(!r.ok);
         assert_eq!(r.error_code.as_deref(), Some("invalid_view_filter"));
         assert!(r.error.unwrap().contains("unknown fieldId \"nope\""));
-        assert_eq!(calls.lock().unwrap().len(), 1);
+        assert_eq!(calls.lock_ok().len(), 1);
     }
 
     #[test]

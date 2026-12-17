@@ -3,25 +3,27 @@
 ## 监听 ListenSpec
 
 ```rust
-bot.listen(ListenSpec::new("all-direct"));          // 所有单聊
+use dingtalk_bot::{ListenEvent, ListenSpec};
 
-let mut spec = ListenSpec::new("group");             // 指定的群
-spec.chat_query = Some("项目群".into());
+bot.listen(ListenSpec::all_direct());                // 所有单聊
+
+let mut spec = ListenSpec::group_name("项目群");      // 指定的群
 spec.query = Some("上线,发布".into());               // 关键词过滤，服务端过滤
+spec.events = vec![ListenEvent::Message, ListenEvent::Recall];
 let handle = bot.listen(spec);
 // ...
 handle.stop().await;                                 // 单独停掉这个监听
 ```
 
-| kind | 监听范围 | 需要的字段 |
+| 构造方法 | `kind` | 监听范围 |
 |---|---|---|
-| `all-direct` | 你的所有单聊 | 无 |
-| `all-group` | 你所在的所有群 | 无 |
-| `at-me` | @我的消息 | 无 |
-| `sender` | 某个人发来的消息 | `open_dingtalk_id`、`user_id`、`user_query` 三选一 |
-| `group` | 某个群 | `chat_id`、`chat_query` 二选一 |
+| `ListenSpec::all_direct()` | `ListenKind::AllDirect` | 你的所有单聊 |
+| `ListenSpec::all_group()` | `ListenKind::AllGroup` | 你所在的所有群 |
+| `ListenSpec::at_me()` | `ListenKind::AtMe` | @我的消息 |
+| `ListenSpec::sender_name(name)` / `sender_open_id(id)` | `ListenKind::Sender` | 某个人发来的消息。也可以用 `new(ListenKind::Sender)` 再填 `user_id` |
+| `ListenSpec::group_name(name)` / `group_id(cid)` | `ListenKind::Group` | 某个群 |
 
-`events` 默认是 `["message"]`。`sender` 和 `group` 还可以监听 `reaction`（表情回应）、`read`（已读）、`recall`（撤回）；`at-me` 和 `all-*` 只支持 `message`。
+`events` 默认是 `[ListenEvent::Message]`。`Sender` 和 `Group` 还可以监听 `Reaction`（表情回应）、`Read`（已读）、`Recall`（撤回）；`AtMe` 和 `All*` 只支持 `Message`。
 
 `listen` 可以多次调用，所有监听共用一条 WebSocket 长连接。
 
@@ -58,6 +60,30 @@ bot.hear("报价", |msg| async move {
 });
 bot.fallback(|msg| async move {
     msg.reply(&format!("{}你好，我现在不在，稍后回复你。", msg.sender)).await;
+});
+```
+
+### 返回错误
+
+handler 和中间件可以返回三种值：
+
+| 返回值 | 写法 | 失败时 |
+|---|---|---|
+| `()` | 以 `;` 结尾 | 框架不知道失败，自己处理 |
+| `ApiResult` | 以 `msg.reply(..).await` 结尾，不加 `;` | `ok=false` 时按出错处理 |
+| `anyhow::Result<()>` | 里面用 `?`，最后 `Ok(())` | 返回 `Err` 时按出错处理 |
+
+出错时框架写一条 `dir=fail`、`action=handle` 的日志，并发出 `BotEvent::Error`，不影响其他消息。
+
+```rust
+// 直接返回回复的结果
+bot.hear("在吗", |msg| async move { msg.reply("在的").await });
+
+// 用 `?`
+bot.hear(Regex::new("^查(.+)")?, |msg| async move {
+    let r = msg.bot().contact().search_users(msg.cap(1).trim()).await.into_result()?;
+    msg.reply(&format!("找到 {} 人", r["count"])).await.into_result()?;
+    Ok(())
 });
 ```
 

@@ -5,6 +5,33 @@ use std::pin::Pin;
 
 use serde_json::Value;
 
+/// 锁中毒（持锁线程 panic）时仍取出数据，不让后续调用跟着 panic。
+/// 这里锁保护的都是缓存、注册表一类的数据，panic 不会让它们处于半更新状态。
+pub(crate) trait MutexExt<T> {
+    fn lock_ok(&self) -> std::sync::MutexGuard<'_, T>;
+}
+
+impl<T> MutexExt<T> for std::sync::Mutex<T> {
+    fn lock_ok(&self) -> std::sync::MutexGuard<'_, T> {
+        self.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// 同 [`MutexExt`]，用于 `RwLock`。
+pub(crate) trait RwLockExt<T> {
+    fn read_ok(&self) -> std::sync::RwLockReadGuard<'_, T>;
+    fn write_ok(&self) -> std::sync::RwLockWriteGuard<'_, T>;
+}
+
+impl<T> RwLockExt<T> for std::sync::RwLock<T> {
+    fn read_ok(&self) -> std::sync::RwLockReadGuard<'_, T> {
+        self.read().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+    fn write_ok(&self) -> std::sync::RwLockWriteGuard<'_, T> {
+        self.write().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
 /// 处理链使用的装箱 Future。
 pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
@@ -21,31 +48,6 @@ pub(crate) use static_regex;
 
 #[cfg(windows)]
 pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-/// 结束进程及其子进程（命令规则超时用）。
-pub fn kill_tree(pid: u32) {
-    if pid == 0 {
-        return;
-    }
-    let mut cmd;
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd = std::process::Command::new("taskkill");
-        cmd.args(["/PID", &pid.to_string(), "/T", "/F"])
-            .creation_flags(CREATE_NO_WINDOW);
-    }
-    #[cfg(not(windows))]
-    {
-        cmd = std::process::Command::new("kill");
-        cmd.args(["-TERM", &pid.to_string()]);
-    }
-    let _ = cmd
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
-}
 
 /// 进程是否仍存活（单实例锁用）。
 pub fn pid_alive(pid: u32) -> bool {

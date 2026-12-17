@@ -7,7 +7,7 @@
 //!
 //! `common` 模块里是 oa / report / ding 三个产品共用的小工具（校验错误、响应错误、写后校验、时间解析等）。
 //!
-//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`crate::Client::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::HashSet;
 use std::time::Duration;

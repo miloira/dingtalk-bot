@@ -4,11 +4,12 @@
 //! resource_download,chat_message}.go`、`internal/shortcut/chatmsg/{send_status,card_ref,card_update}.go`、
 //! `internal/helpers/chat_delivery.go`。
 
+use crate::types::{FileMessageType, ResourceType};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, BotContent, BotTarget, DingTalkBot, SendOptions, Target, WriteMeta};
+use crate::bot::{ApiResult, BotContent, BotTarget, Client, FileOptions, SendParams, Target, WriteMeta};
 use crate::dingtalk::chat::{self, ResolvedTarget};
 use crate::dingtalk::chatmsg;
 use crate::dingtalk::files::{self, UploadTarget};
@@ -211,8 +212,8 @@ pub struct DownloadResourceOptions {
     /// 资源所属消息（mediaId 必填；fileId 可省略）
     pub message_id: Option<String>,
     pub conversation_id: Option<String>,
-    /// `mediaId`（默认）| `fileId` | `image` | `file`
-    pub resource_type: Option<String>,
+    /// 资源 ID 的类型，默认 `MediaId`
+    pub resource_type: Option<ResourceType>,
     /// 输出路径，工作目录内的相对路径（默认 .）
     pub output: Option<String>,
     pub overwrite: bool,
@@ -237,7 +238,7 @@ pub struct StreamCardOptions {
     pub at_all: bool,
 }
 
-impl DingTalkBot {
+impl Client {
     /// 发送后处理：附加回执；`wait` 时轮询送达状态。
     pub(crate) async fn after_send(
         &self,
@@ -343,11 +344,12 @@ impl DingTalkBot {
 
     /// 发送工作目录内的本地文件（dws `--file`：init → 上传 → commit → `send_personal_message`）。
     /// `msg_type` 可为 file / audio / video，服务端都按文件消息展示。
-    pub async fn send_file(&self, to: &Target, file_path: &str, opts: SendOptions) -> ApiResult {
+    pub async fn send_file(&self, to: &Target, file_path: &str, opts: FileOptions) -> ApiResult {
+        let opts = SendParams::from(opts);
         let o = self.msg_opts(&opts);
         let meta = WriteMeta::new("sendFile").to(to.to_json()).input(file_path);
         let prep = async {
-            if let Some(t) = opts.msg_type.as_deref() {
+            if let Some(t) = opts.msg_type.map(FileMessageType::as_str) {
                 if !["file", "audio", "video"].contains(&t) {
                     return Err(DtError::validation("msg_type 只支持 file / audio / video"));
                 }
@@ -419,7 +421,7 @@ impl DingTalkBot {
         if r.ok {
             let data = r.data.clone().unwrap_or(Value::Null);
             r.data = Some(json!({
-                "requestedMessageType": opts.msg_type.clone().unwrap_or_else(|| "file".into()),
+                "requestedMessageType": opts.msg_type.map(FileMessageType::as_str).unwrap_or("file"),
                 "effectiveMessageType": "file",
                 "file": { "path": file_path, "name": f.name, "sizeBytes": f.size },
                 "result": data,
@@ -585,7 +587,7 @@ impl DingTalkBot {
         &self,
         message_id: &str,
         text: &str,
-        opts: SendOptions,
+        opts: SendParams,
     ) -> ApiResult {
         let o = self.msg_opts(&opts);
         let meta = || {
@@ -714,7 +716,7 @@ impl DingTalkBot {
         &self,
         message_id: &str,
         text: &str,
-        opts: SendOptions,
+        opts: SendParams,
     ) -> ApiResult {
         let o = self.msg_opts(&opts);
         let d = opts
@@ -798,7 +800,7 @@ impl DingTalkBot {
         if rid.is_empty() {
             return Err(DtError::validation("resource_id 不能为空"));
         }
-        let want = o.resource_type.clone().unwrap_or_else(|| "mediaId".into());
+        let want = o.resource_type.map(|r| r.as_str().to_string()).unwrap_or_else(|| "mediaId".into());
         if !["mediaId", "fileId", "image", "file"].contains(&want.as_str()) {
             return Err(DtError::validation(
                 "resource_type 只能是 mediaId / fileId / image / file",

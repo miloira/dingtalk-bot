@@ -17,6 +17,7 @@ use std::sync::Arc;
 use dingtalk_bot::{BotOptions, DingTalkBot};
 
 let bot = DingTalkBot::with_caller(BotOptions::default(), Arc::new(my_mock_caller));
+// 只测接口时也可以用 Client::with_caller
 bot.set_self_open_id(Some("DKself".into()));
 bot.dispatch(serde_json::json!({ "event_id": "e1", "content": "你好", /* ... */ }), "all-direct").await;
 ```

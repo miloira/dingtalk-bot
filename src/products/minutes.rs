@@ -7,7 +7,7 @@
 //! （按快捷命令的严格校验实现）；语义不同的（如 `update title` 与 `+update`）各自一个方法。
 //! 每个方法注释第一行标了对应的 dws 命令。
 //!
-//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`crate::Client::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 //! 快捷命令在 dry_run 下与 dws `--dry-run` 一样只返回执行计划（`data.executed=false`），不访问远端。
 //! 本地文件（上传的音视频、下载 / 导出目标）都限制在 [`BotOptions::cwd`](crate::bot::BotOptions::cwd) 内。
 

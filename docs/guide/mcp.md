@@ -16,7 +16,14 @@ let r = bot.call_tool_write("myAction", "im", "some_tool", serde_json::json!({ "
 
 ## 不用 bot 框架
 
-只想用底层能力时，用 `DingTalk`：
+只调接口、不收消息时用 `Client`，它有 dry-run、日志和全部封装好的接口，见[核心概念](./concepts#client-和-dingtalkbot)：
+
+```rust
+let client = dingtalk_bot::Client::new(dingtalk_bot::BotOptions::default());
+let v = client.read("contact", "get_current_user_profile", serde_json::Value::Null).await.into_result()?;
+```
+
+更底层的是 `DingTalk`，只负责登录态和 MCP 调用：
 
 ```rust
 let dt = dingtalk_bot::DingTalk::new(None, None, std::time::Duration::from_secs(30));

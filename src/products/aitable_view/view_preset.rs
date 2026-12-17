@@ -11,7 +11,7 @@ use super::common::{
     call, composite, composite_fail, dry_preview, fail_at, find_named_object_list,
     find_string_by_keys, into_result, need, ok_at, parse_json_object, string_value, write, MAIN,
 };
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, Client};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{rerr, verr};
 
@@ -146,7 +146,7 @@ pub(super) fn api_err(msg: impl Into<String>) -> DtError {
 
 /// dws `rt.CallMCPData`：只读调用，响应必须是 JSON 对象（保留 `success/data` 信封）。
 pub(super) async fn read_obj(
-    bot: &DingTalkBot,
+    bot: &Client,
     product: &str,
     tool: &str,
     args: Value,
@@ -163,7 +163,7 @@ pub(super) async fn read_obj(
 
 /// dws `rt.CallMCPWriteDataStrict`：写调用（经 `write`，写日志），响应必须是非空 JSON 对象。
 pub(super) async fn write_strict(
-    bot: &DingTalkBot,
+    bot: &Client,
     label: &str,
     product: &str,
     tool: &str,
@@ -421,7 +421,7 @@ async fn wait_readback(attempt: usize, base_ms: u64) {
 
 /// dws `readBackViewPreset`：重新读 get_views，返回精确同名的视图。
 async fn read_back_view_preset(
-    bot: &DingTalkBot,
+    bot: &Client,
     base_id: &str,
     table_id: &str,
     name: &str,

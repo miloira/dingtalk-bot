@@ -133,7 +133,7 @@ async fn main() -> anyhow::Result<()> {
 
     // 3. 文件
     println!("\n文件: {file_path}");
-    let r = bot.send_file(&to_self, &file_path, SendOptions::default()).await;
+    let r = bot.send_file(&to_self, &file_path, dingtalk_bot::FileOptions::default()).await;
     show("3. 发送文件", &r);
     results.push(("文件", r.ok));
 

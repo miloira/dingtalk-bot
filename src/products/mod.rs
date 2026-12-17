@@ -1,9 +1,9 @@
-﻿//! dws 其余产品（chat / event 之外）的原生移植。每个子模块对应 dws `internal/shortcut/<产品>`。
+//! dws 其余产品（chat / event 之外）的原生移植。每个子模块对应 dws `internal/shortcut/<产品>`。
 //!
-//! 方法按产品分组，通过 [`DingTalkBot`] 上的同名入口访问，方法名是“动词_名词”：
+//! 方法按产品分组，通过 [`Client`] 上的同名入口访问，方法名是“动词_名词”：
 //!
 //! ```no_run
-//! # async fn demo(bot: &dingtalk_bot::DingTalkBot) {
+//! # async fn demo(bot: &dingtalk_bot::Client) {
 //! bot.contact().search_users("张三").await;
 //! bot.sheet().get_filter("node-id", "sheet-id").await;
 //! # }
@@ -11,26 +11,26 @@
 //!
 //! 方法注释里标了对应的 dws 命令。
 
-use crate::bot::DingTalkBot;
+use crate::bot::Client;
 
 macro_rules! product_apis {
     ($($(#[$doc:meta])* $acc:ident => $ty:ident;)*) => {
         $(
             $(#[$doc])*
             ///
-            /// 由 [`DingTalkBot`] 上的同名方法创建；可以直接使用 `DingTalkBot` 的全部方法（`Deref`）。
+            /// 由 [`Client`] 上的同名方法创建；可以直接使用 `Client` 的全部方法（`Deref`）。
             #[derive(Clone, Copy)]
-            pub struct $ty<'a>(pub(crate) &'a DingTalkBot);
+            pub struct $ty<'a>(pub(crate) &'a Client);
 
             impl std::ops::Deref for $ty<'_> {
-                type Target = DingTalkBot;
-                fn deref(&self) -> &DingTalkBot {
+                type Target = Client;
+                fn deref(&self) -> &Client {
                     self.0
                 }
             }
         )*
 
-        impl DingTalkBot {
+        impl Client {
             $(
                 $(#[$doc])*
                 pub fn $acc(&self) -> $ty<'_> {

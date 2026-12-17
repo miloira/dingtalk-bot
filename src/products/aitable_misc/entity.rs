@@ -11,7 +11,7 @@ use regex::Regex;
 use serde_json::{json, Value};
 
 use super::common::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, Client};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{rerr, verr};
 
@@ -221,7 +221,7 @@ fn invalid_response(et: &str, query: &str, cause: &str) -> DtError {
 }
 
 /// dws `aitabletarget.SearchEntities`：读完所有页；续页信息不可信时失败而不是返回部分候选。
-async fn search(bot: &DingTalkBot, et: &str, query: &str) -> DtResult<Vec<Candidate>> {
+async fn search(bot: &Client, et: &str, query: &str) -> DtResult<Vec<Candidate>> {
     let mut all: Vec<Candidate> = Vec::new();
     let mut cursor = String::new();
     let mut seen: Vec<String> = Vec::new();

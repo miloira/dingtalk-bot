@@ -4,7 +4,7 @@
 //! `internal/helpers/ding.go`（`ding message ...` 原子命令）。两边都有的命令合并成一个方法，
 //! 按快捷命令的严格校验实现；方法注释里标了对应的 dws 命令。
 //!
-//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`crate::Client::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::HashSet;
 

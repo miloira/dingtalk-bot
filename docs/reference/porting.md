@@ -1,4 +1,4 @@
-﻿# 与 dws 功能对比
+# 与 dws 功能对比
 
 本文列出钉钉 Workspace CLI（dws）的快捷命令有哪些已经移植到 dingtalk-bot、还缺哪些。
 

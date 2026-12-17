@@ -3,7 +3,7 @@
 读取类方法不受 `dry_run` 影响。大部分支持自动翻页（`page_all`）、条数上限（`max_items`）、翻页间隔（`page_delay_ms`）。
 
 ::: tip 结果不完整时
-结果不完整时 `ok=false`，但已经拿到的数据仍在 `data` 里，`stopReason` 和 `failures` 会说明原因。不要只看 `ok` 就丢掉数据。
+结果不完整时 `ok=false`，但已经拿到的数据仍在 `data` 里，`stopReason` 和 `failures` 会说明原因。不要只看 `ok` 就丢掉数据。用 `into_messages()` 时，这些数据在 `ApiError::partial` 里，见[转成 Result](./results#转成-result)。
 :::
 
 ## 方法一览
@@ -45,7 +45,7 @@ let r = bot.search_messages(SearchMessagesOptions {
 | 字段 | 说明 |
 |---|---|
 | `start` / `end` | 开始时间（含）/ 结束时间（不含） |
-| `order` | `asc` 或 `desc`（默认）。`asc` 且没给 `start` 时，群聊自动从建群时间开始 |
+| `order` | `SortOrder::Asc` 或 `SortOrder::Desc`（默认）。`Asc` 且没给 `start` 时，群聊自动从建群时间开始 |
 | `limit` | 每页条数，`page_all` 时默认 100 |
 | `page_all` | 自动翻页 |
 | `page_limit` | 自动翻页的页数上限，默认 50，最大 500 |

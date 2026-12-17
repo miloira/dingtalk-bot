@@ -1,12 +1,13 @@
 //! `chat +chat-messages`：读会话消息（dws `smart/chat_messages.go`）。
 
+use crate::types::SortOrder;
 use std::collections::HashSet;
 
 use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 
 use super::{failure, finish, ledger, page_delay, DownloadTo, PageLedger};
-use crate::bot::{ApiResult, DingTalkBot, Target};
+use crate::bot::{ApiResult, Client, Target};
 use crate::dingtalk::chat::{self, ResolvedTarget};
 use crate::dingtalk::chatmsg::{
     self, cursor_ms, ms_to_rfc3339, project_message, stable_message_id,
@@ -25,8 +26,8 @@ pub struct GetMessagesOptions {
     pub start: Option<String>,
     /// 结束时间（不含）
     pub end: Option<String>,
-    /// `asc` | `desc`（默认 desc）。asc 且没给 start 时，群聊自动从建群时间开始
-    pub order: Option<String>,
+    /// 排序，默认 `Desc`。`Asc` 且没给 start 时，群聊自动从建群时间开始
+    pub order: Option<SortOrder>,
     /// 每页条数（page_all 时默认 100）
     pub limit: Option<u32>,
     /// 自动翻页
@@ -104,7 +105,7 @@ impl Range {
 }
 
 /// 群创建时间（`chat/get_conversation_info` 的 createAt）。
-async fn group_created_at(bot: &DingTalkBot, gid: &str) -> DtResult<DateTime<Utc>> {
+async fn group_created_at(bot: &Client, gid: &str) -> DtResult<DateTime<Utc>> {
     let data = bot
         .caller()
         .call(
@@ -145,7 +146,7 @@ fn now_cst() -> String {
     chat::cn_time(Utc::now())
 }
 
-impl DingTalkBot {
+impl Client {
     /// 读会话消息（群：`chat/list_conversation_message_v2`；单聊：`chat/list_individual_chat_message`）。
     /// 支持时间范围、升降序、自动翻页、条数上限、发送人过滤、reaction / 话题补查、资源下载。
     pub async fn get_messages(&self, to: &Target, o: GetMessagesOptions) -> ApiResult {
@@ -172,7 +173,7 @@ impl DingTalkBot {
             ));
         }
         let target = chat::resolve_target(self.caller(), to).await?;
-        let asc = match o.order.as_deref().map(str::to_lowercase).as_deref() {
+        let asc = match o.order.map(SortOrder::as_str) {
             None | Some("desc") => false,
             Some("asc") => true,
             Some(x) => {

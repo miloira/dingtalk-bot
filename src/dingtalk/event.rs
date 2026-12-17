@@ -8,6 +8,7 @@
 //! 取票 → WebSocket 收帧并 ACK → 去重 → 按 (subscribe_id, event_type) 路由 → 投影成与
 //! `dws ... -f ndjson` 相同的扁平 JSON → 退出时逆序取消订阅。
 
+use crate::util::MutexExt;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -1930,7 +1931,7 @@ struct Route {
 }
 
 fn route_for(routes: &Mutex<HashMap<String, Route>>, raw: &RawEvent) -> Option<Route> {
-    let r = routes.lock().unwrap();
+    let r = routes.lock_ok();
     if raw.subscribe_id.is_empty() {
         r.values().find(|x| x.event_key == raw.event_type).cloned()
     } else {
@@ -2083,7 +2084,7 @@ impl EventHub {
     fn persist(&self) {
         let Some(f) = &self.state_file else { return };
         // 持锁写：并发 subscribe 时旧快照不会后写覆盖新快照（文件很小，持锁时间很短）
-        let routes = self.routes.lock().unwrap();
+        let routes = self.routes.lock_ok();
         let ids: Vec<&String> = routes.keys().collect();
         if ids.is_empty() {
             let _ = std::fs::remove_file(f);
@@ -2095,7 +2096,7 @@ impl EventHub {
 
     /// 启动连接和消费任务（只执行一次）。需在 tokio 运行时内调用。
     pub fn start(self: &Arc<Self>) {
-        let mut started = self.started.lock().unwrap();
+        let mut started = self.started.lock_ok();
         if *started {
             return;
         }
@@ -2140,7 +2141,7 @@ impl EventHub {
                     if created.contains(&id) {
                         continue;
                     }
-                    self.routes.lock().unwrap().insert(
+                    self.routes.lock_ok().insert(
                         id.clone(),
                         Route {
                             listener,
@@ -2156,7 +2157,7 @@ impl EventHub {
                 }
                 Err(e) => {
                     for id in created.iter().rev() {
-                        self.routes.lock().unwrap().remove(id);
+                        self.routes.lock_ok().remove(id);
                         let _ = self.client.cancel_subscription(id).await;
                     }
                     self.persist();
@@ -2170,7 +2171,7 @@ impl EventHub {
     /// 取消一个监听的全部订阅。
     pub async fn unsubscribe(&self, listener: u64) {
         let ids: Vec<String> = {
-            let r = self.routes.lock().unwrap();
+            let r = self.routes.lock_ok();
             r.iter()
                 .filter(|(_, v)| v.listener == listener)
                 .map(|(k, _)| k.clone())
@@ -2194,7 +2195,7 @@ impl EventHub {
                     let _ = self.out.send(HubEvent::Warn(format!("取消订阅 {id} 超时")));
                 }
             }
-            self.routes.lock().unwrap().remove(id);
+            self.routes.lock_ok().remove(id);
         }
         self.persist();
     }
@@ -2202,7 +2203,7 @@ impl EventHub {
     /// 断开连接并取消全部订阅。
     pub async fn shutdown(&self) {
         let _ = self.stop_tx.send(true);
-        let ids: Vec<String> = self.routes.lock().unwrap().keys().cloned().collect();
+        let ids: Vec<String> = self.routes.lock_ok().keys().cloned().collect();
         self.cancel_ids(ids).await;
     }
 }
@@ -2273,6 +2274,7 @@ mod tests {
         assert_eq!(k, idempotency_key(&ident, &p.items[0], None));
     }
 
+    
     #[test]
     fn frames() {
         let ping = r#"{"specVersion":"1.0","type":"SYSTEM","headers":{"topic":"ping","messageId":"m1"},"data":"{\"opaque\":1}"}"#;
@@ -2520,7 +2522,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(30)).await;
         assert!(orx.try_recv().is_err(), "路由就绪前不应投递");
 
-        routes.lock().unwrap().insert(
+        routes.lock_ok().insert(
             "s1".into(),
             Route {
                 listener: 7,

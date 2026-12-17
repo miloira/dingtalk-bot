@@ -102,7 +102,7 @@ async fn main() -> anyhow::Result<()> {
         bot.self_open_id().unwrap_or_default(),
         bot.options().dry_run
     );
-    bot.listen(ListenSpec::new("all-direct"));
+    bot.listen(ListenSpec::all_direct());
 
     tokio::signal::ctrl_c().await?;
     bot.stop().await;

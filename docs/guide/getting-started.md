@@ -85,7 +85,7 @@ async fn main() -> anyhow::Result<()> {
     });
 
     bot.start().await?;                         // 校验登录，探测本人 openDingTalkId
-    bot.listen(ListenSpec::new("all-direct"));  // 开始监听单聊
+    bot.listen(ListenSpec::all_direct());       // 开始监听单聊
 
     tokio::signal::ctrl_c().await?;
     bot.stop().await;                           // 取消订阅

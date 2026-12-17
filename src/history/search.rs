@@ -1,12 +1,13 @@
 //! `chat +search-msg` 与 `chat +at-me`（dws `smart/search_msg.go`、`smart/at_me.go`）。
 
+use crate::types::{ConversationKind, SortOrder};
 use std::collections::{HashMap, HashSet};
 
 use chrono::Utc;
 use serde_json::{json, Map, Value};
 
 use super::{failure, finish, ledger, page_delay, request_size, DownloadTo, PageLedger};
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, Client};
 use crate::dingtalk::chatmsg::{self, project_message, stable_message_id};
 use crate::dingtalk::{chat, resolver, DtError, DtResult};
 
@@ -38,12 +39,12 @@ pub struct SearchMessagesOptions {
     pub page_all: bool,
     /// 1-40（默认 20）
     pub page_limit: Option<u32>,
-    /// `asc` | `desc`（默认 desc）
-    pub order: Option<String>,
+    /// 排序，默认 `Desc`
+    pub order: Option<SortOrder>,
     /// 目前只支持 `file`
     pub message_type: Option<String>,
-    /// `group` | `p2p`
-    pub conversation_type: Option<String>,
+    /// 只搜群聊或单聊
+    pub conversation_type: Option<ConversationKind>,
     pub only_robot: bool,
     /// 只返回有 reaction 的消息（需 page_all，不能与 no_enrich 同用）
     pub has_reactions: bool,
@@ -155,7 +156,7 @@ fn sender_of(m: &Value) -> String {
         .unwrap_or_default()
 }
 
-impl DingTalkBot {
+impl Client {
     /// 搜索消息（`im/search_messages`）。默认回溯 7 天，支持自动翻页、详情 / reaction / 话题补查、资源下载。
     pub async fn search_messages(&self, o: SearchMessagesOptions) -> ApiResult {
         match self.search_inner(o).await {
@@ -194,7 +195,7 @@ impl DingTalkBot {
         if o.with_threads && o.no_enrich {
             return Err(DtError::validation("with_threads 不能与 no_enrich 同用"));
         }
-        let asc = match o.order.as_deref() {
+        let asc = match o.order.map(SortOrder::as_str) {
             None | Some("desc") => false,
             Some("asc") => true,
             Some(x) => {
@@ -290,7 +291,7 @@ impl DingTalkBot {
         if o.only_robot {
             params.insert("onlyRobotMessages".into(), json!(true));
         }
-        let conv_kind = match o.conversation_type.as_deref() {
+        let conv_kind = match o.conversation_type.map(ConversationKind::as_str) {
             None => None,
             Some("group" | "group_chat") => Some("group_chat"),
             Some("p2p" | "direct" | "single_chat") => Some("single_chat"),

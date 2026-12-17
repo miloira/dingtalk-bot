@@ -2,7 +2,7 @@
 
 ## ApiResult
 
-发送、读取、管理类方法都返回 `ApiResult`，不返回 `Result`，失败信息都在 `ApiResult` 里。只有 `start()` 返回 `anyhow::Result`。
+发送、读取、管理类方法都返回 `ApiResult`，失败信息都在 `ApiResult` 里。只有 `start()` 和 `Client::init()` 返回 `anyhow::Result`。需要 `Result` 时用下面的[转换方法](#转成-result)。
 
 | 字段 | 说明 |
 |---|---|
@@ -15,6 +15,36 @@
 | `arguments` | 实际参数（写操作才有），排查问题时最有用 |
 
 读取类结果不完整时 `ok=false`，但已拿到的数据仍在 `data` 里，`failures` / `stopReason` 说明原因。
+
+## 转成 Result
+
+| 方法 | 返回 | 用于 |
+|---|---|---|
+| `into_result()` | `Result<Value, ApiError>` | 任何方法，成功时返回 `data` |
+| `parse::<T>()` | `Result<T, ApiError>` | 任何方法，把 `data` 解析成自己定义的结构体 |
+| `into_receipt()` | `Result<SendReceipt, ApiError>` | 发送类方法，见[送达确认](./sending#送达确认) |
+| `receipt()` | `Option<SendReceipt>` | 同上，不消耗 `ApiResult` |
+| `into_messages()` | `Result<MessagePage, ApiError>` | 读消息类方法：`get_messages`、`search_messages`、`list_thread_replies` 等 |
+
+```rust
+// 失败时返回 Err(ApiError)，可以用 `?`；ApiError 也能转成 anyhow::Error
+let receipt = bot.send_text(&to, "你好", SendOptions::default()).await.into_receipt()?;
+
+let page = bot.get_messages(&to, GetMessagesOptions::default()).await.into_messages()?;
+for m in &page.messages {
+    println!("{:?}: {:?}", m.sender, m.text);
+}
+
+#[derive(serde::Deserialize)]
+struct Profile { name: Option<String> }
+let me: Profile = bot.contact().get_my_profile().await.parse()?;
+```
+
+`ApiError` 有 `message`、`code`、`tool` 和 `partial` 字段。dry-run 和 `already_sent` 都视为成功。
+
+读取结果不完整时 `into_messages()` 返回 `Err`，已拿到的数据在 `ApiError::partial` 里，用 `MessagePage::from_value(partial)` 还能解析出来。
+
+`ChatMessage` 的常用字段：`message_id`、`conversation_id`、`thread_id`、`sender`、`sender_id`、`text`、`create_time`、`quoted_message`、`reactions`。其余字段在 `extra` 里。
 
 ## dry-run
 

@@ -10,7 +10,7 @@
 //!
 //! 评论类工具走独立产品 `doc-comment`，私信分享走 `chat`，默认导入位置解析走 `drive`。
 //!
-//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。多步写操作在 dry_run 时
+//! 写操作走 [`crate::Client::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。多步写操作在 dry_run 时
 //! 只做本地校验并返回计划（`dry_run=true`），不发出任何写请求。复合命令失败时 `error_code` 是 dws 的 reason，
 //! `data` 里带 dws 错误详情（已完成步骤、补偿建议等）。
 //!
@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, Client, WriteMeta};
 use crate::dingtalk::{files, DtError, DtResult, ErrorKind};
 use crate::products::oa::common::verr;
 
@@ -76,7 +76,7 @@ fn fail_with(err: DtError, details: Value) -> Fail {
 const DRY_RUN_CODE: &str = "__doc_dry_run__";
 
 /// dry_run：只做了本地校验，用 Fail 通道携带计划，由 [`finish`] 转成 `dry_run=true` 的成功结果。
-fn dry(bot: &DingTalkBot, label: &str, tool: &str, data: Value) -> Fail {
+fn dry(bot: &Client, label: &str, tool: &str, data: Value) -> Fail {
     bot.log(
         json!({ "dir": "out", "dryRun": true, "action": label, "tool": format!("{P}/{tool}") }),
     );
@@ -511,7 +511,7 @@ impl crate::products::DocApi<'_> {
         self.caller().call(product, tool, args).await
     }
 
-    /// 复合命令里的单步写调用：走 [`DingTalkBot::write`]（写日志），失败转成 DtError。
+    /// 复合命令里的单步写调用：走 [`Client::write`]（写日志），失败转成 DtError。
     async fn doc_wcall(
         &self,
         label: &str,

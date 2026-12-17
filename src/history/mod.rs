@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, Client};
 use crate::dingtalk::{files, DtError};
 
 /// 资源下载参数（`--download-resources --output-dir --overwrite`）。
@@ -159,7 +159,7 @@ impl PageLedger {
     }
 }
 
-impl DingTalkBot {
+impl Client {
     /// 按需下载资源并挂到载荷上。
     pub(crate) async fn maybe_download(
         &self,

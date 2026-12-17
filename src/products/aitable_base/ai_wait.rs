@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use super::util::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, Client};
 use crate::dingtalk::{files, DtError, DtResult};
 
 /// `wait_field_ai_task` 的参数。
@@ -147,7 +147,7 @@ pub(super) fn sha256_hex(s: &str) -> String {
 }
 
 /// dws `buildPlanIdentity`：绑定执行账号与组织（无 token 覆盖 / 网关覆盖时与 dws 计算一致）。
-pub(super) fn identity(bot: &DingTalkBot) -> DtResult<String> {
+pub(super) fn identity(bot: &Client) -> DtResult<String> {
     let u = bot.user();
     let corp = u
         .as_ref()
@@ -891,7 +891,7 @@ fn terminal_failure_result(tool: &str, p: &Poll) -> ApiResult {
 
 /// dws `openAIWaitCheckpoint`。
 fn open_checkpoint(
-    bot: &DingTalkBot,
+    bot: &Client,
     o: &AitableFieldWaitAiOptions,
     base: &str,
     table: &str,

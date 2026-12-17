@@ -79,7 +79,7 @@ async fn main() -> anyhow::Result<()> {
     });
 
     bot.start().await?;                         // 校验登录，探测本人 openDingTalkId
-    bot.listen(ListenSpec::new("all-direct"));  // 监听所有单聊
+    bot.listen(ListenSpec::all_direct());       // 监听所有单聊
 
     tokio::signal::ctrl_c().await?;
     bot.stop().await;                           // 取消订阅
@@ -118,7 +118,19 @@ bot.todo().list_comments(&task_id, None, None).await;
 bot.wiki().delete_node(&space_id, &node_id).await;
 ```
 
-这些方法都返回 `ApiResult`（`ok`、`data`、`error`、`arguments` 等），失败信息在里面；只有 `start()` 返回 `Result`。
+这些方法都返回 `ApiResult`（`ok`、`data`、`error`、`arguments` 等）。需要 `Result` 时用 `into_result()`、`into_receipt()`、`into_messages()` 或 `parse::<T>()`，失败时返回 `ApiError`，可以直接用 `?`：
+
+```rust
+let receipt = bot.send_text(&to, "你好", SendOptions::default()).await.into_receipt()?;
+let page = bot.get_messages(&to, GetMessagesOptions::default()).await.into_messages()?;
+```
+
+只调接口、不收消息时，用 `Client` 代替 `DingTalkBot`。`Client` 有上面所有的方法，`DingTalkBot` 是 `Client` 加上监听和路由：
+
+```rust
+let client = dingtalk_bot::Client::new(BotOptions::default());
+client.contact().search_users("张三").await;
+```
 
 ## 文档
 

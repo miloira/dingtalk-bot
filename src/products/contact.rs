@@ -8,7 +8,7 @@
 //! `relation list-my-followings`、`label list`、`label list-members`、`dept list-children`、`dept list-members`、
 //! `user profile fields`、`user profile get`）由对应的快捷命令方法覆盖，见各方法注释。
 //!
-//! 读操作走 [`crate::DingTalkBot::read`]；写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）。
+//! 读操作走 [`crate::Client::read`]；写操作走 [`crate::Client::write`]（受 dry_run 控制、写日志）。
 use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};

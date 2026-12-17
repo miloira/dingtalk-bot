@@ -5,7 +5,7 @@
 //! 和 `internal/shortcut/aisearch/aisearch.go`（`aisearch +search-person|+search-enterprise|+search-behavior`，
 //! 严格校验与投影）。每个方法注释第一行标了对应的 dws 命令。
 //!
-//! 全部是只读操作（[`crate::DingTalkBot::read`] 语义，不受 dry_run 影响）。时间按东八区计算。
+//! 全部是只读操作（[`crate::Client::read`] 语义，不受 dry_run 影响）。时间按东八区计算。
 use std::collections::{BTreeMap, HashSet};
 
 use chrono::{DateTime, Datelike, Duration, FixedOffset, Months, NaiveDateTime, TimeZone};

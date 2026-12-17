@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 
 use super::cells::{record_id, verify_record};
 use super::common::*;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, Client, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::aitable_base::AitableFieldCreateAtomicOptions;
 use crate::products::oa::common::{rerr, verr};
@@ -100,7 +100,7 @@ fn resolve_named_list(
 }
 
 /// dws `exactForm`：list_form_views 目录里每项要有唯一身份，且包含目标 viewId。
-async fn exact_form(bot: &DingTalkBot, base: &str, table: &str, id: &str) -> DtResult<Obj> {
+async fn exact_form(bot: &Client, base: &str, table: &str, id: &str) -> DtResult<Obj> {
     let raw = call(
         bot,
         HELPER,
@@ -242,7 +242,7 @@ fn explicit_empty(data: &Value) -> bool {
 }
 
 /// dws `queryRecordWindow`（无扫描策略）：按 20 条一页读取，最多 `limit` 条，校验游标与重复。
-async fn query_window(bot: &DingTalkBot, params: &Value, limit: usize) -> DtResult<Vec<Obj>> {
+async fn query_window(bot: &Client, params: &Value, limit: usize) -> DtResult<Vec<Obj>> {
     let mut request = params.clone();
     let mut cursor = String::new();
     let mut seen_cursors: HashSet<String> = HashSet::new();
@@ -322,7 +322,7 @@ async fn query_window(bot: &DingTalkBot, params: &Value, limit: usize) -> DtResu
 
 /// dws `queryRecordsByIDs`：按 20 个 ID 分片精确读取，每片只能包含请求的 ID 且不重复。
 async fn query_records_by_ids(
-    bot: &DingTalkBot,
+    bot: &Client,
     base: &str,
     table: &str,
     ids: &[String],

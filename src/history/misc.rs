@@ -1,5 +1,6 @@
 //! 收藏、话题回复、批量取详情、最近会话。
 
+use crate::types::SortOrder;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
@@ -7,7 +8,7 @@ use chrono::{DateTime, FixedOffset, Utc};
 use serde_json::{json, Map, Value};
 
 use super::{failure, finish, ledger, page_delay, request_size, DownloadTo, PageLedger};
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, Client};
 use crate::dingtalk::chatmsg::{self, project_message, stable_message_id};
 use crate::dingtalk::{chat, DtError, DtResult};
 
@@ -41,8 +42,8 @@ pub struct ThreadRepliesOptions {
     pub thread_id: Option<String>,
     /// 每页条数
     pub limit: Option<u32>,
-    /// `asc`（需 page_all）| `desc`（默认）
-    pub order: Option<String>,
+    /// 排序，默认 `Desc`；`Asc` 需要 page_all
+    pub order: Option<SortOrder>,
     pub page_all: bool,
     /// 默认 50，最大 500
     pub page_limit: Option<u32>,
@@ -99,7 +100,7 @@ fn int_cursor(v: &Option<Value>) -> Result<u64, ()> {
     }
 }
 
-impl DingTalkBot {
+impl Client {
     /* ---------------- 收藏 ---------------- */
 
     /// 我的收藏（`im/list_message_favorites`），支持自动翻页、消息详情 / reaction / 话题补查。
@@ -377,7 +378,7 @@ impl DingTalkBot {
         if o.time.is_some() && o.page_token.is_some() {
             return Err(DtError::validation("time 与 page_token 互斥"));
         }
-        let asc = match o.order.as_deref() {
+        let asc = match o.order.map(SortOrder::as_str) {
             None | Some("desc") => false,
             Some("asc") => true,
             Some(x) => {

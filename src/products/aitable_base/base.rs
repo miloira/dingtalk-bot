@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 use super::url::parse_url;
 use super::util::*;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, Client, WriteMeta};
 use crate::dingtalk::DtResult;
 
 /* ------------------------------------------------------------------ */
@@ -165,7 +165,7 @@ const TABLE_READBACK_DELAYS_MS: [u64; 10] =
 
 /// dws `readCreatedTableEventually`：表或字段暂不可见时按退避重读；返回 (表对象, 字段, 错误)。
 pub(super) async fn read_created_table(
-    bot: &DingTalkBot,
+    bot: &Client,
     base: &str,
     table: &str,
 ) -> (Option<Value>, Vec<Value>, Option<String>) {

@@ -5,7 +5,7 @@
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, Client, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{rerr, verr};
 
@@ -16,7 +16,7 @@ pub(crate) const HELPER: &str = "aitable-helper";
 
 /// 直接调用 MCP 工具（只读，不受 dry_run 影响），返回原始响应（含 `success/data` 信封）。
 pub(crate) async fn call(
-    bot: &DingTalkBot,
+    bot: &Client,
     product: &str,
     tool: &str,
     args: Value,
@@ -26,7 +26,7 @@ pub(crate) async fn call(
 
 /// 写操作：受 dry_run 控制、写日志。`to` 记录目标（baseId / tableId / viewId 等）。
 pub(crate) async fn write(
-    bot: &DingTalkBot,
+    bot: &Client,
     label: &str,
     product: &str,
     tool: &str,

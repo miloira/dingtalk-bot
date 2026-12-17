@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::common::*;
 use super::write::read_exact;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, Client, WriteMeta};
 use crate::dingtalk::{files, DtError, DtResult};
 
 const MAX_ATTACHMENT: u64 = 100 * 1024 * 1024;
@@ -49,7 +49,7 @@ pub struct AitableAttachmentRemoveOptions {
 
 /// 读取一个附件单元格（记录必须按 ID 精确返回；缺失或 null 视为空列表）。
 async fn read_cell(
-    bot: &DingTalkBot,
+    bot: &Client,
     base: &str,
     table: &str,
     record: &str,

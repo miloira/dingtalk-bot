@@ -11,7 +11,7 @@
 //! - `internal/shortcut/aitable/parity_resolve.go` + `aitabletarget.ResolveChildName`：`+resolve-field` / `+resolve-view`。
 //!
 //! 方法统一以 `aitable_` 开头，注释第一行标了对应的 dws 命令。读操作不受 dry_run 影响；
-//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）。
+//! 写操作走 [`crate::Client::write`]（受 dry_run 控制、写日志）。
 mod api_key;
 mod ask;
 mod cells;

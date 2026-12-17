@@ -2,7 +2,7 @@
 //!
 //! 参数映射与 dws LeafSpec 一致：字符串去空白、空值不传；列表参数支持逗号 / 分号分隔或 JSON 数组；
 //! 列表类命令带 `cursor` / `pageSize`（默认 20）。结果原样透传（dws 的 CLI 展示归一化、
-//! pretty 注解与 nextSteps 提示不移植）。写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制）。
+//! pretty 注解与 nextSteps 提示不移植）。写操作走 [`crate::Client::write`]（受 dry_run 控制）。
 //!
 //! `dev app scope get / set` 远端工具名分别是 `get_dev_app_visible_scope` / `update_dev_app_visible_scope`
 //! （dws `devAppRemoteTool`）。

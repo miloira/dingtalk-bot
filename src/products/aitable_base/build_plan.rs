@@ -31,7 +31,7 @@ use super::ai_wait::{
     validate_status_receipt, write_json_atomic, Evidence, Metrics, Poll,
 };
 use super::util::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, Client};
 use crate::dingtalk::{files, DtError, DtResult, ErrorKind};
 
 type Obj = Map<String, Value>;
@@ -739,7 +739,7 @@ fn refused(e: &DtError) -> bool {
 }
 
 struct Runner<'a> {
-    bot: &'a DingTalkBot,
+    bot: &'a Client,
     state: State,
     path: PathBuf,
     checkpoint_arg: String,
@@ -1378,7 +1378,7 @@ impl Runner<'_> {
 /* 入口                                                                */
 /* ------------------------------------------------------------------ */
 
-async fn run_plan(bot: &DingTalkBot, o: AitableBuildPlanOptions, verify_only: bool) -> ApiResult {
+async fn run_plan(bot: &Client, o: AitableBuildPlanOptions, verify_only: bool) -> ApiResult {
     let cwd = bot.options().cwd.clone();
     let plan_path = match files::safe_input_path(&cwd, &o.plan) {
         Ok(p) => p,

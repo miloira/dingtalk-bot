@@ -20,7 +20,7 @@ async fn main() -> anyhow::Result<()> {
     });
 
     bot.start().await?;
-    bot.listen(ListenSpec::new("all-direct"));
+    bot.listen(ListenSpec::all_direct());
     println!("正在监听单聊消息，Ctrl+C 退出");
 
     tokio::signal::ctrl_c().await?;

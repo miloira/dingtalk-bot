@@ -290,7 +290,11 @@ async fn rate_limit_releases_slot_when_handler_does_not_reply() {
         ..Default::default()
     }));
     bot.hear("静默", |_| async {});
-    bot.hear("崩", |_| async { panic!("boom") });
+    bot.hear("崩", |_| async {
+        if true {
+            panic!("boom")
+        }
+    });
     bot.fallback(|m| async move {
         m.reply("hi").await;
     });
@@ -306,7 +310,7 @@ async fn rate_limit_releases_slot_when_handler_does_not_reply() {
 #[tokio::test]
 async fn message_actions_build_correct_args() {
     let (bot, calls) = recording_bot();
-    let o = SendOptions {
+    let o = dingtalk_bot::ReplyOptions {
         conversation_id: Some("cidG".into()),
         ..Default::default()
     };
@@ -367,7 +371,7 @@ async fn reply_rejects_conversation_mismatch() {
         .reply(
             "m1",
             "hi",
-            SendOptions {
+            dingtalk_bot::ReplyOptions {
                 conversation_id: Some("cidOther".into()),
                 ..Default::default()
             },
@@ -546,9 +550,42 @@ async fn handler_panic_does_not_propagate() {
             e.fetch_add(1, Ordering::SeqCst);
         }
     });
-    bot.fallback(|_| async { panic!("boom") });
+    bot.fallback(|_| async {
+        if true {
+            panic!("boom")
+        }
+    });
     bot.dispatch(ev(json!({})), "all-direct").await;
     assert_eq!(errors.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn handler_error_is_logged_and_emitted() {
+    let (bot, logs) = dry_bot();
+    let errors: Arc<Mutex<Vec<String>>> = Default::default();
+    let e = errors.clone();
+    bot.on(move |ev| {
+        if let BotEvent::Error(s) = ev {
+            e.lock().unwrap().push(s.clone());
+        }
+    });
+    // handler 里可以用 `?`：DtError 自动转成 anyhow::Error
+    bot.hear("查", |_| async move {
+        Err::<(), DtError>(DtError::validation("缺少参数"))?;
+        Ok(())
+    });
+    bot.middleware(|_m, next| async move {
+        next.run().await;
+        Ok(())
+    });
+    bot.dispatch(ev(json!({ "content": "查天气" })), "all-direct").await;
+    let errors = errors.lock().unwrap().clone();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].contains("缺少参数"), "{errors:?}");
+    let fail: Vec<Value> = logs.lock().unwrap().iter().filter(|r| r["dir"] == "fail").cloned().collect();
+    assert_eq!(fail.len(), 1);
+    assert_eq!(fail[0]["action"], "handle");
+    assert!(fail[0]["error"].as_str().unwrap().contains("缺少参数"));
 }
 
 #[tokio::test]

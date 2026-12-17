@@ -14,13 +14,16 @@
 ```rust
 use dingtalk_bot::SendOptions;
 
-bot.reply(&mid, "收到", SendOptions { wait_delivery: true, ..Default::default() }).await;
+use dingtalk_bot::ReplyOptions;
+
+bot.reply(&mid, "收到", ReplyOptions { wait_delivery: true, ..Default::default() }).await;
+bot.reply(&mid, "在话题里回复", ReplyOptions { in_thread: true, create_thread: true, ..Default::default() }).await;
 bot.add_reaction(&cid, &mid, "赞").await;
 ```
 
 ## 引用回复的选项
 
-`reply` 用 `SendOptions` 里的这些字段：
+`reply` 用 `ReplyOptions`。除了 `SendOptions` 的通用字段（`key`、`ai_tag`、`at_open_dingtalk_ids`、`at_all`），还有：
 
 | 字段 | 作用 |
 |---|---|

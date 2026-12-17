@@ -141,7 +141,7 @@ async fn send_file_runs_init_put_commit_send() {
         .send_file(
             &Target::Group("cidG".into()),
             "报告.pdf",
-            SendOptions::default(),
+            dingtalk_bot::FileOptions::default(),
         )
         .await;
     assert!(r.ok, "{:?}", r.error);
@@ -176,7 +176,7 @@ async fn send_file_runs_init_put_commit_send() {
         !b.send_file(
             &Target::Group("cidG".into()),
             "../x.pdf",
-            SendOptions::default()
+            dingtalk_bot::FileOptions::default()
         )
         .await
         .ok
@@ -316,7 +316,7 @@ async fn thread_reply_converts_and_sends_to_thread() {
         .reply(
             "m1",
             "收到",
-            SendOptions {
+            dingtalk_bot::ReplyOptions {
                 in_thread: true,
                 create_thread: true,
                 ..Default::default()
@@ -341,7 +341,7 @@ async fn thread_reply_converts_and_sends_to_thread() {
         .reply(
             "m2",
             "x",
-            SendOptions {
+            dingtalk_bot::ReplyOptions {
                 in_thread: true,
                 ..Default::default()
             },
@@ -365,7 +365,7 @@ async fn direct_quote_reply_checks_conversation() {
         .reply(
             "m1",
             "a<b",
-            SendOptions {
+            dingtalk_bot::ReplyOptions {
                 open_dingtalk_id: Some("Dpeer".into()),
                 ..Default::default()
             },
@@ -650,7 +650,7 @@ async fn chat_list_filters_and_sorts() {
     });
     let r = b
         .list_chats(ChatListOptions {
-            sort: Some("active_time".into()),
+            sort: Some(dingtalk_bot::ChatSort::ActiveTime),
             ..Default::default()
         })
         .await;
@@ -660,7 +660,7 @@ async fn chat_list_filters_and_sorts() {
     assert_eq!(d["chats"][0]["openConversationId"], "g2");
     let r = b
         .list_chats(ChatListOptions {
-            types: vec!["p2p".into()],
+            types: vec![dingtalk_bot::ConversationKind::P2p],
             ..Default::default()
         })
         .await;
@@ -687,7 +687,7 @@ async fn top_conversations_with_detail_and_my_groups_type_filter() {
     });
     let r = b
         .list_top_conversations(TopConversationsOptions {
-            conversation_type: Some("group".into()),
+            conversation_type: Some(dingtalk_bot::ConversationFilter::Group),
             ..Default::default()
         })
         .await;
@@ -750,7 +750,7 @@ async fn event_list_offline_returns_builtin_catalog() {
     let (b, _) = bot(false, |_, _| Ok(json!({})));
     let r = b
         .list_events(EventListOptions {
-            category: Some("im".into()),
+            category: Some(dingtalk_bot::EventCategory::Im),
             ..Default::default()
         })
         .await;
@@ -763,7 +763,7 @@ async fn event_list_offline_returns_builtin_catalog() {
         .any(|e| e["event_key"] == "user_im_message_receive_o2o" && e["constraints"].is_object()));
     let r = b
         .list_events(EventListOptions {
-            category: Some("yida".into()),
+            category: Some(dingtalk_bot::EventCategory::Yida),
             ..Default::default()
         })
         .await;
@@ -815,7 +815,7 @@ async fn download_resource_verifies_message_and_dry_runs() {
         !b.download_resource(
             "F1",
             DownloadResourceOptions {
-                resource_type: Some("fileId".into()),
+                resource_type: Some(dingtalk_bot::ResourceType::FileId),
                 output: Some("../x".into()),
                 ..Default::default()
             }

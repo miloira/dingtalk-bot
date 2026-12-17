@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::common::*;
 use super::query::load_fields;
-use crate::bot::DingTalkBot;
+use crate::bot::Client;
 use crate::dingtalk::{DtError, DtResult};
 
 fn mismatch(field: &str) -> DtError {
@@ -354,7 +354,7 @@ impl FieldResolver {
         }
     }
 
-    pub async fn resolve(&mut self, bot: &DingTalkBot) -> DtResult<&HashMap<String, String>> {
+    pub async fn resolve(&mut self, bot: &Client) -> DtResult<&HashMap<String, String>> {
         if !self.loaded {
             self.loaded = true;
             match load_fields(bot, &self.base, &self.table).await {
@@ -390,7 +390,7 @@ impl FieldResolver {
     /// 读回一条记录是否满足期望 cells；字段类型缺失或字段名不唯一时返回 pending。
     pub async fn verify(
         &mut self,
-        bot: &DingTalkBot,
+        bot: &Client,
         record: &Obj,
         expected: &Obj,
     ) -> DtResult<()> {

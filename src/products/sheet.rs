@@ -10,7 +10,7 @@
 //!   快捷命令和原子命令语义不同（原子命令返回原始数据），所以 `+list-sheets` / `list`、`+read` / `range read`
 //!   分别是两个方法。
 //!
-//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`crate::Client::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 //! dws 对删除类命令要求 `--yes` 的交互确认没有移植（调用即视为已确认）。
 //!
 //! 本地文件：`@文件路径`（CSV、JSON 配置、图表 / 透视表配置等）和上传文件都相对 [`crate::BotOptions::cwd`]，

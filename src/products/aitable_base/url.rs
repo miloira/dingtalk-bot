@@ -2,7 +2,7 @@
 use serde_json::{json, Map, Value};
 
 use super::util::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, Client};
 use crate::dingtalk::{DtError, DtResult};
 
 /// 多值查询参数（Go `url.Values`，保持插入顺序）。
@@ -437,7 +437,7 @@ fn verification_failed(tool: &str, t: &Value) -> DtError {
 }
 
 /// dws `verifyURLTarget`。
-async fn verify_target(bot: &DingTalkBot, t: &Value) -> DtResult<Value> {
+async fn verify_target(bot: &Client, t: &Value) -> DtResult<Value> {
     let kind = sv(t, &["kind"]);
     let g = |k: &str| sv(t, &[k]);
     let mut params = json!({"baseId": g("baseId")});

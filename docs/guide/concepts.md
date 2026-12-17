@@ -1,19 +1,47 @@
 # 核心概念
 
+## Client 和 DingTalkBot
+
+库有两个入口：
+
+| 类型 | 用途 | 包含 |
+|---|---|---|
+| `Client` | 调接口 | 登录态、MCP 调用、dry-run、日志、事件订阅者（`on`），以及全部收发、读历史、群管理和产品接口 |
+| `DingTalkBot` | 写自动回复 | 一个 `Client`，加上监听、中间件、路由、单实例锁 |
+
+`DingTalkBot` 实现了 `Deref<Target = Client>`，`Client` 的方法都能直接在 bot 上调用，例如 `bot.send_text(..)`、`bot.contact().search_users(..)`。
+
+只调接口、不收消息时用 `Client`：
+
+```rust
+use dingtalk_bot::{BotOptions, Client, SendOptions, Target};
+
+let client = Client::new(BotOptions::default());
+let me = client.init().await?;                       // 可选：校验登录、取当前用户
+client.send_text(&Target::UserQuery("张三".into()), "你好", SendOptions::default()).await;
+let users = client.contact().search_users("李四").await;
+```
+
+已经有 `Client`，后来又需要监听时，用 `DingTalkBot::from_client(client)`，两者共用同一份状态。
+
 ## DingTalkBot 的生命周期
 
 | 方法 | 作用 |
 |---|---|
 | `DingTalkBot::new(opts)` | 创建实例，此时不联网 |
-| `start().await` | 获取单实例锁（配了 `lock_file` 时）、校验登录态、获取本人信息、探测本人 openDingTalkId。监听前必须调用 |
+| `DingTalkBot::from_client(client)` | 在已有的 `Client` 上创建 bot |
+| `start().await` | 获取单实例锁（配了 `lock_file` 时），然后调用 `Client::init` 校验登录态、获取本人信息、探测本人 openDingTalkId。监听前必须调用 |
 | `listen(spec)` | 开始一个监听，可以多次调用，所有监听共用一条长连接。第一次调用时建立长连接，并清理上次异常退出遗留的订阅（配了 `subscription_state_file` 时） |
 | `stop().await` | 停止所有监听、取消订阅、释放锁，并等待已排队的日志写入文件 |
 | `flush_logs()` | 等已排队的日志写入文件（最多 2 秒）。日志由后台线程写入，进程直接 `exit` 前可以手动调用 |
 | `user()` | 当前登录用户：`user_id`、`name`、`corp_id`、`corp_name` |
 | `self_open_id()` | 本人的 openDingTalkId |
 | `options()` | 当前的 `BotOptions` |
+| `client()` | 内部的 `Client` |
 
-`DingTalkBot` 可以 clone。它内部是 `Arc`，clone 开销很小，所有 clone 共享同一份状态，可以直接传进各个 handler。
+`Client` 和 `DingTalkBot` 都可以 clone。它们内部是 `Arc`，clone 开销很小，所有 clone 共享同一份状态，可以直接传进各个 handler。
+
+`BotOptions` 两者共用。`Client` 只用登录态、dry-run、日志、超时、工作目录这些字段，监听相关的字段（`lock_file`、`handle_self`、`max_restarts`、`max_concurrency`、`subscription_state_file`）只对 `DingTalkBot` 生效。
 
 ## BotOptions
 

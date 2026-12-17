@@ -4,7 +4,7 @@
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, Client};
 use crate::dingtalk::{DtError, DtResult, ErrorKind};
 
 pub(crate) type Obj = Map<String, Value>;
@@ -64,7 +64,7 @@ pub(crate) fn into_result(r: &ApiResult) -> DtResult<Value> {
 
 /// 只读调用（不受 dry_run 影响）。
 pub(crate) async fn call(
-    bot: &DingTalkBot,
+    bot: &Client,
     product: &str,
     tool: &str,
     args: Value,
@@ -74,7 +74,7 @@ pub(crate) async fn call(
 
 /// 复合命令内部的写调用：调用方已在 dry_run 时返回计划，这里直接调用并写日志。
 pub(crate) async fn mutate(
-    bot: &DingTalkBot,
+    bot: &Client,
     label: &str,
     product: &str,
     tool: &str,
@@ -91,7 +91,7 @@ pub(crate) async fn mutate(
 }
 
 /// 读 aitable-helper；工具不存在时回退到统一服务 aitable（dws `resolveCompatibleToolServer` 的只读部分）。
-pub(crate) async fn call_helper_read(bot: &DingTalkBot, tool: &str, args: Value) -> ApiResult {
+pub(crate) async fn call_helper_read(bot: &Client, tool: &str, args: Value) -> ApiResult {
     let r = bot.read(HELPER, tool, args.clone()).await;
     if !r.ok && tool_missing_text(&r) {
         return bot.read(P, tool, args).await;

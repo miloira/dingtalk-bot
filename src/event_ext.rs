@@ -7,9 +7,10 @@
 //! `consume` 和 `listen` 共用同一条 Stream 长连接；收到的事件以 [`crate::BotEvent::Consumed`]
 //! 发出，**不进处理链**（不会触发 hear / fallback 自动回复）。
 
+use crate::util::MutexExt;
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, ListenerHandle};
+use crate::bot::{ApiResult, Client, DingTalkBot, ListenerHandle};
 use crate::dingtalk::event::{self, ListenPlan, RuleOptions};
 use crate::dingtalk::registry::DEFINITIONS;
 use crate::dingtalk::resolver::{self, Need};
@@ -19,7 +20,7 @@ use crate::guards::StrList;
 /// `consume` 参数（dws `event consume [event_key...]`）。
 #[derive(Debug, Clone)]
 pub struct ConsumeSpec {
-    /// 一个或多个 EventKey（见 [`DingTalkBot::list_events`]）；不在内置目录里的按应用事件订阅
+    /// 一个或多个 EventKey（见 [`crate::Client::list_events`]）；不在内置目录里的按应用事件订阅
     pub event_keys: Vec<String>,
     /// 规则参数：user_id / open_dingtalk_id / group_id / role_types / calendar_ids / change_types /
     /// resource_type / resource_id，按事件类型使用（与 dws 的同名参数一致）
@@ -187,7 +188,9 @@ impl DingTalkBot {
         s.label = Some("yida".into());
         self.consume(s)
     }
+}
 
+impl Client {
     /// 事件的字段说明（dws `event schema <event_key>`）。只读。
     ///
     /// 内置事件返回目录定义 + 扁平模式下输出的顶层字段（`flattenFields`）；不在目录里的应用事件
@@ -339,7 +342,7 @@ async fn app_access_token(
 ) -> DtResult<String> {
     use std::time::{Duration, Instant};
     let cache_key = app_token_key(key, secret);
-    if let Some((t, exp)) = APP_TOKENS.lock().unwrap().get(&cache_key) {
+    if let Some((t, exp)) = APP_TOKENS.lock_ok().get(&cache_key) {
         if Instant::now() < *exp {
             return Ok(t.clone());
         }
@@ -365,7 +368,7 @@ async fn app_access_token(
     }
     let ttl = t.get("expireIn").and_then(Value::as_u64).unwrap_or(7200);
     let exp = Instant::now() + Duration::from_secs(ttl.saturating_sub(300));
-    APP_TOKENS.lock().unwrap().insert(cache_key, (token.clone(), exp));
+    APP_TOKENS.lock_ok().insert(cache_key, (token.clone(), exp));
     Ok(token)
 }
 
@@ -393,7 +396,7 @@ async fn push_app_event(r: &AppEventSend, body: &Value, timeout: std::time::Dura
     let status = resp.status().as_u16();
     if status == 401 || status == 403 {
         // 令牌可能已被吊销：丢掉缓存，下次重新获取
-        APP_TOKENS.lock().unwrap().remove(&app_token_key(&key, &secret));
+        APP_TOKENS.lock_ok().remove(&app_token_key(&key, &secret));
     }
     let text = resp.text().await.unwrap_or_default();
     let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);

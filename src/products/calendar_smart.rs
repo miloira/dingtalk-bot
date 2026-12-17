@@ -10,7 +10,7 @@
 //! RFC3339（与 dws `time.Parse(time.RFC3339, ..)` 一致）。
 //!
 //! 列表类命令自动翻页（每页 100，最多 20 页），严格校验每页的 success / events / hasMore / nextCursor
-//! 与每个日程的 id 和起止时间；写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制），写后按 dws 做读回验证。
+//! 与每个日程的 id 和起止时间；写操作走 [`crate::Client::write`]（受 dry_run 控制），写后按 dws 做读回验证。
 use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, TimeZone, Utc};
 use serde_json::{json, Map, Value};
 

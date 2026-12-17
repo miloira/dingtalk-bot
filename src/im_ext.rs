@@ -5,13 +5,14 @@
 //! messages_edit,messages_resource_folder,parity_optimization,reply_extensions}.go` 与
 //! `internal/helpers/chat_batch_audit_join.go`。每个方法注释里标了对应的 dws 命令。
 //!
-//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`Client::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
+use crate::types::GroupType;
 use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, SendOptions, WriteMeta};
+use crate::bot::{ApiResult, Client, ReplyOptions, SendParams, WriteMeta};
 use crate::dingtalk::chat;
 use crate::dingtalk::chatmsg;
 use crate::dingtalk::resolver;
@@ -50,8 +51,8 @@ pub struct TextEmotion {
 #[derive(Debug, Clone, Default)]
 pub struct ChatSearchOptions {
     pub query: String,
-    /// `INTERNAL` | `EXTERNAL` | `NORMAL`
-    pub group_type: Option<String>,
+    /// 只返回这种群类型
+    pub group_type: Option<GroupType>,
     /// 每页 1-100（默认 20）
     pub limit: Option<u32>,
     pub cursor: Option<String>,
@@ -203,7 +204,7 @@ fn role_ids_of(data: &Value) -> (Vec<String>, bool) {
     (uniq(ids), true)
 }
 
-impl DingTalkBot {
+impl Client {
     /// 群名或 openConversationId → openConversationId（群名必须唯一命中）。
     async fn cid_of(&self, group: &str) -> DtResult<String> {
         let g = required(group, "group")?;
@@ -539,7 +540,8 @@ impl DingTalkBot {
     }
 
     /// 机器人在普通群里引用回复（`chat +messages-reply --as bot` → `bot/send_robot_group_message`）。
-    pub async fn reply_as_bot(&self, robot_code: &str, message_id: &str, markdown: &str, opts: SendOptions) -> ApiResult {
+    pub async fn reply_as_bot(&self, robot_code: &str, message_id: &str, markdown: &str, opts: ReplyOptions) -> ApiResult {
+        let opts = SendParams::from(opts);
         let args = async {
             let rc = required(robot_code, "robot_code")?;
             let mid = required(message_id, "message_id")?;
@@ -929,7 +931,7 @@ impl DingTalkBot {
             if !(1..=500).contains(&page_limit) {
                 return Err(DtError::validation("page_limit 必须在 1-500 之间"));
             }
-            let gtype = match o.group_type.as_deref().map(|s| s.trim().to_uppercase()) {
+            let gtype = match o.group_type.map(|g| g.as_str().to_string()) {
                 None => None,
                 Some(t) if ["INTERNAL", "EXTERNAL", "NORMAL"].contains(&t.as_str()) => Some(t),
                 Some(_) => return Err(DtError::validation("group_type 只支持 INTERNAL / EXTERNAL / NORMAL")),

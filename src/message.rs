@@ -1,11 +1,12 @@
 //! 入站事件归一化后的 [`Message`]，以及挂在它上面的便捷回复方法。
 
+use crate::util::MutexExt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, SendOptions, Target};
+use crate::bot::{ApiResult, DingTalkBot, ReplyOptions, SendOptions, Target};
 
 /// 事件类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -213,7 +214,7 @@ impl Message {
 
     /// hear() 正则命中时的捕获组（0 为整体匹配）。
     pub fn captures(&self) -> Option<Vec<Option<String>>> {
-        self.captures.lock().unwrap().clone()
+        self.captures.lock_ok().clone()
     }
 
     /// 第 i 个捕获组，未命中或不存在时返回空串。
@@ -227,7 +228,7 @@ impl Message {
     }
 
     pub(crate) fn set_captures(&self, caps: Option<Vec<Option<String>>>) {
-        *self.captures.lock().unwrap() = caps;
+        *self.captures.lock_ok() = caps;
     }
 
     /// 本条是否已成功回复（限流中间件用）。
@@ -241,20 +242,20 @@ impl Message {
 
     /// 中间件之间传值。
     pub fn state_get(&self, key: &str) -> Option<Value> {
-        self.state.lock().unwrap().get(key).cloned()
+        self.state.lock_ok().get(key).cloned()
     }
 
     pub fn state_set(&self, key: &str, value: Value) {
-        self.state.lock().unwrap().insert(key.to_string(), value);
+        self.state.lock_ok().insert(key.to_string(), value);
     }
 
     /// 中间件拦截时调用：记录原因，处理链结束后写一条 `dir=skip` 日志。
     pub fn skip(&self, reason: &str) {
-        *self.skip_reason.lock().unwrap() = Some(reason.to_string());
+        *self.skip_reason.lock_ok() = Some(reason.to_string());
     }
 
     pub fn skip_reason(&self) -> Option<String> {
-        self.skip_reason.lock().unwrap().clone()
+        self.skip_reason.lock_ok().clone()
     }
 
     /// 幂等键：同一事件的第 n 次发送用同一个键，重复投递不会重发。
@@ -300,7 +301,7 @@ impl Message {
         let to = match self.direct_target() {
             Some(t) => t,
             // 会话类型未知 → 引用回复，会从源消息定位会话
-            None => return self.quote_with(text, opts).await,
+            None => return self.quote_with(text, opts.into()).await,
         };
         if opts.key.is_none() {
             opts.key = Some(self.next_key());
@@ -338,10 +339,10 @@ impl Message {
 
     /// 引用这条消息回复。
     pub async fn quote(&self, text: &str) -> ApiResult {
-        self.quote_with(text, SendOptions::default()).await
+        self.quote_with(text, ReplyOptions::default()).await
     }
 
-    pub async fn quote_with(&self, text: &str, mut opts: SendOptions) -> ApiResult {
+    pub async fn quote_with(&self, text: &str, mut opts: ReplyOptions) -> ApiResult {
         if opts.conversation_id.is_none() {
             opts.conversation_id = self.conversation_id.clone().filter(|c| !c.is_empty());
         }

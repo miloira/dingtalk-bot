@@ -15,7 +15,7 @@
 //! （如 `field create` 原子命令与 `+field-create` 组合命令）分成两个方法；方法注释里标了对应的 dws 命令。
 //!
 //! 约定：
-//! - 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。组合命令
+//! - 写操作走 [`crate::Client::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。组合命令
 //!   （`+base-copy` / `+base-bootstrap` / `+table-bootstrap` / `+table-copy` / `+field-create`）在 dry_run 时
 //!   返回 `status=planned` 的计划，不执行写入；失败时 `ok=false`，`error_code=aitable_composite_<status>`，
 //!   `data` 为完整的 `aitable.composite.v1` 回执（含已知副作用与 checkpoint），不要盲目重试。

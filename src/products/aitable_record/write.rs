@@ -15,7 +15,7 @@ use super::query::{
     query_remaining, query_window, query_with_view, Policy,
 };
 use super::verify::{attachment_fields, FieldResolver};
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, Client, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 
 /// 写后读回的重试间隔（只重试读取，不重放写入）。
@@ -105,7 +105,7 @@ enum Verify {
 }
 
 async fn verify_update(
-    bot: &DingTalkBot,
+    bot: &Client,
     base: &str,
     table: &str,
     batch: &[Obj],
@@ -135,7 +135,7 @@ async fn verify_update(
 }
 
 async fn verify_upsert(
-    bot: &DingTalkBot,
+    bot: &Client,
     base: &str,
     table: &str,
     batch: &[Obj],
@@ -175,7 +175,7 @@ async fn verify_upsert(
 }
 
 async fn match_created(
-    bot: &DingTalkBot,
+    bot: &Client,
     expected: &[Obj],
     actual: &[Obj],
     res: &mut FieldResolver,
@@ -222,7 +222,7 @@ async fn match_created(
 }
 
 async fn verify_batch(
-    bot: &DingTalkBot,
+    bot: &Client,
     kind: Verify,
     base: &str,
     table: &str,
@@ -238,7 +238,7 @@ async fn verify_batch(
 
 /// 读回不一致可能是最终一致性延迟：创建 / upsert 只重试读取（500ms、1500ms）。
 async fn verify_eventually(
-    bot: &DingTalkBot,
+    bot: &Client,
     tool: &str,
     kind: Verify,
     base: &str,
@@ -264,7 +264,7 @@ async fn verify_eventually(
 
 /// 读回失败后需要按附件语义恢复的字段：带附件身份的字段 + 类型为附件 / 未知的空列表字段。
 async fn attachment_recovery_fields(
-    bot: &DingTalkBot,
+    bot: &Client,
     base: &str,
     table: &str,
     batch: &[Obj],
@@ -317,7 +317,7 @@ async fn attachment_recovery_fields(
 
 /// create_records + 固定 clientToken；回执不确定时只读 `get_record_write_result` 一次，不重写。
 async fn create_reconciled(
-    bot: &DingTalkBot,
+    bot: &Client,
     base: &str,
     table: &str,
     records: &[Obj],
@@ -466,7 +466,7 @@ fn reconciled_ids(body: &Obj, base: &str, table: &str, token: &str) -> DtResult<
 /// 需要对账的写入失败（dws `recordUpsertReconciliationError`，回执 ID 只作为“已确认未核实”）。
 #[allow(clippy::too_many_arguments)]
 async fn reconciliation_error(
-    bot: &DingTalkBot,
+    bot: &Client,
     mut c: Composite,
     mut st: Obj,
     batch: &[Obj],
@@ -563,7 +563,7 @@ async fn reconciliation_error(
 /// 分片写入 + 逐批读回验证（dws `executeRecordBatches`）。
 #[allow(clippy::too_many_arguments)]
 async fn execute_batches(
-    bot: &DingTalkBot,
+    bot: &Client,
     op: &str,
     tool: &str,
     product: &str,
@@ -1832,7 +1832,7 @@ impl crate::products::AitableApi<'_> {
 
 /// 已按 ID 查询 + 校验的记录（供附件命令复用）。
 pub(crate) async fn read_exact(
-    bot: &DingTalkBot,
+    bot: &Client,
     base: &str,
     table: &str,
     id: &str,

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, Client, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 
 /// aitable 主服务。
@@ -193,7 +193,7 @@ pub(super) fn write_value(r: &ApiResult) -> DtResult<Value> {
 
 /// 只读调用，返回原始数据。
 pub(super) async fn rd(
-    bot: &DingTalkBot,
+    bot: &Client,
     product: &str,
     tool: &str,
     args: Value,
@@ -204,7 +204,7 @@ pub(super) async fn rd(
 /// 历史 `aitable-helper` 路由：先走 helper，若报“工具不存在”再走统一服务 `aitable`
 /// （dws 由能力发现在两者之间选路；dingtalk-bot 没有 tools/list，用未找到工具的错误回退，未执行写入）。
 pub(super) async fn rd_helper(
-    bot: &DingTalkBot,
+    bot: &Client,
     tool: &str,
     args: Value,
 ) -> (String, DtResult<Value>) {
@@ -215,7 +215,7 @@ pub(super) async fn rd_helper(
 }
 
 /// helper 路由只读，包装成 `ApiResult`。
-pub(super) async fn read_helper(bot: &DingTalkBot, tool: &str, args: Value) -> ApiResult {
+pub(super) async fn read_helper(bot: &Client, tool: &str, args: Value) -> ApiResult {
     let (product, r) = rd_helper(bot, tool, args).await;
     match r {
         Ok(v) => ok_result(&product, tool, v),
@@ -225,7 +225,7 @@ pub(super) async fn read_helper(bot: &DingTalkBot, tool: &str, args: Value) -> A
 
 /// helper 路由写入：helper 报“工具不存在”（未执行）时改走 `aitable`。
 pub(super) async fn write_helper(
-    bot: &DingTalkBot,
+    bot: &Client,
     meta: WriteMeta,
     tool: &str,
     args: DtResult<Value>,
@@ -242,7 +242,7 @@ pub(super) async fn write_helper(
 
 /// dws `callCompatibleAITableRead`：首选工具不存在时才回退到旧工具名。
 pub(super) async fn read_compat(
-    bot: &DingTalkBot,
+    bot: &Client,
     preferred: &str,
     legacy: &str,
     args: Value,
@@ -256,7 +256,7 @@ pub(super) async fn read_compat(
 
 /// 组合命令里的单次写入（受 dry_run 控制、写日志）。
 pub(super) async fn wr(
-    bot: &DingTalkBot,
+    bot: &Client,
     label: &str,
     tool: &str,
     to: Value,
@@ -287,7 +287,7 @@ pub(super) fn unwrap_data(product: &str, tool: &str, raw: &Value) -> DtResult<Va
 
 /// 只读 + 取 data。
 pub(super) async fn read_data(
-    bot: &DingTalkBot,
+    bot: &Client,
     product: &str,
     tool: &str,
     args: Value,
@@ -303,7 +303,7 @@ pub(super) async fn read_data(
 
 /// 写入 + 取 data（dws `CallMCPWriteDataStrict` + data 校验）。
 pub(super) async fn write_data(
-    bot: &DingTalkBot,
+    bot: &Client,
     meta: WriteMeta,
     tool: &str,
     args: DtResult<Value>,

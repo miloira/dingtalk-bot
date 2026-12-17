@@ -10,7 +10,7 @@
 //! 快捷命令和原子命令调用同一个工具、参数一致时合并成一个方法（例如 `+thread-list` 与 `thread list`），
 //! 返回快捷命令的严格校验投影，并在 `data.raw` 里保留原始响应；方法注释里标了对应的全部 dws 命令。
 //!
-//! 只读方法走 [`crate::DingTalkBot::read`]（不受 dry_run 影响）；写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）。
+//! 只读方法走 [`crate::Client::read`]（不受 dry_run 影响）；写操作走 [`crate::Client::write`]（受 dry_run 控制、写日志）。
 //! 本地文件（附件上传、附件下载、EML 导出）只接受 `options().cwd` 内的相对路径。
 
 use std::collections::{BTreeSet, HashMap};

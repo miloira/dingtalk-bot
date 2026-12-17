@@ -3,7 +3,7 @@
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::{ApiResult, Client};
 use crate::dingtalk::{DtError, DtResult};
 
 pub(super) type Obj = Map<String, Value>;
@@ -15,7 +15,7 @@ pub(super) const HELPER: &str = "aitable-helper";
 
 /// 只读 MCP 调用（不受 dry_run 影响），返回解析后的业务 JSON。
 pub(super) async fn call(
-    bot: &DingTalkBot,
+    bot: &Client,
     product: &str,
     tool: &str,
     args: Value,

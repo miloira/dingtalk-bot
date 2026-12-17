@@ -4,7 +4,7 @@
 //! 与 `internal/shortcut/todo/{todo,lifecycle,common}.go`（快捷命令 `todo +xxx`，带严格响应校验与写后读回）。
 //! 每个方法注释第一行标了对应的 dws 命令。
 //!
-//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`crate::Client::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::HashSet;
 
