@@ -632,3 +632,22 @@ fn log_lines_written_in_order_after_flush() {
     assert_eq!(ns, (0..200).collect::<Vec<_>>());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 会话类型未知（kind=sender）时，Markdown 回复发回原会话，而不是私聊发送人。
+#[tokio::test]
+async fn reply_markdown_unknown_kind_goes_to_conversation() {
+    let (bot, calls) = recording_bot();
+    bot.fallback(|m| async move {
+        m.reply_markdown("**hi**").await;
+    });
+    bot.dispatch(ev(json!({ "content": "你好", "conversation_id": "cidG1" })), "sender")
+        .await;
+    let c = calls.lock().unwrap();
+    let send = c
+        .iter()
+        .find(|(_, t, _)| t.contains("send"))
+        .expect("应发送一条消息");
+    let args = send.2.to_string();
+    assert!(args.contains("cidG1"), "应发到原会话: {args}");
+    assert!(!args.contains("DKzhang"), "不应私聊发送人: {args}");
+}

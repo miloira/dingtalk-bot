@@ -1273,9 +1273,36 @@ impl DingTalkBot {
     ) -> (Map<String, Value>, Vec<Value>) {
         let mut bundle = Map::new();
         let mut failures = Vec::new();
-        for a in artifacts {
+        // 各产物互不依赖（就绪轮询里每轮都会重读）：并发读取，按原顺序写入 bundle / failures
+        let results = futures_util::future::join_all(
+            artifacts
+                .iter()
+                .map(|a| self.collect_artifact(id, a, page_limit, export)),
+        )
+        .await;
+        for (a, (res, failure)) in artifacts.iter().zip(results) {
+            match res {
+                Ok(v) => {
+                    bundle.insert(a.clone(), v);
+                }
+                Err(e) => failures
+                    .push(failure.unwrap_or_else(|| json!({ "artifact": a, "error": e.message }))),
+            }
+        }
+        (bundle, failures)
+    }
+
+    /// 读一个产物：返回 (结果, 失败时的自定义账本条目)。
+    async fn collect_artifact(
+        &self,
+        id: &str,
+        a: &str,
+        page_limit: i64,
+        export: bool,
+    ) -> (DtResult<Value>, Option<Value>) {
+        {
             let mut failure: Option<Value> = None;
-            let res: DtResult<Value> = match a.as_str() {
+            let res: DtResult<Value> = match a {
                 "basic" => match self
                     .mrd("get_minutes_basic_info", json!({ "taskUuid": id }))
                     .await
@@ -1331,15 +1358,8 @@ impl DingTalkBot {
                 }
                 other => Err(verr(format!("unsupported artifact {other:?}"))),
             };
-            match res {
-                Ok(v) => {
-                    bundle.insert(a.clone(), v);
-                }
-                Err(e) => failures
-                    .push(failure.unwrap_or_else(|| json!({ "artifact": a, "error": e.message }))),
-            }
+            (res, failure)
         }
-        (bundle, failures)
     }
 
     /// dws `waitMinutesArtifacts`：有界轮询直到所选产物都就绪（空摘要不算就绪）。

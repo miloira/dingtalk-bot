@@ -949,19 +949,28 @@ impl DingTalkBot {
         let mut p = Map::new();
         let mut failures = Vec::new();
         if !o.no_detail {
-            for r in rows.iter_mut() {
-                let id = chatmsg::first_string(r, &["openConversationId", "conversationId"]);
-                if id.is_empty() {
-                    return ApiResult::invalid("会话条目缺少稳定 ID");
-                }
-                let d = self
-                    .caller()
-                    .call(
+            let ids: Vec<String> = rows
+                .iter()
+                .map(|r| chatmsg::first_string(r, &["openConversationId", "conversationId"]))
+                .collect();
+            if ids.iter().any(String::is_empty) {
+                return ApiResult::invalid("会话条目缺少稳定 ID");
+            }
+            // 各会话详情互不依赖：有界并发，按原顺序回填
+            let details: Vec<DtResult<Value>> = {
+                use futures_util::StreamExt;
+                futures_util::stream::iter(ids.iter().map(|id| {
+                    self.caller().call(
                         "chat",
                         "get_conversation_info",
                         json!({ "openConversationId": id }),
                     )
-                    .await;
+                }))
+                .buffered(4)
+                .collect()
+                .await
+            };
+            for ((r, id), d) in rows.iter_mut().zip(ids).zip(details) {
                 let mut detail = None;
                 if let Ok(d) = d {
                     let mut lvl = &d;
@@ -1324,13 +1333,16 @@ impl DingTalkBot {
         if uniq.is_empty() || uniq.len() > 10 {
             return ApiResult::invalid("消息 ID 去重后必须为 1-10 条");
         }
-        let mut items = Vec::new();
-        for id in uniq {
-            let args = chat::exact_message(self.caller(), cid, &id)
-                .await
-                .map(|m| json!({ "openMessageId": id, "openConversationId": chat::conversation_id_of(&m) }));
-            items.push((id, args));
-        }
+        // 1-10 条，一次批量查询即可
+        let found = chat::exact_messages(self.caller(), cid, &uniq).await;
+        let items = uniq
+            .into_iter()
+            .zip(found)
+            .map(|(id, m)| {
+                let args = m.map(|m| json!({ "openMessageId": id, "openConversationId": chat::conversation_id_of(&m) }));
+                (id, args)
+            })
+            .collect();
         self.batch_write(label, "im", tool, items).await
     }
 
@@ -1379,13 +1391,20 @@ impl DingTalkBot {
                 ));
             }
         }
+        // 保持原语义：至少一人收到即 ok=true。部分失败时写 error 并标 partial，调用方不会误以为全部送达
+        let partial = !sent.is_empty() && !failed.is_empty();
+        let error = if sent.is_empty() {
+            Some("没有任何人收到消息，请检查姓名是否正确".to_string())
+        } else if partial {
+            Some(format!("{} 人未收到：{}", failed.len(), failed.join("；")))
+        } else {
+            None
+        };
         ApiResult {
             ok: !sent.is_empty(),
-            error: sent
-                .is_empty()
-                .then(|| "没有任何人收到消息，请检查姓名是否正确".to_string()),
+            error,
             data: Some(
-                json!({ "sentCount": sent.len(), "failedCount": failed.len(), "sent": sent, "failed": failed }),
+                json!({ "sentCount": sent.len(), "failedCount": failed.len(), "partial": partial, "sent": sent, "failed": failed }),
             ),
             dry_run: self.options().dry_run,
             ..Default::default()

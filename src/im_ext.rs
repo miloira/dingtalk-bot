@@ -324,18 +324,23 @@ impl DingTalkBot {
         if ids.is_empty() {
             return ApiResult::invalid("message_ids 不能为空");
         }
-        let mut items = Vec::new();
-        for id in &ids {
-            let args = async {
-                let cid = match conversation_id.filter(|c| !c.trim().is_empty()) {
-                    Some(c) => c.trim().to_string(),
-                    None => chat::conversation_id_of(&chat::exact_message(self.caller(), None, id).await?),
-                };
-                Ok(json!({ "openConversationId": cid, "openMessageId": id }))
-            }
-            .await;
-            items.push((id.clone(), args));
-        }
+        // 没给会话 ID 时一次批量查出所有消息的会话，不再逐条查询
+        let cids: Vec<DtResult<String>> = match conversation_id.filter(|c| !c.trim().is_empty()) {
+            Some(c) => ids.iter().map(|_| Ok(c.trim().to_string())).collect(),
+            None => chat::exact_messages(self.caller(), None, &ids)
+                .await
+                .into_iter()
+                .map(|r| r.map(|m| chat::conversation_id_of(&m)))
+                .collect(),
+        };
+        let items = ids
+            .iter()
+            .zip(cids)
+            .map(|(id, cid)| {
+                let args = cid.map(|cid| json!({ "openConversationId": cid, "openMessageId": id }));
+                (id.clone(), args)
+            })
+            .collect();
         self.batch_write("recall", "im", "recall_message", items).await
     }
 
@@ -808,6 +813,25 @@ impl DingTalkBot {
         let mut not_found = Vec::new();
         let mut unresolved = Vec::new();
         let mut failures = Vec::new();
+        // 需要反查分组的会话（不在列表里且未过滤免打扰）一次性并发查询，下面按原顺序消费
+        let lookups: Vec<&String> = if exclude_muted {
+            Vec::new()
+        } else {
+            ids.iter().filter(|id| !rows.iter().any(|r| id_of(r) == **id)).collect()
+        };
+        let mut reverse: std::collections::HashMap<String, DtResult<Value>> = {
+            use futures_util::StreamExt;
+            futures_util::stream::iter(lookups.into_iter().map(|id| async move {
+                let r = self
+                    .caller()
+                    .call("im", "list_conv_categories_by_conv", json!({ "openConversationId": id }))
+                    .await;
+                (id.clone(), r)
+            }))
+            .buffered(4)
+            .collect()
+            .await
+        };
         for id in &ids {
             if let Some(r) = rows.iter().find(|r| id_of(r) == *id) {
                 items.push(r.clone());
@@ -819,7 +843,10 @@ impl DingTalkBot {
                 failures.push(json!({ "id": id, "stage": "membership", "error": "excludeMuted 时无法证明成员关系缺失" }));
                 continue;
             }
-            match self.caller().call("im", "list_conv_categories_by_conv", json!({ "openConversationId": id })).await {
+            let looked_up = reverse
+                .remove(id)
+                .unwrap_or_else(|| Err(DtError::api("分组反查结果缺失")));
+            match looked_up {
                 Ok(rev) => {
                     let cats = chatmsg::items_by_keys(&rev, &["categories", "categoryList", "items"]);
                     if cats.iter().any(|c| chatmsg::first(c, &["categoryId"]).map(chatmsg::scalar_string) == Some(category_id.to_string())) {

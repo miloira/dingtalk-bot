@@ -957,6 +957,7 @@ impl DingTalkBot {
         let want = size as usize;
         let mut merged: Vec<Value> = Vec::new();
         let mut page_num = page.max(1);
+        let mut prev_page: Option<Vec<Value>> = None;
         while merged.len() < want {
             let mut a = Map::new();
             a.insert("pageNum".into(), json!(page_num.to_string()));
@@ -972,9 +973,11 @@ impl DingTalkBot {
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
-            if cards.is_empty() {
+            // 服务端忽略 pageNum、反复返回同一页时停止，避免结果被重复卡片填满
+            if cards.is_empty() || prev_page.as_ref() == Some(&cards) {
                 break;
             }
+            prev_page = Some(cards.clone());
             let n = cards.len();
             for c in cards {
                 merged.push(c);
@@ -985,7 +988,10 @@ impl DingTalkBot {
             if n < PAGE_SIZE as usize {
                 break;
             }
-            page_num += 1;
+            let Some(next) = page_num.checked_add(1) else {
+                break;
+            };
+            page_num = next;
         }
         ok_at(tool, json!({ "result": { "todoCards": merged } }))
     }

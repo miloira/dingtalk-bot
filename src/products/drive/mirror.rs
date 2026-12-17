@@ -18,6 +18,9 @@ use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::files;
 use crate::dingtalk::{DtError, DtResult};
 
+/// 单个远端目录最多翻这么多页（每页 50 项）。
+const REMOTE_TREE_MAX_PAGES: usize = 2000;
+
 /// `drive status`
 #[derive(Debug, Clone, Default)]
 pub struct DriveStatusOptions {
@@ -412,6 +415,7 @@ impl DingTalkBot {
         };
         let mut occupied: HashMap<String, &'static str> = HashMap::new();
         let mut stack = vec![(root.to_string(), String::new(), 0usize)];
+        let mut visited: BTreeSet<String> = stack.iter().map(|(id, _, _)| id.clone()).collect();
         while let Some((parent, base, depth)) = stack.pop() {
             if depth > 64 {
                 return Err(DtError::api(
@@ -420,7 +424,15 @@ impl DingTalkBot {
             }
             let mut token = String::new();
             let mut seen = BTreeSet::new();
+            let mut pages = 0usize;
+            let mut empty_pages = 0usize;
             loop {
+                pages += 1;
+                if pages > REMOTE_TREE_MAX_PAGES {
+                    return Err(DtError::api(format!(
+                        "远端目录 {base:?} 分页超过 {REMOTE_TREE_MAX_PAGES} 页，已中止"
+                    )));
+                }
                 let mut a = json!({ "maxResults": 50 });
                 if !space.is_empty() {
                     a["spaceId"] = json!(space);
@@ -433,6 +445,13 @@ impl DingTalkBot {
                 }
                 let d = self.caller().call("drive", "list_files", a).await?;
                 let (items, next) = parse_list(&d)?;
+                // 服务端一直给新 token 却不给内容时停止，避免无限翻页
+                empty_pages = if items.is_empty() { empty_pages + 1 } else { 0 };
+                if empty_pages > 3 {
+                    return Err(DtError::api(format!(
+                        "远端目录 {base:?} 连续多页为空但仍返回分页 token，疑似分页循环，已中止"
+                    )));
+                }
                 for it in items {
                     let ty = it["type"].as_str().unwrap_or_default().to_uppercase();
                     let kind = match ty.as_str() {
@@ -457,6 +476,12 @@ impl DingTalkBot {
                         if id.is_empty() {
                             return Err(DtError::api(format!(
                                 "远端目录 {rel:?} 缺少目录 ID，已中止递归"
+                            )));
+                        }
+                        // 同一目录 ID 出现两次即循环引用，立即中止（不必等递归到 64 层，每层都翻完整页）
+                        if !visited.insert(id.clone()) {
+                            return Err(DtError::api(format!(
+                                "远端目录 {rel:?} 的 ID 已出现过，疑似循环引用，已中止"
                             )));
                         }
                         r.folders.insert(rel.clone(), id.clone());

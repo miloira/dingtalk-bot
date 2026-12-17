@@ -872,12 +872,23 @@ pub(crate) async fn query_by_ids(
             chunk = l as usize;
         }
     }
+    // 各块互不依赖：有界并发，按块顺序校验与合并；第一个失败的块决定返回的错误（与串行一致）
+    let parts: Vec<&[String]> = ids.chunks(chunk).collect();
+    let mut windows = futures_util::StreamExt::buffered(
+        futures_util::stream::iter(parts.iter().map(|part| {
+            let mut req = params.clone();
+            req.insert("recordIds".into(), json!(part));
+            req.remove("cursor");
+            async move { query_window(bot, &req, part.len(), Policy::EXACT).await }
+        })),
+        QUERY_CHUNK_CONCURRENCY,
+    );
     let mut out = Vec::with_capacity(ids.len());
-    for part in ids.chunks(chunk) {
-        let mut req = params.clone();
-        req.insert("recordIds".into(), json!(part));
-        req.remove("cursor");
-        let w = query_window(bot, &req, part.len(), Policy::EXACT).await?;
+    for part in &parts {
+        let Some(w) = futures_util::StreamExt::next(&mut windows).await else {
+            break;
+        };
+        let w = w?;
         validate_exact(&w.records, part)?;
         out.extend(w.records);
     }
@@ -893,6 +904,9 @@ pub(crate) async fn query_records_by_ids(
     query_by_ids(bot, &obj(json!({ "baseId": base, "tableId": table })), ids).await
 }
 
+/// 按 ID 分块查询时同时在途的块数。
+const QUERY_CHUNK_CONCURRENCY: usize = 4;
+
 /// 删除核验：返回仍存在的记录（不要求完整）。
 pub(crate) async fn query_remaining(
     bot: &DingTalkBot,
@@ -900,16 +914,21 @@ pub(crate) async fn query_remaining(
     table: &str,
     ids: &[String],
 ) -> DtResult<Vec<Obj>> {
+    let mut windows = futures_util::StreamExt::buffered(
+        futures_util::stream::iter(ids.chunks(SERVICE_PAGE).map(|part| async move {
+            query_window(
+                bot,
+                &obj(json!({ "baseId": base, "tableId": table, "recordIds": part })),
+                part.len(),
+                Policy::EXACT,
+            )
+            .await
+        })),
+        QUERY_CHUNK_CONCURRENCY,
+    );
     let mut out = Vec::new();
-    for part in ids.chunks(SERVICE_PAGE) {
-        let w = query_window(
-            bot,
-            &obj(json!({ "baseId": base, "tableId": table, "recordIds": part })),
-            part.len(),
-            Policy::EXACT,
-        )
-        .await?;
-        out.extend(w.records);
+    while let Some(w) = futures_util::StreamExt::next(&mut windows).await {
+        out.extend(w?.records);
     }
     Ok(out)
 }

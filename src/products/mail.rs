@@ -17,6 +17,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use futures_util::StreamExt;
 use serde_json::{json, Map, Value};
 
 use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
@@ -27,6 +28,8 @@ use crate::guards::StrList;
 const P: &str = "mail";
 /// 附件上传 / 下载的 HTTP 超时（dws `filePutFlowTimeout` / 下载 10 分钟）。
 const MAIL_HTTP_TIMEOUT: Duration = Duration::from_secs(600);
+/// 批量读邮件时同时在途的请求数。
+const MAIL_READ_CONCURRENCY: usize = 4;
 
 /* ------------------------------------------------------------------ */
 /* 选项                                                                */
@@ -1492,9 +1495,14 @@ impl DingTalkBot {
                 return Err(DtError::validation(format!("ids 第 {i} 项为空")));
             }
             let email = self.mail_resolve_mailbox(email).await?;
-            let mut out = Vec::new();
-            for id in &ids {
-                out.push(self.mail_read_message(&email, id.trim()).await?);
+            // 只读、互不依赖：有界并发，按原顺序收集；遇到第一封失败即返回（与串行时同一个错误）
+            let mut stream = futures_util::stream::iter(
+                ids.iter().map(|id| self.mail_read_message(&email, id.trim())),
+            )
+            .buffered(MAIL_READ_CONCURRENCY);
+            let mut out = Vec::with_capacity(ids.len());
+            while let Some(m) = stream.next().await {
+                out.push(m?);
             }
             Ok(json!({ "count": out.len(), "messages": out }))
         }
@@ -1521,13 +1529,17 @@ impl DingTalkBot {
                     ids.len()
                 )));
             }
-            let mut items = Vec::new();
-            for id in &ids {
-                let d = self
-                    .mail_call(TOOL, json!({ "email": email, "messageId": id }))
+            let em = email.as_str();
+            let mut stream = futures_util::stream::iter(ids.iter().map(|id| async move {
+                self.mail_call(TOOL, json!({ "email": em, "messageId": id }))
                     .await
-                    .map_err(|e| ctx(&format!("获取邮件详情失败 id={id}"), e))?;
-                items.push(json!({ "id": id, "result": d }));
+                    .map(|d| json!({ "id": id, "result": d }))
+                    .map_err(|e| ctx(&format!("获取邮件详情失败 id={id}"), e))
+            }))
+            .buffered(MAIL_READ_CONCURRENCY);
+            let mut items = Vec::with_capacity(ids.len());
+            while let Some(it) = stream.next().await {
+                items.push(it?);
             }
             Ok(json!({ "email": email, "messages": items }))
         }

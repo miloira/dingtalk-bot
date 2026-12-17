@@ -447,8 +447,32 @@ pub async fn exact_message(
             json!({ "openMsgIds": [message_id] }),
         )
         .await?;
+    pick_exact(&data, conversation_id, message_id)
+}
+
+/// 批量版 [`exact_message`]：每 50 个 ID 一次 `im/list_messages_by_ids`，
+/// 逐个 ID 做与单条相同的校验，按输入顺序返回。某批请求失败时，该批每个 ID 都得到这个错误。
+pub async fn exact_messages(
+    caller: &dyn ToolCaller,
+    conversation_id: Option<&str>,
+    message_ids: &[String],
+) -> Vec<DtResult<Value>> {
+    let mut out = Vec::with_capacity(message_ids.len());
+    for chunk in message_ids.chunks(50) {
+        match caller
+            .call("im", "list_messages_by_ids", json!({ "openMsgIds": chunk }))
+            .await
+        {
+            Ok(data) => out.extend(chunk.iter().map(|id| pick_exact(&data, conversation_id, id))),
+            Err(e) => out.extend(chunk.iter().map(|_| Err(e.clone()))),
+        }
+    }
+    out
+}
+
+fn pick_exact(data: &Value, conversation_id: Option<&str>, message_id: &str) -> DtResult<Value> {
     let mut found: Option<Value> = None;
-    for m in message_maps(&data) {
+    for m in message_maps(data) {
         if message_id_of(&m) != message_id {
             continue;
         }

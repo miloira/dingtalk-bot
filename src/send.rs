@@ -723,13 +723,18 @@ impl DingTalkBot {
             if !opts.at_open_dingtalk_ids.is_empty() || opts.at_all {
                 return Err(DtError::validation("单聊引用回复不支持 @"));
             }
-            let m = chat::exact_message(self.caller(), None, message_id).await?;
+            // 两次只读查询互不依赖，同时发出；校验顺序和返回的错误与先后执行时一致
+            let (m, info) = tokio::join!(
+                chat::exact_message(self.caller(), None, message_id),
+                self.caller().call("chat", "get_conversation_info", json!({ "openDingTalkId": d })),
+            );
+            let m = m?;
             let cid = chat::conversation_id_of(&m);
             let sender = chat::sender_open_id_of(&m);
             if sender.is_empty() {
                 return Err(DtError::validation("源消息缺少发送者 openDingTalkId，未回复"));
             }
-            let info = self.caller().call("chat", "get_conversation_info", json!({ "openDingTalkId": d })).await?;
+            let info = info?;
             let mut scope = &info;
             if let Some(r) = scope.get("result").filter(|v| v.is_object()) {
                 scope = r;

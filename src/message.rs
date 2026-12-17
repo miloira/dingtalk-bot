@@ -149,8 +149,10 @@ impl Message {
             ],
         );
         let event_id = first_str(&raw, &["event_id", "message_id"]).unwrap_or_else(|| {
+            // 没有时间戳时用事件内容的哈希：同一事件重投得到同一个 ID，去重和回复幂等键才稳定
+            // （当前时间每次都不同）
             let t = first_str(&raw, &["create_time"])
-                .unwrap_or_else(|| chrono::Utc::now().timestamp_millis().to_string());
+                .unwrap_or_else(|| crate::util::sha1_hex(&raw.to_string()));
             format!(
                 "{}:{}",
                 first_str(&raw, &["sender_open_dingtalk_id"]).unwrap_or_default(),
@@ -316,9 +318,14 @@ impl Message {
     }
 
     pub async fn reply_markdown_with(&self, markdown: &str, mut opts: SendOptions) -> ApiResult {
-        let to = self
-            .direct_target()
-            .unwrap_or_else(|| Target::OpenDingTalkId(self.sid()));
+        // 会话类型未知时：有会话 ID 就发回原会话（不能默认私聊发送人，群消息会被私聊回复）；
+        // 没有会话 ID 才退回发送人，发送人是自己则无法确定目标
+        let to = match self.direct_target() {
+            Some(t) => t,
+            None if !self.cid().is_empty() => Target::Group(self.cid()),
+            None if !self.is_self && !self.sid().is_empty() => Target::OpenDingTalkId(self.sid()),
+            None => return ApiResult::invalid("无法确定回复目标：缺少会话 ID 和发送人"),
+        };
         if opts.key.is_none() {
             opts.key = Some(self.next_key());
         }

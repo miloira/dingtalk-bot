@@ -182,3 +182,35 @@ async fn bot_and_webhook_dry_run() {
     );
     assert!(calls.lock().unwrap().is_empty());
 }
+/// 批量撤回：没给会话 ID 时只查一次 list_messages_by_ids，各自带上自己的会话；查不到的单独失败。
+#[tokio::test]
+async fn recall_many_looks_up_messages_in_one_call() {
+    let (b, calls) = bot(false, |tool, a| {
+        if tool == "list_messages_by_ids" {
+            let rows: Vec<Value> = a["openMsgIds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|id| id.as_str() != Some("gone"))
+                .map(|id| json!({ "openMessageId": id, "openConversationId": format!("c-{}", id.as_str().unwrap()) }))
+                .collect();
+            return Ok(json!({ "result": rows }));
+        }
+        Ok(json!({ "success": true }))
+    });
+    let r = b.recall_many(["m1", "m2", "gone"], None).await;
+    assert!(!r.ok, "有一条查不到，整体应失败");
+    let data = r.data.unwrap();
+    assert_eq!(data["succeededCount"], 2);
+    assert_eq!(data["failedCount"], 1);
+    let c = calls.lock().unwrap();
+    assert_eq!(c.iter().filter(|x| x.1 == "list_messages_by_ids").count(), 1);
+    let recalls: Vec<&Value> = c.iter().filter(|x| x.1 == "recall_message").map(|x| &x.2).collect();
+    assert_eq!(
+        recalls,
+        [
+            &json!({ "openConversationId": "c-m1", "openMessageId": "m1" }),
+            &json!({ "openConversationId": "c-m2", "openMessageId": "m2" }),
+        ]
+    );
+}
