@@ -27,3 +27,8 @@ rustc-ice-*.txt
 logs/
 .bot.lock
 .bot.subscriptions.json
+
+# VitePress docs
+docs/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

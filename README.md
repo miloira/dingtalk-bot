@@ -13,7 +13,7 @@
 | 以本人身份发消息 | `chat +messages-send` 等：`internal/shortcut/chat`、`internal/helpers/chat.go` | `dingtalk::chat` |
 | 姓名 / 群名解析 | `internal/shortcut/targetresolver` | `dingtalk::resolver` |
 
-完整介绍见 [docs/介绍.md](docs/介绍.md)；发送文本、图片、文件的说明见 [docs/发送消息.md](docs/发送消息.md)；和 dws 相比还有哪些功能没移植，见 [docs/移植对比.md](docs/移植对比.md)。
+完整文档在 [docs/](docs/)（VitePress 站点，`cd docs && npm install && npm run dev` 本地预览）：[介绍](docs/guide/introduction.md)、[发消息](docs/guide/sending.md)（文本、图片、文件）、[与 dws 功能对比](docs/reference/porting.md)。
 
 ## 前置
 
@@ -60,9 +60,9 @@ target\release\dingtalk-bot.exe status
 
 ## 用自己的账号测试
 
-`examples/` 下的示例只在和自己的单聊里操作，不会发给别人，都可以加 `-- --dry-run` 只看参数：
+`examples/` 下的示例只在和自己的单聊里操作，不会发给别人。`send_test` 和 `quickstart` 可以加 `-- --dry-run` 只看参数：
 
-- `cargo run --example send_test`：发送文本、图片、文件，详见 [docs/发送消息.md](docs/发送消息.md)
+- `cargo run --example send_test`：发送文本、图片、文件，详见 [docs/guide/sending.md](docs/guide/sending.md)
 - `cargo run --example quote_test` / `react_test`：引用回复、表情回应
 - `cargo run --example quickstart -- --dry-run`：一个最小的自动回复程序（中间件 + 路由），可以照着写自己的
 ## 作为库使用
