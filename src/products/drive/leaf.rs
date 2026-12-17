@@ -324,16 +324,21 @@ pub(crate) fn modified_millis(item: &Value) -> Option<i64> {
 /// dws `parseDriveListTime`：相对时间 24h / 7d / 2w，或 ISO8601 / 日期（无时区按东八区）；不接受毫秒时间戳。
 fn parse_list_time(flag: &str, raw: &str) -> DtResult<i64> {
     let s = raw.trim();
-    if s.len() >= 2 {
-        let unit = match s.as_bytes()[s.len() - 1] {
-            b'h' => Some(3_600_000i64),
-            b'd' => Some(86_400_000),
-            b'w' => Some(7 * 86_400_000),
-            _ => None,
-        };
-        if let (Some(u), Ok(n)) = (unit, s[..s.len() - 1].parse::<i64>()) {
-            if n > 0 {
-                return Ok(chrono::Utc::now().timestamp_millis() - n * u);
+    // 先确认末尾是 ASCII 单位再切片：直接按字节切 `s[..len-1]` 遇到 `3天` 这类中文结尾会落在字符中间而 panic
+    let unit = match s.as_bytes().last() {
+        Some(b'h') => Some(3_600_000i64),
+        Some(b'd') => Some(86_400_000),
+        Some(b'w') => Some(7 * 86_400_000),
+        _ => None,
+    };
+    if let Some(u) = unit.filter(|_| s.len() >= 2) {
+        if let Ok(n) = s[..s.len() - 1].parse::<i64>() {
+            // 数值过大时乘法 / 减法会溢出，按格式不支持处理
+            let at = n
+                .checked_mul(u)
+                .and_then(|d| chrono::Utc::now().timestamp_millis().checked_sub(d));
+            if let (true, Some(at)) = (n > 0, at) {
+                return Ok(at);
             }
         }
     }
@@ -2345,5 +2350,9 @@ mod tests {
         assert!(parse_list_time("start", "7d").is_ok());
         assert!(parse_list_time("start", "1773100800000").is_err());
         assert!(parse_list_time("start", "2026-08-01").is_ok());
+        // 中文结尾不能 panic，只返回格式错误；超大数值不能溢出
+        for s in ["3天", "昨天", "2026年", "天", "9223372036854775807w", "-1d", "0h"] {
+            assert!(parse_list_time("start", s).is_err(), "{s}");
+        }
     }
 }
