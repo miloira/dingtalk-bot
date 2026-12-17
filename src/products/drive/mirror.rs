@@ -18,6 +18,8 @@ use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::files;
 use crate::dingtalk::{DtError, DtResult};
 
+/// 镜像同步时同时传输的文件数。
+const MIRROR_CONCURRENCY: usize = 4;
 /// 单个远端目录最多翻这么多页（每页 50 项）。
 const REMOTE_TREE_MAX_PAGES: usize = 2000;
 
@@ -339,6 +341,17 @@ fn local_target_failures(root: &Path, remote: &Remote, failures: &mut BTreeMap<S
     }
 }
 
+/// [`judge`] 的异步版本：需要算 MD5 时放到阻塞线程池，不占 tokio 工作线程。
+async fn judge_async(local: &LocalEntry, rf: &RemoteFile, quick: bool) -> DtResult<&'static str> {
+    if quick || rf.hash.is_empty() {
+        return judge(local, rf, quick);
+    }
+    let (l, r) = (local.clone(), rf.clone());
+    tokio::task::spawn_blocking(move || judge(&l, &r, quick))
+        .await
+        .map_err(|e| DtError::api(format!("计算 MD5 时出错: {e}")))?
+}
+
 fn judge(local: &LocalEntry, rf: &RemoteFile, quick: bool) -> DtResult<&'static str> {
     if quick {
         return Ok(if rf.mtime == Some(local.mtime) {
@@ -533,7 +546,7 @@ impl DingTalkBot {
             for l in &local {
                 match remote.files.get(&l.rel) {
                     None => nl.push(l.rel.clone()),
-                    Some(rf) => match judge(l, rf, o.quick)? {
+                    Some(rf) => match judge_async(l, rf, o.quick).await? {
                         "unchanged" => u.push(l.rel.clone()),
                         "unknown" => k.push(l.rel.clone()),
                         _ => m.push(l.rel.clone()),
@@ -594,7 +607,17 @@ impl DingTalkBot {
                     )))
                 }
                 Ok(_) => {}
-                Err(_) => std::fs::create_dir(&cur).map_err(|e| io("创建本地目录失败", e))?,
+                Err(_) => match std::fs::create_dir(&cur) {
+                    Ok(()) => {}
+                    // 并发拉取时另一个任务可能刚建好同一目录：确认它是真实目录即可
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                        match std::fs::symlink_metadata(&cur) {
+                            Ok(m) if m.is_dir() && !m.file_type().is_symlink() => {}
+                            _ => return Err(io("创建本地目录失败", e)),
+                        }
+                    }
+                    Err(e) => return Err(io("创建本地目录失败", e)),
+                },
             }
         }
         let mut a = json!({ "fileId": rf.id });
@@ -699,9 +722,17 @@ impl DingTalkBot {
         }
         let (mut dl, mut sk, mut fl) = (0, 0, 0);
         let mut items = Vec::new();
-        for rel in rels {
-            let rf = &remote.files[rel];
-            match self.pull_file(&space, rf, &root, rel, &mode).await {
+        // 各文件互不依赖、失败只计数：有界并发下载，按原顺序汇总
+        let results: Vec<DtResult<bool>> = futures_util::StreamExt::collect(futures_util::StreamExt::buffered(
+            futures_util::stream::iter(
+                rels.iter()
+                    .map(|rel| self.pull_file(&space, &remote.files[*rel], &root, rel, &mode)),
+            ),
+            MIRROR_CONCURRENCY,
+        ))
+        .await;
+        for (rel, res) in rels.iter().zip(results) {
+            match res {
                 Ok(true) => {
                     dl += 1;
                     items.push(json!({ "rel_path": rel, "action": "downloaded" }));
@@ -947,39 +978,73 @@ impl DingTalkBot {
                 }
             }
         }
-        for l in &lfiles {
-            let (parent_rel, name) = split_rel(&l.rel);
-            let Some(pid) = remote
-                .folders
-                .get(parent_rel)
-                .filter(|s| !s.is_empty())
-                .cloned()
-            else {
-                fl += 1;
-                items.push(json!({ "rel_path": l.rel, "action": "failed", "size_bytes": l.size, "error": "父目录未能创建" }));
-                continue;
-            };
-            let rf = remote.files.get(&l.rel);
-            let (action, ow) = match decide(rf, l) {
-                "skip" => {
+        // 先按顺序决定每个文件的动作，再对需要上传的有界并发上传，最后按原顺序汇总
+        enum Step<'a> {
+            NoParent,
+            Skip,
+            Upload { pid: String, ow: String, name: &'a str, action: &'static str },
+        }
+        let steps: Vec<Step> = lfiles
+            .iter()
+            .map(|l| {
+                let (parent_rel, name) = split_rel(&l.rel);
+                let Some(pid) = remote
+                    .folders
+                    .get(parent_rel)
+                    .filter(|s| !s.is_empty())
+                    .cloned()
+                else {
+                    return Step::NoParent;
+                };
+                let rf = remote.files.get(&l.rel);
+                match decide(rf, l) {
+                    "skip" => Step::Skip,
+                    "overwrite" => Step::Upload {
+                        pid,
+                        ow: rf.map(|r| r.id.clone()).unwrap_or_default(),
+                        name,
+                        action: "overwritten",
+                    },
+                    _ => Step::Upload { pid, ow: String::new(), name, action: "uploaded" },
+                }
+            })
+            .collect();
+        let results: Vec<Option<DtResult<()>>> = futures_util::StreamExt::collect(futures_util::StreamExt::buffered(
+            futures_util::stream::iter(lfiles.iter().zip(&steps).map(|(l, st)| {
+                let space = &space;
+                async move {
+                    match st {
+                        Step::Upload { pid, ow, name, .. } => {
+                            Some(self.push_upload(space, pid, ow, name, l).await)
+                        }
+                        _ => None,
+                    }
+                }
+            })),
+            MIRROR_CONCURRENCY,
+        ))
+        .await;
+        for ((l, st), res) in lfiles.iter().zip(&steps).zip(results) {
+            match (st, res) {
+                (Step::NoParent, _) => {
+                    fl += 1;
+                    items.push(json!({ "rel_path": l.rel, "action": "failed", "size_bytes": l.size, "error": "父目录未能创建" }));
+                }
+                (Step::Skip, _) => {
                     sk += 1;
                     items.push(
                         json!({ "rel_path": l.rel, "action": "skipped", "size_bytes": l.size }),
                     );
-                    continue;
                 }
-                "overwrite" => ("overwritten", rf.map(|r| r.id.clone()).unwrap_or_default()),
-                _ => ("uploaded", String::new()),
-            };
-            match self.push_upload(&space, &pid, &ow, name, l).await {
-                Ok(()) => {
+                (Step::Upload { action, .. }, Some(Ok(()))) => {
                     up += 1;
                     items
                         .push(json!({ "rel_path": l.rel, "action": action, "size_bytes": l.size }));
                 }
-                Err(e) => {
+                (Step::Upload { .. }, r) => {
                     fl += 1;
-                    items.push(json!({ "rel_path": l.rel, "action": "failed", "size_bytes": l.size, "error": e.message }));
+                    let msg = r.and_then(Result::err).map(|e| e.message).unwrap_or_default();
+                    items.push(json!({ "rel_path": l.rel, "action": "failed", "size_bytes": l.size, "error": msg }));
                 }
             }
         }
@@ -1048,7 +1113,7 @@ impl DingTalkBot {
             }
             match remote.files.get(*rel) {
                 None => new_local.push(rel.to_string()),
-                Some(rf) => match judge(l, rf, o.quick) {
+                Some(rf) => match judge_async(l, rf, o.quick).await {
                     Ok("unchanged") => unchanged.push(rel.to_string()),
                     Ok("unknown") => unknown.push(rel.to_string()),
                     Ok(_) => modified.push(rel.to_string()),
@@ -1224,37 +1289,68 @@ impl DingTalkBot {
                 items.push(json!({ "rel_path": rel, "action": "failed", "direction": dir, "error": e.message }));
             }
         };
-        for rel in &new_remote {
-            let res = self
-                .pull_file(&space, &remote.files[rel], &root, rel, "overwrite")
-                .await;
+        // 远端新增：各文件互不依赖，有界并发下载，按原顺序汇总
+        let pulled: Vec<DtResult<bool>> = futures_util::StreamExt::collect(futures_util::StreamExt::buffered(
+            futures_util::stream::iter(
+                new_remote
+                    .iter()
+                    .map(|rel| self.pull_file(&space, &remote.files[rel], &root, rel, "overwrite")),
+            ),
+            MIRROR_CONCURRENCY,
+        ))
+        .await;
+        for (rel, res) in new_remote.iter().zip(pulled) {
             pull(rel, "pull", res, &mut sum, &mut items);
         }
-        for rel in new_local.iter().map(String::as_str).chain(
-            modified
-                .iter()
-                .map(String::as_str)
-                .filter(|_| mode == "local-wins"),
-        ) {
-            let l = by_rel[rel];
-            let ow = remote
-                .files
-                .get(rel)
-                .map(|r| r.id.clone())
-                .unwrap_or_default();
-            let (parent_rel, name) = split_rel(rel);
-            let Some(pid) = remote
-                .folders
-                .get(parent_rel)
-                .filter(|s| !s.is_empty())
-                .cloned()
-            else {
+        // 本地新增 / 本地优先的修改：先确定每个文件的上传参数，再有界并发上传，按原顺序汇总
+        let push_plan: Vec<_> = new_local
+            .iter()
+            .map(String::as_str)
+            .chain(
+                modified
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|_| mode == "local-wins"),
+            )
+            .map(|rel| {
+                let ow = remote
+                    .files
+                    .get(rel)
+                    .map(|r| r.id.clone())
+                    .unwrap_or_default();
+                let (parent_rel, name) = split_rel(rel);
+                let pid = remote
+                    .folders
+                    .get(parent_rel)
+                    .filter(|s| !s.is_empty())
+                    .cloned();
+                (rel, pid.map(|pid| (pid, ow, name)))
+            })
+            .collect();
+        let uploads: Vec<Option<DtResult<()>>> = futures_util::StreamExt::collect(futures_util::StreamExt::buffered(
+            futures_util::stream::iter(push_plan.iter().map(|(rel, plan)| {
+                let space = &space;
+                let by_rel = &by_rel;
+                async move {
+                    match plan {
+                        Some((pid, ow, name)) => {
+                            Some(self.push_upload(space, pid, ow, name, by_rel[*rel]).await)
+                        }
+                        None => None,
+                    }
+                }
+            })),
+            MIRROR_CONCURRENCY,
+        ))
+        .await;
+        for ((rel, plan), res) in push_plan.iter().zip(uploads) {
+            let rel = *rel;
+            let (Some((_, ow, _)), Some(res)) = (plan, res) else {
                 bump("failed", &mut sum);
                 items.push(json!({ "rel_path": rel, "action": "failed", "direction": "push", "error": "父目录未能创建" }));
                 continue;
             };
-            match self.push_upload(&space, &pid, &ow, name, l).await {
-                Ok(()) => {
+            match res {                Ok(()) => {
                     bump("pushed", &mut sum);
                     let (a, d) = if ow.is_empty() {
                         ("uploaded", "push")

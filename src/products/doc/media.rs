@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use super::*;
 use crate::bot::{ApiResult, DingTalkBot};
@@ -113,12 +112,7 @@ pub struct DocResourceUpdateOptions {
     pub position: Option<f64>,
 }
 
-fn sha256_file(p: &Path) -> DtResult<String> {
-    let mut f = std::fs::File::open(p).map_err(|e| DtError::api(format!("读取文件失败: {e}")))?;
-    let mut h = Sha256::new();
-    std::io::copy(&mut f, &mut h).map_err(|e| DtError::api(format!("读取文件失败: {e}")))?;
-    Ok(hex::encode(h.finalize()))
-}
+use crate::products::common::sha256_file;
 
 /// dws `extractNodeIDFromDocURL`：URL 路径最后一段。
 fn node_from_doc_url(raw: &str) -> String {
@@ -1122,7 +1116,7 @@ impl DingTalkBot {
                 return Err(dry(self, "上传文档媒体", "get_doc_attachment_upload_info",
                     json!({ "nodeId": node, "executed": false, "preview_kind": "plan", "inserted": false, "verified": false })));
             }
-            let expected = sha256_file(&abs)?;
+            let expected = sha256_file(&abs).await?;
             let md = std::fs::metadata(&abs).map_err(|e| verr(format!("cannot read file {}: {e}", o.file)))?;
             if md.is_dir() {
                 return Err(verr(format!("{} is a directory, not a file", o.file)).into());
@@ -1180,7 +1174,10 @@ impl DingTalkBot {
             let dir = std::env::temp_dir().join(format!("dws-doc-upload-verify-{}", uuid::Uuid::new_v4().simple()));
             std::fs::create_dir_all(&dir).map_err(|e| vfail(&data, &DtError::api(e.to_string())))?;
             let dl = self.doc_download(&receipt, &dir, ".", false).await;
-            let got = dl.and_then(|(_, _, p)| sha256_file(&p));
+            let got = match dl {
+                Ok((_, _, p)) => sha256_file(&p).await,
+                Err(e) => Err(e),
+            };
             let _ = std::fs::remove_dir_all(&dir);
             let got = got.map_err(|e| vfail(&data, &e))?;
             if got != expected {

@@ -10,7 +10,6 @@ use serde_json::{json, Map, Value};
 use crate::bot::{ApiResult, DingTalkBot, Target, WriteMeta};
 use crate::dingtalk::chat::{self, ResolvedTarget};
 use crate::dingtalk::chatmsg;
-use crate::dingtalk::event::EventClient;
 use crate::dingtalk::registry::{Def, DEFINITIONS};
 use crate::dingtalk::resolver::{self, Need};
 use crate::dingtalk::{DtError, DtResult};
@@ -1413,12 +1412,6 @@ impl DingTalkBot {
 
     /* ---------------- 事件订阅 ---------------- */
 
-    async fn event_client(&self) -> DtResult<EventClient> {
-        let dt = self
-            .dingtalk()
-            .ok_or_else(|| DtError::validation("with_caller 构造的 bot 没有登录态"))?;
-        EventClient::new(dt.session().clone()).await
-    }
 
     /// 个人事件目录（dws `event list`）：内置官方事件 + 远端自建应用事件（`GET /dws/event/catalog`）。
     pub async fn event_list(&self, o: EventListOptions) -> ApiResult {

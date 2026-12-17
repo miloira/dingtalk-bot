@@ -620,11 +620,19 @@ impl EventClient {
         let token = session.token().await?;
         let cfg = session.config_dir().to_path_buf();
         let mcp_base = config::mcp_base(&cfg, token.is_intl());
-        let http = reqwest::Client::builder()
-            .timeout(CONTROL_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .expect("reqwest client");
+        // 控制面请求共用一个客户端（连接池复用）；构建失败返回错误而不是 panic
+        static HTTP: std::sync::LazyLock<Result<reqwest::Client, String>> =
+            std::sync::LazyLock::new(|| {
+                reqwest::Client::builder()
+                    .timeout(CONTROL_TIMEOUT)
+                    .redirect(reqwest::redirect::Policy::none())
+                    .build()
+                    .map_err(|e| e.to_string())
+            });
+        let http = HTTP
+            .as_ref()
+            .map_err(|e| DtError::network(format!("HTTP 客户端不可用: {e}")))?
+            .clone();
         let env_client = std::env::var("DWS_CLIENT_ID")
             .ok()
             .map(|s| s.trim().to_string())

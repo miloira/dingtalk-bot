@@ -10,7 +10,7 @@
 use serde_json::{json, Map, Value};
 
 use crate::bot::{ApiResult, DingTalkBot, ListenerHandle};
-use crate::dingtalk::event::{self, EventClient, ListenPlan, RuleOptions};
+use crate::dingtalk::event::{self, ListenPlan, RuleOptions};
 use crate::dingtalk::registry::DEFINITIONS;
 use crate::dingtalk::resolver::{self, Need};
 use crate::dingtalk::{DtError, DtResult};
@@ -217,8 +217,10 @@ impl DingTalkBot {
             };
         }
         let r = async {
-            let dt = self.dingtalk().ok_or_else(|| DtError::validation("应用事件 schema 需要登录态"))?;
-            let client = EventClient::new(dt.session().clone()).await?;
+            if self.dingtalk().is_none() {
+                return Err(DtError::validation("应用事件 schema 需要登录态"));
+            }
+            let client = self.event_client().await?;
             let v = client.get_schema(key, payload_schema_version).await?;
             let s = |a: &str, b: &str| {
                 v.get(a).or_else(|| v.get(b)).map(crate::dingtalk::chatmsg::scalar_string).unwrap_or_default()
@@ -327,37 +329,72 @@ fn env_or(v: &Option<String>, key: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// 应用访问令牌（有效期约 2 小时）：按 (appKey, appSecret 哈希) 缓存，提前 5 分钟刷新，
+/// 批量上报事件时不必每次都先换一次令牌。
+async fn app_access_token(
+    http: &reqwest::Client,
+    key: &str,
+    secret: &str,
+    timeout: std::time::Duration,
+) -> DtResult<String> {
+    use std::time::{Duration, Instant};
+    let cache_key = app_token_key(key, secret);
+    if let Some((t, exp)) = APP_TOKENS.lock().unwrap().get(&cache_key) {
+        if Instant::now() < *exp {
+            return Ok(t.clone());
+        }
+    }
+    let resp = http
+        .post(TOKEN_URL)
+        .timeout(timeout)
+        .json(&json!({ "appKey": key, "appSecret": secret }))
+        .send()
+        .await
+        .map_err(|e| DtError::network(format!("获取应用访问令牌失败: {}", e.without_url())))?;
+    let status = resp.status().as_u16();
+    let text = resp.text().await.unwrap_or_default();
+    let t: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let token = t.get("accessToken").and_then(Value::as_str).unwrap_or_default().trim().to_string();
+    if token.is_empty() {
+        let msg = t
+            .get("message")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("没有返回 accessToken（HTTP {status}）"));
+        return Err(DtError::auth(format!("获取应用访问令牌失败：{msg}；请检查应用凭证")).with_status(status));
+    }
+    let ttl = t.get("expireIn").and_then(Value::as_u64).unwrap_or(7200);
+    let exp = Instant::now() + Duration::from_secs(ttl.saturating_sub(300));
+    APP_TOKENS.lock().unwrap().insert(cache_key, (token.clone(), exp));
+    Ok(token)
+}
+
+type AppTokenCache = std::sync::Mutex<std::collections::HashMap<String, (String, std::time::Instant)>>;
+static APP_TOKENS: std::sync::LazyLock<AppTokenCache> = std::sync::LazyLock::new(Default::default);
+
+fn app_token_key(key: &str, secret: &str) -> String {
+    format!("{key}\0{}", crate::util::sha1_hex(secret))
+}
+
 async fn push_app_event(r: &AppEventSend, body: &Value, timeout: std::time::Duration) -> DtResult<Value> {
     let (Some(key), Some(secret)) = (env_or(&r.app_key, "DWS_CLIENT_ID"), env_or(&r.app_secret, "DWS_CLIENT_SECRET")) else {
         return Err(DtError::validation("缺少应用凭证：传 app_key / app_secret，或设置环境变量 DWS_CLIENT_ID / DWS_CLIENT_SECRET"));
     };
-    let http = reqwest::Client::builder()
-        .timeout(timeout)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| DtError::network(e.to_string()))?;
-    let t: Value = http
-        .post(TOKEN_URL)
-        .json(&json!({ "appKey": key, "appSecret": secret }))
-        .send()
-        .await
-        .map_err(|e| DtError::network(format!("获取应用访问令牌失败: {e}")))?
-        .json()
-        .await
-        .map_err(|e| DtError::api(format!("获取应用访问令牌失败: {e}")))?;
-    let token = t.get("accessToken").and_then(Value::as_str).unwrap_or_default().trim().to_string();
-    if token.is_empty() {
-        let msg = t.get("message").and_then(Value::as_str).unwrap_or("没有返回 accessToken");
-        return Err(DtError::auth(format!("获取应用访问令牌失败：{msg}；请检查应用凭证")));
-    }
+    let http = crate::dingtalk::files::transfer_http()?;
+    let token = app_access_token(http, &key, &secret, timeout).await?;
     let resp = http
         .post(PUSH_URL)
+        .timeout(timeout)
         .header("x-acs-dingtalk-access-token", &token)
         .json(body)
         .send()
         .await
         .map_err(|e| DtError::network(format!("事件上报请求失败，接纳结果未确认；重发时沿用原 event_id: {e}")))?;
     let status = resp.status().as_u16();
+    if status == 401 || status == 403 {
+        // 令牌可能已被吊销：丢掉缓存，下次重新获取
+        APP_TOKENS.lock().unwrap().remove(&app_token_key(&key, &secret));
+    }
     let text = resp.text().await.unwrap_or_default();
     let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     let code = ["code", "errorCode", "errcode"]

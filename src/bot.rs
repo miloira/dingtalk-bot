@@ -434,6 +434,8 @@ struct Inner {
     dispatch_limit: Option<Arc<tokio::sync::Semaphore>>,
     /// 日志写入线程（首次写日志时启动）。
     log_writer: std::sync::OnceLock<LogWriter>,
+    /// 个人事件控制面客户端（首次使用时构造，监听、事件目录 / 状态 / schema 共用）。
+    event_client: tokio::sync::OnceCell<Arc<EventClient>>,
 }
 
 /// 按插入时间过期的键集合。过期只从队头弹出，单次操作均摊 O(1)，
@@ -598,6 +600,7 @@ impl DingTalkBot {
                 dispatch_limit: (opts.max_concurrency > 0)
                     .then(|| Arc::new(tokio::sync::Semaphore::new(opts.max_concurrency))),
                 log_writer: std::sync::OnceLock::new(),
+                event_client: tokio::sync::OnceCell::new(),
                 opts,
             }),
         }
@@ -830,6 +833,19 @@ impl DingTalkBot {
         self.inner.stopping.load(Ordering::SeqCst) || entry.stopped.load(Ordering::SeqCst)
     }
 
+    /// 个人事件控制面客户端：每个 bot 只构造一次（构造时可能还要请求一次 clientId），
+    /// 监听和事件目录 / 状态 / 停止 / schema 共用。
+    pub(crate) async fn event_client(&self) -> DtResult<Arc<EventClient>> {
+        let dt = self
+            .dingtalk()
+            .ok_or_else(|| DtError::validation("with_caller 构造的 bot 没有登录态"))?;
+        self.inner
+            .event_client
+            .get_or_try_init(|| async { EventClient::new(dt.session().clone()).await.map(Arc::new) })
+            .await
+            .cloned()
+    }
+
     /// 首次监听时建立 EventHub（一条长连接）。
     async fn ensure_hub(&self) -> DtResult<Arc<EventHub>> {
         let _g = self.inner.hub_init.lock().await;
@@ -843,12 +859,10 @@ impl DingTalkBot {
             // 连续失败后已 shutdown 的 Hub 不能复用，否则订阅建好了却没有长连接收事件
             *self.inner.hub.lock().unwrap() = None;
         }
-        let dt = self
-            .inner
-            .dt
-            .as_ref()
-            .ok_or_else(|| DtError::validation("with_caller 构造的 bot 不能监听"))?;
-        let client = Arc::new(EventClient::new(dt.session().clone()).await?);
+        if self.inner.dt.is_none() {
+            return Err(DtError::validation("with_caller 构造的 bot 不能监听"));
+        }
+        let client = self.event_client().await?;
         let (hub, mut rx) = EventHub::new(client, self.inner.opts.subscription_state_file.clone());
         hub.cleanup_leftovers().await;
         hub.start();

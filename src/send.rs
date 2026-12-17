@@ -540,14 +540,21 @@ impl DingTalkBot {
                 .write(meta(), "bot", "batch_send_robot_msg_to_users", Ok(args))
                 .await;
         }
-        let mut results = Vec::new();
-        for g in &groups {
-            let args = json!({ "robotCode": robot_code, "msgKey": key, field: value.clone(), "openConversationId": g });
-            let r = self
-                .write(meta(), "bot", "send_robot_group_message", Ok(args))
-                .await;
-            results.push(json!({ "target": g, "ok": r.ok, "error": r.error, "result": r.data }));
-        }
+        // 发往不同的群、互不依赖：有界并发（最多 4 个在途），结果按群的原顺序汇总
+        let results: Vec<Value> = futures_util::StreamExt::collect(futures_util::StreamExt::buffered(
+            futures_util::stream::iter(groups.iter().map(|g| {
+                let args = json!({ "robotCode": robot_code, "msgKey": key, field: value.clone(), "openConversationId": g });
+                let meta = meta();
+                async move {
+                    let r = self
+                        .write(meta, "bot", "send_robot_group_message", Ok(args))
+                        .await;
+                    json!({ "target": g, "ok": r.ok, "error": r.error, "result": r.data })
+                }
+            })),
+            4,
+        ))
+        .await;
         if results.len() == 1 {
             let ok = results[0]["ok"] == true;
             return ApiResult {

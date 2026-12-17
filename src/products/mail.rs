@@ -1614,7 +1614,13 @@ impl DingTalkBot {
                 .to_string();
             let cwd = self.options().cwd.clone();
             let dest = files::resolve_output_path(&cwd, &format!("{name}.eml"), "", overwrite, "")?;
-            write_atomic(&dest, eml.as_bytes(), overwrite)?;
+            // 写文件和 Windows 上的 rename 重试（含短暂 sleep）放到阻塞线程池
+            {
+                let (dest, bytes) = (dest.clone(), eml.as_bytes().to_vec());
+                tokio::task::spawn_blocking(move || write_atomic(&dest, &bytes, overwrite))
+                    .await
+                    .map_err(|e| DtError::api(format!("写入文件时出错: {e}")))??;
+            }
             Ok(Some(
                 json!({ "path": files::rel_path(&cwd, &dest), "bytes": eml.len() }),
             ))

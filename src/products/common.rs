@@ -30,6 +30,20 @@ pub(crate) fn json_eq(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// 流式计算文件 SHA-256（十六进制）。在阻塞线程池里执行，大文件不占 tokio 工作线程，也不整体读进内存。
+pub(crate) async fn sha256_file(p: &std::path::Path) -> crate::dingtalk::DtResult<String> {
+    use sha2::{Digest, Sha256};
+    let p = p.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let mut f = std::fs::File::open(&p).map_err(|e| DtError::api(format!("读取文件失败: {e}")))?;
+        let mut h = Sha256::new();
+        std::io::copy(&mut f, &mut h).map_err(|e| DtError::api(format!("读取文件失败: {e}")))?;
+        Ok(hex::encode(h.finalize()))
+    })
+    .await
+    .map_err(|e| DtError::api(format!("计算 SHA-256 时出错: {e}")))?
+}
+
 /// 按顺序取第一个非空字符串字段（去首尾空白）；都没有返回空串。非字符串值忽略。
 pub(crate) fn first_str(m: &Map<String, Value>, keys: &[&str]) -> String {
     keys.iter()

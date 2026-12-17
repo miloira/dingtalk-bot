@@ -6,7 +6,6 @@
 use std::path::Path;
 
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use super::common::*;
 use super::write::read_exact;
@@ -887,9 +886,10 @@ impl DingTalkBot {
                 let _ = std::fs::remove_file(&dest);
                 return Err(rerr("attachment_size_mismatch", format!("downloaded {n} bytes, attachment declares {size}")));
             }
-            let bytes = std::fs::read(&dest).map_err(|e| DtError::api(format!("读取下载文件失败: {e}")))?;
+            // 流式哈希（阻塞线程池），不把整个附件读进内存
+            let sha = crate::products::common::sha256_file(&dest).await?;
             Ok(json!({ "resourceId": resource_id, "output": files::rel_path(&cwd, &dest), "sizeBytes": n,
-                "sha256": hex::encode(Sha256::digest(&bytes)) }))
+                "sha256": sha }))
         }
         .await;
         match r {
