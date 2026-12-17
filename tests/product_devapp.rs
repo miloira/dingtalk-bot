@@ -96,7 +96,7 @@ fn server(tool: &str, a: &Value) -> Result<Value, DtError> {
 async fn list_projects_and_requires_pagination_evidence() {
     let (b, c) = bot(server);
     let r = b
-        .devapp_list(DevappListOptions {
+        .devapp().list_apps(DevappListOptions {
             name: Some("Demo".into()),
             app_group_id: Some(3),
             page: DevappCursor {
@@ -123,12 +123,12 @@ async fn list_projects_and_requires_pagination_evidence() {
     assert_eq!(d["hasMore"], false);
 
     let (b, _) = bot(|_, _| Ok(json!({ "success": true, "list": [ { "unifiedAppId": "a" } ] })));
-    let r = b.devapp_list(Default::default()).await;
+    let r = b.devapp().list_apps(Default::default()).await;
     assert_eq!(r.error_code.as_deref(), Some("missing_pagination"));
     let (b, _) =
         bot(|_, _| Ok(json!({ "success": true, "list": [ { "name": "a" } ], "hasMore": false })));
     assert_eq!(
-        b.devapp_list(Default::default())
+        b.devapp().list_apps(Default::default())
             .await
             .error_code
             .as_deref(),
@@ -136,7 +136,7 @@ async fn list_projects_and_requires_pagination_evidence() {
     );
     let (b, _) = bot(|_, _| Ok(json!({ "success": true, "errorCode": "E", "list": [] })));
     assert_eq!(
-        b.devapp_list(Default::default())
+        b.devapp().list_apps(Default::default())
             .await
             .error_code
             .as_deref(),
@@ -147,15 +147,15 @@ async fn list_projects_and_requires_pagination_evidence() {
 #[tokio::test]
 async fn reads_check_identity() {
     let (b, c) = bot(server);
-    assert!(b.devapp_get("u1").await.ok);
+    assert!(b.devapp().get_app("u1").await.ok);
     assert_eq!(last(&c).2, json!({ "unifiedAppId": "u1" }));
-    let r = b.devapp_credentials_get("u1").await;
+    let r = b.devapp().get_app_credentials("u1").await;
     assert_eq!(r.data.unwrap()["clientSecret"], "cs");
-    assert!(b.devapp_webapp_get("u1").await.ok);
+    assert!(b.devapp().get_webapp("u1").await.ok);
     assert_eq!(last(&c).1, "get_extension_webapp_config");
-    assert!(b.devapp_robot_get("u1").await.ok);
+    assert!(b.devapp().get_robot("u1").await.ok);
     assert_eq!(last(&c).1, "get_extension_robot_config");
-    assert!(b.devapp_version_get("u1", "v9").await.ok);
+    assert!(b.devapp().get_version("u1", "v9").await.ok);
     assert_eq!(
         last(&c),
         (
@@ -164,9 +164,9 @@ async fn reads_check_identity() {
             json!({ "unifiedAppId": "u1", "versionId": "v9" })
         )
     );
-    assert!(b.devapp_version_status("u1", "v9").await.ok);
+    assert!(b.devapp().get_version_status("u1", "v9").await.ok);
     assert_eq!(last(&c).1, "get_dev_app_version_status");
-    assert!(b.devapp_version_check_approval("u1", "v9").await.ok);
+    assert!(b.devapp().check_version_approval("u1", "v9").await.ok);
     assert_eq!(
         last(&c).2,
         json!({ "unifiedAppId": "u1", "versionId": "v9", "precheckOnly": true })
@@ -174,14 +174,14 @@ async fn reads_check_identity() {
 
     let (b, _) = bot(|_, _| Ok(json!({ "success": true, "result": { "unifiedAppId": "zzz" } })));
     assert_eq!(
-        b.devapp_get("u1").await.error_code.as_deref(),
+        b.devapp().get_app("u1").await.error_code.as_deref(),
         Some("readback_id_mismatch")
     );
     let (b, _) = bot(|_, _| {
         Ok(json!({ "success": true, "result": { "unifiedAppId": "u1", "clientId": "c" } }))
     });
     assert_eq!(
-        b.devapp_credentials_get("u1").await.error_code.as_deref(),
+        b.devapp().get_app_credentials("u1").await.error_code.as_deref(),
         Some("missing_client_secret")
     );
 }
@@ -190,7 +190,7 @@ async fn reads_check_identity() {
 async fn list_like_reads() {
     let (b, c) = bot(server);
     let r = b
-        .devapp_permission_list(DevappPermissionListOptions {
+        .devapp().list_app_permissions(DevappPermissionListOptions {
             unified_app_id: "u1".into(),
             scope_type: Some("app".into()),
             ..Default::default()
@@ -208,12 +208,12 @@ async fn list_like_reads() {
     );
     assert_eq!(d["nextCursor"], "c2");
 
-    let r = b.devapp_member_list("u1", Some("u2")).await;
+    let r = b.devapp().list_app_members("u1", Some("u2")).await;
     assert_eq!(last(&c).1, "list_dev_app_members");
     assert_eq!(r.data.unwrap()["count"], 1);
 
     let r = b
-        .devapp_event_list("u1", Some("e"), DevappCursor::default())
+        .devapp().list_app_events("u1", Some("e"), DevappCursor::default())
         .await;
     assert_eq!(
         last(&c).2,
@@ -221,7 +221,7 @@ async fn list_like_reads() {
     );
     assert_eq!(r.data.unwrap()["events"][1], json!({ "eventCode": "e2" }));
 
-    let r = b.devapp_version_list("u1", DevappCursor::default()).await;
+    let r = b.devapp().list_versions("u1", DevappCursor::default()).await;
     assert_eq!(last(&c).1, "list_dev_app_versions");
     assert_eq!(
         r.data.unwrap()["versions"][0],
@@ -232,7 +232,7 @@ async fn list_like_reads() {
 #[tokio::test]
 async fn create_update_status_verify_readback() {
     let (b, c) = bot(server);
-    let r = b.devapp_create("Demo", Some("d"), None).await;
+    let r = b.devapp().create_app("Demo", Some("d"), None).await;
     assert!(r.ok, "{r:?}");
     let v = calls(&c);
     assert_eq!(v[0].1, "create_dev_app");
@@ -248,7 +248,7 @@ async fn create_update_status_verify_readback() {
     );
 
     let r = b
-        .devapp_update(DevappUpdateOptions {
+        .devapp().update_app(DevappUpdateOptions {
             unified_app_id: "u1".into(),
             name: Some("Other".into()),
             ..Default::default()
@@ -259,18 +259,18 @@ async fn create_update_status_verify_readback() {
         calls(&c)[2].2,
         json!({ "unifiedAppId": "u1", "name": "Other" })
     );
-    assert!(!b.devapp_update(DevappUpdateOptions::default()).await.ok);
+    assert!(!b.devapp().update_app(DevappUpdateOptions::default()).await.ok);
 
-    assert!(b.devapp_enable("u1").await.ok);
+    assert!(b.devapp().enable_app("u1").await.ok);
     assert_eq!(calls(&c)[c.lock().unwrap().len() - 2].1, "enable_dev_app");
-    let r = b.devapp_disable("u1").await;
+    let r = b.devapp().disable_app("u1").await;
     assert_eq!(r.error_code.as_deref(), Some("readback_field_mismatch"));
 }
 
 #[tokio::test]
 async fn delete_reads_key_then_verifies_absence() {
     let (b, c) = bot(server);
-    let r = b.devapp_delete("u1").await;
+    let r = b.devapp().delete_app("u1").await;
     assert!(r.ok, "{r:?}");
     let v = calls(&c);
     let tools: Vec<&str> = v.iter().map(|x| x.1.as_str()).collect();
@@ -282,7 +282,7 @@ async fn delete_reads_key_then_verifies_absence() {
     );
 
     let (b, c) = bot_with(true, server);
-    let r = b.devapp_delete("u1").await;
+    let r = b.devapp().delete_app("u1").await;
     assert!(r.dry_run);
     assert!(calls(&c).is_empty());
 }
@@ -291,7 +291,7 @@ async fn delete_reads_key_then_verifies_absence() {
 async fn webapp_robot_member_event_version_writes() {
     let (b, c) = bot(server);
     let r = b
-        .devapp_webapp_config(DevappWebappConfigOptions {
+        .devapp().configure_webapp(DevappWebappConfigOptions {
             unified_app_id: "u1".into(),
             homepage_url: Some("https://h".into()),
             ..Default::default()
@@ -309,7 +309,7 @@ async fn webapp_robot_member_event_version_writes() {
 
     c.lock().unwrap().clear();
     let r = b
-        .devapp_robot_config(DevappRobotConfigOptions {
+        .devapp().configure_robot(DevappRobotConfigOptions {
             unified_app_id: "u1".into(),
             mode: Some("stream".into()),
             skills: Some(vec!["s1".into(), "s2".into()]),
@@ -323,7 +323,7 @@ async fn webapp_robot_member_event_version_writes() {
         json!({ "unifiedAppId": "u1", "mode": "STREAM", "skills": ["s1", "s2"], "addScope": true })
     );
     assert!(
-        !b.devapp_robot_config(DevappRobotConfigOptions {
+        !b.devapp().configure_robot(DevappRobotConfigOptions {
             unified_app_id: "u1".into(),
             ..Default::default()
         })
@@ -331,51 +331,51 @@ async fn webapp_robot_member_event_version_writes() {
         .ok
     );
 
-    let r = b.devapp_robot_enable("u1").await;
+    let r = b.devapp().enable_robot("u1").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(last(&c).1, "get_extension_robot_config");
-    let r = b.devapp_robot_disable("u1").await;
+    let r = b.devapp().disable_robot("u1").await;
     assert_eq!(r.error_code.as_deref(), Some("readback_status_mismatch"));
 
     c.lock().unwrap().clear();
-    let r = b.devapp_member_add("u1", &["u1".into()], "DEVELOPER").await;
+    let r = b.devapp().add_app_members("u1", &["u1".into()], "DEVELOPER").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         calls(&c)[0].2,
         json!({ "unifiedAppId": "u1", "userIds": ["u1"], "memberType": "DEVELOPER" })
     );
     let r = b
-        .devapp_member_remove("u1", &["u9".into()], "DEVELOPER")
+        .devapp().remove_app_members("u1", &["u9".into()], "DEVELOPER")
         .await;
     assert!(r.ok, "{r:?}");
     let r = b
-        .devapp_member_remove("u1", &["u1".into()], "DEVELOPER")
+        .devapp().remove_app_members("u1", &["u1".into()], "DEVELOPER")
         .await;
     assert_eq!(
         r.error_code.as_deref(),
         Some("member_remove_readback_present")
     );
     assert!(
-        !b.devapp_member_add("u1", &["a".into(), "a".into()], "X")
+        !b.devapp().add_app_members("u1", &["a".into(), "a".into()], "X")
             .await
             .ok
     );
 
     c.lock().unwrap().clear();
-    let r = b.devapp_event_subscribe("u1", &["e2".into()]).await;
+    let r = b.devapp().subscribe_app_events("u1", &["e2".into()]).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         calls(&c)[1].2,
         json!({ "unifiedAppId": "u1", "pageSize": 100 })
     );
-    let r = b.devapp_event_subscribe("u1", &["e3".into()]).await;
+    let r = b.devapp().subscribe_app_events("u1", &["e3".into()]).await;
     assert_eq!(
         r.error_code.as_deref(),
         Some("subscription_readback_missing")
     );
 
     c.lock().unwrap().clear();
-    let r = b.devapp_version_create("u1", Some("1.0.1"), None).await;
+    let r = b.devapp().create_version("u1", Some("1.0.1"), None).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         calls(&c)[1].2,
@@ -386,7 +386,7 @@ async fn webapp_robot_member_event_version_writes() {
 #[tokio::test]
 async fn shortcut_writes_dry_run_preview() {
     let (b, c) = bot_with(true, server);
-    let r = b.devapp_create("Demo", None, Some("m")).await;
+    let r = b.devapp().create_app("Demo", None, Some("m")).await;
     assert!(r.dry_run && r.ok);
     assert_eq!(r.tool.as_deref(), Some("devapp/create_dev_app"));
     assert_eq!(
@@ -400,7 +400,7 @@ async fn shortcut_writes_dry_run_preview() {
 async fn atomic_dev_app_commands_map_args() {
     let (b, c) = bot_with(true, server);
     let r = b
-        .dev_app_list(DevAppListOptions {
+        .devapp().list_apps_atomic(DevAppListOptions {
             name: Some(" Demo ".into()),
             creator: Some(" ".into()),
             ..Default::default()
@@ -415,16 +415,16 @@ async fn atomic_dev_app_commands_map_args() {
             json!({ "name": "Demo", "pageSize": 20 })
         )
     );
-    assert!(!b.dev_app_get(None, Some(" ")).await.ok);
-    b.dev_app_get(None, Some("ak")).await;
+    assert!(!b.devapp().get_app_atomic(None, Some(" ")).await.ok);
+    b.devapp().get_app_atomic(None, Some("ak")).await;
     assert_eq!(last(&c).2, json!({ "appKey": "ak" }));
-    b.dev_app_credentials_get("u1").await;
+    b.devapp().get_app_credentials_atomic("u1").await;
     assert_eq!(last(&c).1, "get_dev_app_credentials");
-    b.dev_app_scope_get("u1").await;
+    b.devapp().get_app_scope("u1").await;
     assert_eq!(last(&c).1, "get_dev_app_visible_scope");
-    b.dev_app_webapp_get("u1").await;
+    b.devapp().get_webapp_atomic("u1").await;
     assert_eq!(last(&c).1, "get_extension_webapp_config");
-    b.dev_app_permission_list(DevAppPermissionListOptions {
+    b.devapp().list_app_permissions_atomic(DevAppPermissionListOptions {
         unified_app_id: "u1".into(),
         auth_status: Some("authed".into()),
         page: DevappCursor {
@@ -438,9 +438,9 @@ async fn atomic_dev_app_commands_map_args() {
         last(&c).2,
         json!({ "unifiedAppId": "u1", "authStatus": "AUTHED", "pageSize": 50 })
     );
-    b.dev_app_member_list("u1").await;
+    b.devapp().list_app_members_atomic("u1").await;
     assert_eq!(last(&c).1, "list_dev_app_members");
-    b.dev_app_robot_result("t1").await;
+    b.devapp().get_robot_creation_result("t1").await;
     assert_eq!(
         last(&c),
         (
@@ -449,20 +449,20 @@ async fn atomic_dev_app_commands_map_args() {
             json!({ "taskId": "t1" })
         )
     );
-    b.dev_app_robot_get("u1").await;
+    b.devapp().get_robot_atomic("u1").await;
     assert_eq!(last(&c).1, "get_extension_robot_config");
-    b.dev_app_version_list("u1", DevappCursor::default()).await;
+    b.devapp().list_versions_atomic("u1", DevappCursor::default()).await;
     assert_eq!(last(&c).2, json!({ "unifiedAppId": "u1", "pageSize": 20 }));
-    b.dev_app_version_get("u1", "v1").await;
+    b.devapp().get_version_atomic("u1", "v1").await;
     assert_eq!(last(&c).1, "get_dev_app_version_detail");
-    b.dev_app_version_check_approval("u1", "v1").await;
+    b.devapp().check_version_approval_atomic("u1", "v1").await;
     assert_eq!(
         last(&c).2,
         json!({ "unifiedAppId": "u1", "versionId": "v1", "precheckOnly": true })
     );
-    b.dev_app_version_status("u1", "v1").await;
+    b.devapp().get_version_status_atomic("u1", "v1").await;
     assert_eq!(last(&c).1, "get_dev_app_version_status");
-    b.dev_app_event_list("u1", None, DevappCursor::default())
+    b.devapp().list_app_events_atomic("u1", None, DevappCursor::default())
         .await;
     assert_eq!(last(&c).1, "list_dev_app_events");
     let reads = calls(&c).len();
@@ -470,22 +470,22 @@ async fn atomic_dev_app_commands_map_args() {
     // 写操作在 dry_run 下只返回参数
     let w = |r: ApiResult| (r.tool.unwrap(), r.arguments.unwrap());
     assert_eq!(
-        w(b.dev_app_create("N", Some(" "), None).await),
+        w(b.devapp().create_app_atomic("N", Some(" "), None).await),
         ("devapp/create_dev_app".into(), json!({ "name": "N" }))
     );
     assert_eq!(
-        w(b.dev_app_update("u1", Some("N2"), None, None).await).1,
+        w(b.devapp().update_app_atomic("u1", Some("N2"), None, None).await).1,
         json!({ "unifiedAppId": "u1", "name": "N2" })
     );
-    assert!(!b.dev_app_update("u1", None, None, None).await.ok);
+    assert!(!b.devapp().update_app_atomic("u1", None, None, None).await.ok);
     assert_eq!(
-        w(b.dev_app_delete("u1", None).await).0,
+        w(b.devapp().delete_app_atomic("u1", None).await).0,
         "devapp/delete_dev_app"
     );
-    assert_eq!(w(b.dev_app_enable("u1").await).0, "devapp/enable_dev_app");
-    assert_eq!(w(b.dev_app_disable("u1").await).0, "devapp/disable_dev_app");
+    assert_eq!(w(b.devapp().enable_app_atomic("u1").await).0, "devapp/enable_dev_app");
+    assert_eq!(w(b.devapp().disable_app_atomic("u1").await).0, "devapp/disable_dev_app");
     assert_eq!(
-        w(b.dev_app_scope_set(DevAppScopeSetOptions {
+        w(b.devapp().set_app_scope(DevAppScopeSetOptions {
             unified_app_id: "u1".into(),
             dept_visible_scopes: Some("[1, \"2\"]".into()),
             is_hidden: Some(false),
@@ -498,7 +498,7 @@ async fn atomic_dev_app_commands_map_args() {
         )
     );
     assert!(
-        !b.dev_app_scope_set(DevAppScopeSetOptions {
+        !b.devapp().set_app_scope(DevAppScopeSetOptions {
             unified_app_id: "u1".into(),
             user_visible_scopes: Some(",".into()),
             ..Default::default()
@@ -508,34 +508,34 @@ async fn atomic_dev_app_commands_map_args() {
     );
     assert_eq!(
         w(
-            b.dev_app_webapp_config("u1", None, None, Some("https://pc"), None)
+            b.devapp().configure_webapp_atomic("u1", None, None, Some("https://pc"), None)
                 .await
         )
         .1,
         json!({ "unifiedAppId": "u1", "pcHomepageUrl": "https://pc" })
     );
     assert_eq!(
-        w(b.dev_app_permission_add("u1", "a,b;c").await),
+        w(b.devapp().add_app_permission("u1", "a,b;c").await),
         (
             "devapp/apply_dev_app_permissions".into(),
             json!({ "unifiedAppId": "u1", "scopeValues": ["a", "b", "c"] })
         )
     );
     assert_eq!(
-        w(b.dev_app_permission_remove("u1", "a").await).0,
+        w(b.devapp().remove_app_permission("u1", "a").await).0,
         "devapp/remove_dev_app_permissions"
     );
     assert_eq!(
-        w(b.dev_app_member_add("u1", "u1,u2", "DEVELOPER").await).1,
+        w(b.devapp().add_app_members_atomic("u1", "u1,u2", "DEVELOPER").await).1,
         json!({ "unifiedAppId": "u1", "userIds": ["u1", "u2"], "memberType": "DEVELOPER" })
     );
-    assert!(!b.dev_app_member_add("u1", ",", "DEVELOPER").await.ok);
+    assert!(!b.devapp().add_app_members_atomic("u1", ",", "DEVELOPER").await.ok);
     assert_eq!(
-        w(b.dev_app_member_remove("u1", "u1", "DEVELOPER").await).0,
+        w(b.devapp().remove_app_members_atomic("u1", "u1", "DEVELOPER").await).0,
         "devapp/remove_dev_app_members"
     );
     assert_eq!(
-        w(b.dev_app_security_config(DevAppSecurityConfigOptions {
+        w(b.devapp().configure_app_security(DevAppSecurityConfigOptions {
             unified_app_id: "u1".into(),
             ip_whitelist: Some("1.1.1.1;2.2.2.2".into()),
             ..Default::default()
@@ -547,7 +547,7 @@ async fn atomic_dev_app_commands_map_args() {
         )
     );
     assert_eq!(
-        w(b.dev_app_robot_submit(DevAppRobotSubmitOptions {
+        w(b.devapp().submit_robot_creation(DevAppRobotSubmitOptions {
             name: "A".into(),
             robot_name: "B".into(),
             desc: "C".into(),
@@ -560,7 +560,7 @@ async fn atomic_dev_app_commands_map_args() {
         )
     );
     assert_eq!(
-        w(b.dev_app_robot_config(DevAppRobotConfigOptions {
+        w(b.devapp().configure_robot_atomic(DevAppRobotConfigOptions {
             unified_app_id: "u1".into(),
             mode: Some("https".into()),
             skills: Some("a,b".into()),
@@ -572,7 +572,7 @@ async fn atomic_dev_app_commands_map_args() {
         json!({ "unifiedAppId": "u1", "mode": "HTTPS", "skills": ["a", "b"], "i18nName": { "en_US": "Bot" } })
     );
     assert!(
-        !b.dev_app_robot_config(DevAppRobotConfigOptions {
+        !b.devapp().configure_robot_atomic(DevAppRobotConfigOptions {
             unified_app_id: "u1".into(),
             i18n_name: Some("[]".into()),
             ..Default::default()
@@ -581,19 +581,19 @@ async fn atomic_dev_app_commands_map_args() {
         .ok
     );
     assert_eq!(
-        w(b.dev_app_robot_enable("u1").await).0,
+        w(b.devapp().enable_robot_atomic("u1").await).0,
         "devapp/enable_dev_app_robot"
     );
     assert_eq!(
-        w(b.dev_app_robot_disable("u1").await).0,
+        w(b.devapp().disable_robot_atomic("u1").await).0,
         "devapp/disable_dev_app_robot"
     );
     assert_eq!(
-        w(b.dev_app_version_create("u1", None, Some("d")).await).1,
+        w(b.devapp().create_version_atomic("u1", None, Some("d")).await).1,
         json!({ "unifiedAppId": "u1", "desc": "d" })
     );
     assert_eq!(
-        w(b.dev_app_version_publish(DevAppVersionPublishOptions {
+        w(b.devapp().publish_version(DevAppVersionPublishOptions {
             unified_app_id: "u1".into(),
             version_id: "v1".into(),
             confirmed_sensitive: Some(true),
@@ -606,11 +606,11 @@ async fn atomic_dev_app_commands_map_args() {
         )
     );
     assert_eq!(
-        w(b.dev_app_event_subscribe("u1", "[\"e1\"]").await).1,
+        w(b.devapp().subscribe_app_events_atomic("u1", "[\"e1\"]").await).1,
         json!({ "unifiedAppId": "u1", "eventCodes": ["e1"] })
     );
     assert_eq!(
-        w(b.dev_app_event_unsubscribe("u1", "e1").await).0,
+        w(b.devapp().unsubscribe_app_events("u1", "e1").await).0,
         "devapp/unsubscribe_dev_app_events"
     );
     assert_eq!(calls(&c).len(), reads);
@@ -619,11 +619,11 @@ async fn atomic_dev_app_commands_map_args() {
 #[tokio::test]
 async fn atomic_delete_requires_matching_confirm_name() {
     let (b, c) = bot(server);
-    assert!(!b.dev_app_delete("u1", None).await.ok);
-    let r = b.dev_app_delete("u1", Some("Wrong")).await;
+    assert!(!b.devapp().delete_app_atomic("u1", None).await.ok);
+    let r = b.devapp().delete_app_atomic("u1", Some("Wrong")).await;
     assert!(!r.ok);
     assert!(r.error.unwrap().contains("名称不匹配"));
-    let r = b.dev_app_delete("u1", Some("Demo")).await;
+    let r = b.devapp().delete_app_atomic("u1", Some("Demo")).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         last(&c),
@@ -676,7 +676,7 @@ mod dev_subcommands {
         let d = tmp("lite");
         let (b, c) = bot_in(&d, true);
         let r = b
-            .dev_liteapp_create(LiteappCreateOptions {
+            .devapp().create_liteapp(LiteappCreateOptions {
                 name: " A ".into(),
                 homepage_url: "https://h".into(),
                 desc: "d".into(),
@@ -688,9 +688,9 @@ mod dev_subcommands {
             r.arguments.unwrap(),
             json!({ "name": "A", "homepageUrl": "https://h", "desc": "d" })
         );
-        assert!(!b.dev_liteapp_create(Default::default()).await.ok);
+        assert!(!b.devapp().create_liteapp(Default::default()).await.ok);
         let r = b
-            .dev_liteapp_update(LiteappUpdateOptions {
+            .devapp().update_liteapp(LiteappUpdateOptions {
                 unified_app_id: "u1".into(),
                 redirect_uris: Some("https://a, https://b".into()),
                 ..Default::default()
@@ -701,7 +701,7 @@ mod dev_subcommands {
             json!({ "unifiedAppId": "u1", "redirectUris": ["https://a", "https://b"] })
         );
         assert!(
-            !b.dev_liteapp_update(LiteappUpdateOptions {
+            !b.devapp().update_liteapp(LiteappUpdateOptions {
                 unified_app_id: "u1".into(),
                 name: Some(" ".into()),
                 ..Default::default()
@@ -710,10 +710,10 @@ mod dev_subcommands {
             .ok
         );
         assert_eq!(
-            b.dev_liteapp_delete("u1").await.tool.as_deref(),
+            b.devapp().delete_liteapp("u1").await.tool.as_deref(),
             Some("devapp/delete_lite_app")
         );
-        b.dev_liteapp_list(None, Some(5)).await;
+        b.devapp().list_liteapps(None, Some(5)).await;
         assert_eq!(
             last(&c),
             (
@@ -722,10 +722,10 @@ mod dev_subcommands {
                 json!({ "pageSize": 20, "offset": 5 })
             )
         );
-        assert!(!b.dev_liteapp_list(Some(51), None).await.ok);
-        b.dev_liteapp_detail("u1").await;
+        assert!(!b.devapp().list_liteapps(Some(51), None).await.ok);
+        b.devapp().get_liteapp("u1").await;
         assert_eq!(last(&c).1, "get_lite_app_detail");
-        b.dev_liteapp_credential("u1").await;
+        b.devapp().get_liteapp_credential("u1").await;
         assert_eq!(
             last(&c),
             (
@@ -752,7 +752,7 @@ mod dev_subcommands {
             "samplePayload": { "a": 1 } }).to_string()).unwrap();
         let (b, c) = bot_in(&d, false);
 
-        b.dev_event_list(DevEventListOptions {
+        b.devapp().list_event_definitions(DevEventListOptions {
             unified_app_id: "u1".into(),
             status: Some("DRAFT".into()),
             ..Default::default()
@@ -766,35 +766,35 @@ mod dev_subcommands {
                 json!({ "unifiedAppId": "u1", "status": "DRAFT", "pageSize": 20 })
             )
         );
-        b.dev_event_get("u1", "k", Some("draft")).await;
+        b.devapp().get_event_definition("u1", "k", Some("draft")).await;
         assert_eq!(
             last(&c).2,
             json!({ "unifiedAppId": "u1", "eventKey": "k", "view": "draft" })
         );
-        let r = b.dev_event_create("u1", "def.json").await;
+        let r = b.devapp().create_event_definition("u1", "def.json").await;
         assert!(r.ok, "{r:?}");
         let (_, t, a) = last(&c);
         assert_eq!(t, "create_event_definition");
         assert_eq!(a["eventKey"], "app_user_hr_employee_joined");
         assert!(a["payloadSchema"].is_string());
-        assert!(!b.dev_event_create("u1", "bad.json").await.ok);
+        assert!(!b.devapp().create_event_definition("u1", "bad.json").await.ok);
         assert!(
-            !b.dev_event_update("u1", "app_user_other_x_y", "def.json", 2)
+            !b.devapp().update_event_definition("u1", "app_user_other_x_y", "def.json", 2)
                 .await
                 .ok
         );
         assert!(
-            !b.dev_event_update("u1", "app_user_hr_employee_joined", "def.json", 0)
+            !b.devapp().update_event_definition("u1", "app_user_hr_employee_joined", "def.json", 0)
                 .await
                 .ok
         );
-        b.dev_event_update("u1", "app_user_hr_employee_joined", "def.json", 2)
+        b.devapp().update_event_definition("u1", "app_user_hr_employee_joined", "def.json", 2)
             .await;
         assert_eq!(last(&c).2["expectedConfigRevision"], 2);
-        b.dev_event_validate("u1", "k").await;
+        b.devapp().validate_event_definition("u1", "k").await;
         assert_eq!(last(&c).1, "validate_event_definition");
         let r = b
-            .dev_event_debug(DevEventDebugOptions {
+            .devapp().debug_event_definition(DevEventDebugOptions {
                 unified_app_id: "u1".into(),
                 event_key: "app_user_hr_employee_joined".into(),
                 expected_revision: 3,
@@ -809,7 +809,7 @@ mod dev_subcommands {
             .unwrap()
             .contains("--expected-revision 3"));
         assert!(
-            !b.dev_event_debug(DevEventDebugOptions {
+            !b.devapp().debug_event_definition(DevEventDebugOptions {
                 unified_app_id: "u1".into(),
                 event_key: "k".into(),
                 expected_revision: 1,
@@ -819,7 +819,7 @@ mod dev_subcommands {
             .await
             .ok
         );
-        b.dev_event_publish("u1", "k", 3).await;
+        b.devapp().publish_event_definition("u1", "k", 3).await;
         assert_eq!(
             last(&c),
             (
@@ -828,13 +828,13 @@ mod dev_subcommands {
                 json!({ "unifiedAppId": "u1", "eventKey": "k", "expectedConfigRevision": 3 })
             )
         );
-        b.dev_event_offline("u1", "k", 3).await;
+        b.devapp().offline_event_definition("u1", "k", 3).await;
         assert_eq!(last(&c).1, "remove_event_definition");
 
         let n = c.lock().unwrap().len();
-        let r = b.dev_event_lint("def.json");
+        let r = b.devapp().lint_event_definition("def.json");
         assert_eq!(r.data.unwrap(), json!({ "valid": true, "issues": [] }));
-        let r = b.dev_event_lint("bad.json");
+        let r = b.devapp().lint_event_definition("bad.json");
         let issues = r.data.unwrap()["issues"].clone();
         let text = issues.to_string();
         assert!(
@@ -851,7 +851,7 @@ mod dev_subcommands {
         let d = tmp("mcp");
         std::fs::write(d.join("cred.json"), "{\"k\":\"v\"}").unwrap();
         let (b, c) = bot_in(&d, false);
-        b.dev_mcp_url_get(7, None).await;
+        b.devapp().get_mcp_url(7, None).await;
         assert_eq!(
             last(&c),
             (
@@ -860,36 +860,36 @@ mod dev_subcommands {
                 json!({ "mcpId": 7, "source": "MARKET" })
             )
         );
-        assert!(!b.dev_mcp_url_get(7, Some("x")).await.ok);
-        b.dev_mcp_service_list(Some("k"), None, Some(0), Some(10))
+        assert!(!b.devapp().get_mcp_url(7, Some("x")).await.ok);
+        b.devapp().list_mcp_services(Some("k"), None, Some(0), Some(10))
             .await;
         assert_eq!(last(&c).2, json!({ "pageSize": 10, "keyword": "k" }));
-        b.dev_mcp_service_get(7).await;
+        b.devapp().get_mcp_service(7).await;
         assert_eq!(last(&c).1, "mcp_service_get");
-        b.dev_mcp_service_create("n", "d", None, None, Some("My-Svc"))
+        b.devapp().create_mcp_service("n", "d", None, None, Some("My-Svc"))
             .await;
         assert_eq!(
             last(&c).2,
             json!({ "name": "n", "description": "d", "serverName": "my-svc" })
         );
         assert!(
-            !b.dev_mcp_service_create("n", "d", None, None, Some("a--b"))
+            !b.devapp().create_mcp_service("n", "d", None, None, Some("a--b"))
                 .await
                 .ok
         );
         assert!(
-            !b.dev_mcp_service_update(7, None, None, None, None, None)
+            !b.devapp().update_mcp_service(7, None, None, None, None, None)
                 .await
                 .ok
         );
-        b.dev_mcp_service_update(7, None, None, Some("https://i"), None, None)
+        b.devapp().update_mcp_service(7, None, None, Some("https://i"), None, None)
             .await;
         assert_eq!(last(&c).2, json!({ "mcpId": 7, "icon_url": "https://i" }));
-        b.dev_mcp_service_delete(7).await;
+        b.devapp().delete_mcp_service(7).await;
         assert_eq!(last(&c).1, "mcp_service_delete");
-        b.dev_mcp_tool_list(7, None, None, None).await;
+        b.devapp().list_mcp_tools(7, None, None, None).await;
         assert_eq!(last(&c).1, "mcp_tool_list");
-        b.dev_mcp_tool_get(7, "G-ACT-1", Some("v1")).await;
+        b.devapp().get_mcp_tool(7, "G-ACT-1", Some("v1")).await;
         assert_eq!(
             last(&c).2,
             json!({ "mcpId": 7, "toolId": "G-ACT-1", "versionId": "v1" })
@@ -906,14 +906,14 @@ mod dev_subcommands {
             timeout: Some(30),
             ..Default::default()
         };
-        let r = b.dev_mcp_tool_create(upsert.clone()).await;
+        let r = b.devapp().create_mcp_tool(upsert.clone()).await;
         assert!(r.ok, "{r:?}");
         let (p, t, a) = last(&c);
         assert_eq!((p.as_str(), t.as_str()), ("mcpdev", "mcp_tool_create_http"));
         assert_eq!(a["httpInfo"]["method"], "GET");
         assert_eq!(a["timeout"], 30);
         assert!(
-            !b.dev_mcp_tool_create(McpToolUpsertOptions {
+            !b.devapp().create_mcp_tool(McpToolUpsertOptions {
                 name: "word".into(),
                 ..upsert.clone()
             })
@@ -921,7 +921,7 @@ mod dev_subcommands {
             .ok
         );
         assert!(
-            !b.dev_mcp_tool_create(McpToolUpsertOptions {
+            !b.devapp().create_mcp_tool(McpToolUpsertOptions {
                 output_mappings: None,
                 ..upsert.clone()
             })
@@ -929,22 +929,22 @@ mod dev_subcommands {
             .ok
         );
         assert!(
-            !b.dev_mcp_tool_create(McpToolUpsertOptions {
+            !b.devapp().create_mcp_tool(McpToolUpsertOptions {
                 tool_inputs: Some("[{\"key\":\"q\",\"type\":\"string\"}]".into()),
                 ..upsert.clone()
             })
             .await
             .ok
         );
-        assert!(!b.dev_mcp_tool_update(upsert.clone()).await.ok);
-        b.dev_mcp_tool_update(McpToolUpsertOptions {
+        assert!(!b.devapp().update_mcp_tool(upsert.clone()).await.ok);
+        b.devapp().update_mcp_tool(McpToolUpsertOptions {
             tool_id: Some("G-ACT-1".into()),
             ..upsert
         })
         .await;
         assert_eq!(last(&c).1, "mcp_tool_update_http");
         assert!(
-            !b.dev_mcp_tool_debug(McpToolDebugOptions {
+            !b.devapp().debug_mcp_tool(McpToolDebugOptions {
                 mcp_id: 7,
                 tool_id: "G-ACT-1".into(),
                 value: "{}".into(),
@@ -953,7 +953,7 @@ mod dev_subcommands {
             .await
             .ok
         );
-        b.dev_mcp_tool_debug(McpToolDebugOptions {
+        b.devapp().debug_mcp_tool(McpToolDebugOptions {
             mcp_id: 7,
             tool_id: "G-ACT-1".into(),
             value: "{\"q\":1}".into(),
@@ -965,17 +965,17 @@ mod dev_subcommands {
             last(&c).2,
             json!({ "mcpId": 7, "toolId": "G-ACT-1", "value": { "q": 1 }, "credentialId": 9 })
         );
-        b.dev_mcp_tool_publish(7, "G-ACT-1").await;
+        b.devapp().publish_mcp_tool(7, "G-ACT-1").await;
         assert_eq!(last(&c).1, "mcp_tool_publish");
-        b.dev_mcp_tool_delete(7, "G-ACT-1").await;
+        b.devapp().delete_mcp_tool(7, "G-ACT-1").await;
         assert_eq!(last(&c).1, "mcp_tool_delete");
-        b.dev_mcp_tool_versions(7, "G-ACT-1", Some(1), None).await;
+        b.devapp().list_mcp_tool_versions(7, "G-ACT-1", Some(1), None).await;
         assert_eq!(
             last(&c).2,
             json!({ "mcpId": 7, "toolId": "G-ACT-1", "cursor": 1 })
         );
         let r = b
-            .dev_mcp_tool_create_hsf(McpHsfToolOptions {
+            .devapp().create_hsf_mcp_tool(McpHsfToolOptions {
                 mcp_id: 7,
                 name: Some("query_user".into()),
                 hsf_info: Some("{\"interfaceName\":\"a.B\",\"methodName\":\"m\"}".into()),
@@ -989,7 +989,7 @@ mod dev_subcommands {
         assert!(r.ok, "{r:?}");
         assert_eq!(last(&c).1, "mcp_tool_create_hsf");
         assert!(
-            !b.dev_mcp_tool_update_hsf(McpHsfToolOptions {
+            !b.devapp().update_hsf_mcp_tool(McpHsfToolOptions {
                 mcp_id: 7,
                 tool_id: Some("G".into()),
                 ..Default::default()
@@ -997,7 +997,7 @@ mod dev_subcommands {
             .await
             .ok
         );
-        b.dev_mcp_tool_update_hsf(McpHsfToolOptions {
+        b.devapp().update_hsf_mcp_tool(McpHsfToolOptions {
             mcp_id: 7,
             tool_id: Some("G".into()),
             title: Some("T".into()),
@@ -1008,7 +1008,7 @@ mod dev_subcommands {
             last(&c).2,
             json!({ "mcpId": 7, "toolId": "G", "title": "T" })
         );
-        b.dev_mcp_hsf_method_list("a.B", None).await;
+        b.devapp().list_hsf_methods("a.B", None).await;
         assert_eq!(
             last(&c),
             (
@@ -1017,10 +1017,10 @@ mod dev_subcommands {
                 json!({ "interfaceName": "a.B" })
             )
         );
-        b.dev_mcp_auth_get(7).await;
+        b.devapp().get_mcp_auth(7).await;
         assert_eq!(last(&c).1, "mcp_auth_config_get");
         assert!(
-            !b.dev_mcp_auth_save(McpAuthSaveOptions {
+            !b.devapp().save_mcp_auth(McpAuthSaveOptions {
                 mcp_id: 7,
                 auth_type: "OAUTH".into(),
                 ..Default::default()
@@ -1028,7 +1028,7 @@ mod dev_subcommands {
             .await
             .ok
         );
-        b.dev_mcp_auth_save(McpAuthSaveOptions {
+        b.devapp().save_mcp_auth(McpAuthSaveOptions {
             mcp_id: 7,
             auth_type: "basic".into(),
             basic_auth_config: Some("{\"u\":1}".into()),
@@ -1039,11 +1039,11 @@ mod dev_subcommands {
             last(&c).2,
             json!({ "mcpId": 7, "authType": "BASIC", "basicAuthConfig": { "u": 1 } })
         );
-        b.dev_mcp_credential_list(7, None, Some(20)).await;
+        b.devapp().list_mcp_credentials(7, None, Some(20)).await;
         assert_eq!(last(&c).1, "mcp_credential_list");
-        b.dev_mcp_credential_get(7, 9).await;
+        b.devapp().get_mcp_credential(7, 9).await;
         assert_eq!(last(&c).2, json!({ "mcpId": 7, "credentialId": 9 }));
-        b.dev_mcp_credential_save(McpCredentialSaveOptions {
+        b.devapp().save_mcp_credential(McpCredentialSaveOptions {
             mcp_id: 7,
             name: "c".into(),
             content_file: Some("cred.json".into()),
@@ -1054,23 +1054,23 @@ mod dev_subcommands {
             last(&c).2,
             json!({ "mcpId": 7, "name": "c", "content": { "k": "v" } })
         );
-        b.dev_mcp_credential_debug(7, 9).await;
+        b.devapp().debug_mcp_credential(7, 9).await;
         assert_eq!(last(&c).1, "mcp_credential_debug");
-        b.dev_mcp_credential_bind(7, 9).await;
+        b.devapp().bind_mcp_credential(7, 9).await;
         assert_eq!(last(&c).1, "mcp_credential_bind");
-        b.dev_mcp_credential_unbind(7).await;
+        b.devapp().unbind_mcp_credential(7).await;
         assert_eq!(last(&c).2, json!({ "mcpId": 7 }));
-        b.dev_mcp_credential_delete(7, 9).await;
+        b.devapp().delete_mcp_credential(7, 9).await;
         assert_eq!(last(&c).1, "mcp_credential_delete");
-        b.dev_mcp_member_list(7).await;
+        b.devapp().list_mcp_members(7).await;
         assert_eq!(last(&c).1, "mcp_member_list");
-        b.dev_mcp_member_add(7, "s1;s2").await;
+        b.devapp().add_mcp_member(7, "s1;s2").await;
         assert_eq!(
             last(&c).2,
             json!({ "mcpId": 7, "memberUserIds": ["s1", "s2"] })
         );
-        b.dev_mcp_member_remove(7, "s1").await;
+        b.devapp().remove_mcp_member(7, "s1").await;
         assert_eq!(last(&c).1, "mcp_member_remove");
-        assert!(!b.dev_mcp_member_add(7, ",").await.ok);
+        assert!(!b.devapp().add_mcp_member(7, ",").await.ok);
     }
 }

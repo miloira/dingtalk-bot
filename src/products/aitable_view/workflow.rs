@@ -7,11 +7,11 @@ use std::collections::HashSet;
 use serde_json::{json, Map, Value};
 
 use super::common::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{rerr, verr};
 
-/// `aitable_workflow_list` 选项（`+workflow-list`）。
+/// `list_workflows` 选项（`+workflow-list`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableWorkflowListOptions {
     /// Base ID（必填）
@@ -28,7 +28,7 @@ pub struct AitableWorkflowListOptions {
     pub status: Option<String>,
 }
 
-/// `aitable_workflow_run` 选项（`aitable workflow run`）。
+/// `run_workflow` 选项（`aitable workflow run`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableWorkflowRunOptions {
     /// Base ID（必填）
@@ -41,7 +41,7 @@ pub struct AitableWorkflowRunOptions {
     pub record_ids: Vec<String>,
 }
 
-/// `aitable_workflow_history` 选项（`aitable workflow history`）。
+/// `list_workflow_history` 选项（`aitable workflow history`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableWorkflowHistoryOptions {
     /// Base ID（必填）
@@ -215,9 +215,9 @@ fn tool_not_found(e: &DtError) -> bool {
     .any(|k| s.contains(k))
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 启用工作流（dws `aitable +workflow-enable` / `aitable workflow enable`）。
-    pub async fn aitable_workflow_enable(&self, base_id: &str, workflow_id: &str) -> ApiResult {
+    pub async fn enable_workflow(&self, base_id: &str, workflow_id: &str) -> ApiResult {
         write(
             self,
             "启用工作流",
@@ -229,7 +229,7 @@ impl DingTalkBot {
     }
 
     /// 禁用工作流（dws `aitable +workflow-disable` / `aitable workflow disable`，影响业务自动化）。
-    pub async fn aitable_workflow_disable(&self, base_id: &str, workflow_id: &str) -> ApiResult {
+    pub async fn disable_workflow(&self, base_id: &str, workflow_id: &str) -> ApiResult {
         write(
             self,
             "禁用工作流",
@@ -241,7 +241,7 @@ impl DingTalkBot {
     }
 
     /// 获取单个工作流详情（dws `aitable +workflow-get` / `aitable workflow get`，含 flowSchema）。
-    pub async fn aitable_workflow_get(&self, base_id: &str, workflow_id: &str) -> ApiResult {
+    pub async fn get_workflow(&self, base_id: &str, workflow_id: &str) -> ApiResult {
         match wf_args(base_id, workflow_id) {
             Ok(a) => self.read(HELPER, "get_workflow", a).await,
             Err(e) => fail_at(HELPER, "get_workflow", &e),
@@ -250,7 +250,7 @@ impl DingTalkBot {
 
     /// 列出工作流（dws `aitable +workflow-list`）：投影为 `{count, workflows, hasMore, nextOffset?}`；
     /// `all=true` 时有界遍历全部页（附 complete / scannedCount），`status` 只能配合 `all` 使用。
-    pub async fn aitable_workflow_list(&self, o: AitableWorkflowListOptions) -> ApiResult {
+    pub async fn list_workflows(&self, o: AitableWorkflowListOptions) -> ApiResult {
         const TOOL: &str = "list_workflows";
         let checked = (|| {
             let base = need(&o.base_id, "base-id")?;
@@ -374,7 +374,7 @@ impl DingTalkBot {
     }
 
     /// 列出工作流原始响应（dws `aitable workflow list`）：`limit` 1-100、`offset` >= 0，均可选，原样透传。
-    pub async fn aitable_workflow_list_raw(
+    pub async fn list_workflows_raw(
         &self,
         base_id: &str,
         limit: Option<i64>,
@@ -405,7 +405,7 @@ impl DingTalkBot {
     /// 立即执行工作流（dws `aitable workflow run`，真实异步执行、非幂等、不自动重试）。
     ///
     /// 记录类触发器需同时提供 table_id 与 1-5 个 record_ids；定时触发器两者都不传。
-    pub async fn aitable_workflow_run(&self, o: AitableWorkflowRunOptions) -> ApiResult {
+    pub async fn run_workflow(&self, o: AitableWorkflowRunOptions) -> ApiResult {
         let args = (|| {
             let mut a = wf_args(&o.base_id, &o.workflow_id)?;
             let (table, records) = validate_run(&o)?;
@@ -422,7 +422,7 @@ impl DingTalkBot {
 
     /// 查询工作流执行历史（dws `aitable workflow history`）：返回 totalCount 与 list；
     /// run 返回的 executionId 与历史项 instanceId 相同。
-    pub async fn aitable_workflow_history(&self, o: AitableWorkflowHistoryOptions) -> ApiResult {
+    pub async fn list_workflow_history(&self, o: AitableWorkflowHistoryOptions) -> ApiResult {
         const TOOL: &str = "get_flow_record_list";
         let args = (|| {
             validate_history(&o)?;
@@ -452,7 +452,7 @@ impl DingTalkBot {
     /// 获取工作流编辑文档与 workflow-dsl/v1 示例（dws `aitable workflow edit-example`）。
     ///
     /// 优先 get_workflow_dsl_docs；该工具未部署时回退 edit_workflow_example。
-    pub async fn aitable_workflow_edit_example(&self) -> ApiResult {
+    pub async fn get_workflow_edit_example(&self) -> ApiResult {
         let r = self.read(MAIN, "get_workflow_dsl_docs", json!({})).await;
         if r.ok {
             return r;

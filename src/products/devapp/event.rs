@@ -11,7 +11,7 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 
 use super::shortcuts::{apply_cursor, containers, first_s, DevappCursor, Obj, P};
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::files::safe_input_path;
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{done, fail, rerr, verr};
@@ -59,7 +59,7 @@ pub struct DevEventListOptions {
 pub struct DevEventDebugOptions {
     pub unified_app_id: String,
     pub event_key: String,
-    /// 当前 configRevision（>= 1，先用 `dev_event_get` 读取）
+    /// 当前 configRevision（>= 1，先用 `get_event_definition` 读取）
     pub expected_revision: i64,
     /// 调试样例 JSON 文件（相对 cwd），作为 `samplePayload` 下发
     pub payload_file: Option<String>,
@@ -502,7 +502,7 @@ fn debug_not_passed(content: &Obj) -> Option<(&'static str, String)> {
     ))
 }
 
-impl DingTalkBot {
+impl crate::products::DevappApi<'_> {
     fn de_path(&self, raw: &str) -> DtResult<PathBuf> {
         safe_input_path(&self.options().cwd, raw.trim())
     }
@@ -601,7 +601,7 @@ impl DingTalkBot {
     }
 
     /// 查询应用事件定义列表（dws `dev event list`）。
-    pub async fn dev_event_list(&self, o: DevEventListOptions) -> ApiResult {
+    pub async fn list_event_definitions(&self, o: DevEventListOptions) -> ApiResult {
         let args = base_args(&o.unified_app_id, None).and_then(|mut a| {
             if let Some(k) = trimmed(o.keyword.as_deref()) {
                 a.insert("keyword".into(), json!(k));
@@ -619,7 +619,7 @@ impl DingTalkBot {
     }
 
     /// 查询事件定义（dws `dev event get`）。`view`：`draft` | `published`。
-    pub async fn dev_event_get(
+    pub async fn get_event_definition(
         &self,
         unified_app_id: &str,
         event_key: &str,
@@ -638,7 +638,7 @@ impl DingTalkBot {
     }
 
     /// 创建事件定义草稿（dws `dev event create --file`）。
-    pub async fn dev_event_create(&self, unified_app_id: &str, file: &str) -> ApiResult {
+    pub async fn create_event_definition(&self, unified_app_id: &str, file: &str) -> ApiResult {
         let args = base_args(unified_app_id, None).and_then(|mut a| {
             self.de_apply_definition(&mut a, file, false)?;
             Ok(a)
@@ -648,7 +648,7 @@ impl DingTalkBot {
     }
 
     /// 更新事件定义草稿（dws `dev event update`）。文件里的 eventKey 必须与 `event_key` 一致。
-    pub async fn dev_event_update(
+    pub async fn update_event_definition(
         &self,
         unified_app_id: &str,
         event_key: &str,
@@ -664,7 +664,7 @@ impl DingTalkBot {
     }
 
     /// 静态校验事件定义（dws `dev event validate`，远端）。
-    pub async fn dev_event_validate(&self, unified_app_id: &str, event_key: &str) -> ApiResult {
+    pub async fn validate_event_definition(&self, unified_app_id: &str, event_key: &str) -> ApiResult {
         self.de_read(
             "validate_event_definition",
             base_args(unified_app_id, Some(event_key)),
@@ -673,7 +673,7 @@ impl DingTalkBot {
     }
 
     /// 本地检查事件定义文件（dws `dev event lint`，不访问网络）。返回 `{valid, issues}`。
-    pub fn dev_event_lint(&self, file: &str) -> ApiResult {
+    pub fn lint_event_definition(&self, file: &str) -> ApiResult {
         let tool = "lint_event_definition";
         if file.trim().is_empty() {
             return fail(P, tool, verr("--file 为必填：指向一份事件定义 JSON 文件"));
@@ -701,7 +701,7 @@ impl DingTalkBot {
 
     /// 调试事件定义（dws `dev event debug`）。成功时还要求四个阶段全部为 true 且 `debugPassed=true`，
     /// 并补 `nextCommand`（下一步 publish 命令）。
-    pub async fn dev_event_debug(&self, o: DevEventDebugOptions) -> ApiResult {
+    pub async fn debug_event_definition(&self, o: DevEventDebugOptions) -> ApiResult {
         let tool = "debug_event_definition";
         let args = revision_args(&o.unified_app_id, &o.event_key, o.expected_revision).and_then(
             |mut a| {
@@ -763,7 +763,7 @@ impl DingTalkBot {
     }
 
     /// 启用事件定义（dws `dev event publish`）。
-    pub async fn dev_event_publish(
+    pub async fn publish_event_definition(
         &self,
         unified_app_id: &str,
         event_key: &str,
@@ -778,7 +778,7 @@ impl DingTalkBot {
     }
 
     /// 下线事件定义（dws `dev event offline`，远端工具 `remove_event_definition`）。
-    pub async fn dev_event_offline(
+    pub async fn offline_event_definition(
         &self,
         unified_app_id: &str,
         event_key: &str,

@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use super::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::{files, DtError, DtResult};
 use crate::products::oa::common::verr;
 
@@ -19,7 +19,7 @@ const INLINE_IMAGE_MAX: u64 = 20 * 1024 * 1024;
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `doc_export` 选项（`doc +export`）。
+/// `export_doc` 选项（`doc +export`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocExportOptions {
     /// 文档 ID 或 URL（必填）
@@ -32,7 +32,7 @@ pub struct DocExportOptions {
     pub max_polls: Option<i64>,
 }
 
-/// `doc_import` 选项（`doc +import`）。
+/// `import_doc` 选项（`doc +import`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocImportOptions {
     /// 工作目录内已存在文件的相对路径（必填）
@@ -56,7 +56,7 @@ pub struct MediaPosition {
     pub ref_block: Option<String>,
 }
 
-/// `doc_media_insert` 选项（`doc +media-insert`）。
+/// `insert_media` 选项（`doc +media-insert`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocMediaInsertOptions {
     /// 文档 ID 或 URL（必填）
@@ -73,7 +73,7 @@ pub struct DocMediaInsertOptions {
     pub position: MediaPosition,
 }
 
-/// `doc_media_upload` 选项（`doc +media-upload`）。
+/// `upload_media` 选项（`doc +media-upload`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocMediaUploadOptions {
     /// 资源所属文档 ID 或 URL（必填）
@@ -86,7 +86,7 @@ pub struct DocMediaUploadOptions {
     pub mime_type: Option<String>,
 }
 
-/// `doc_download_overwrite` 选项（`doc +download-overwrite`）。
+/// `download_media_overwrite` 选项（`doc +download-overwrite`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocDownloadOverwriteOptions {
     /// 文档 ID 或 URL（必填）
@@ -99,7 +99,7 @@ pub struct DocDownloadOverwriteOptions {
     pub output: String,
 }
 
-/// `doc_resource_update` 选项（`doc +resource-update`）。`image` 与 `file` 必须且只能提供一个。
+/// `update_cover` 选项（`doc +resource-update`）。`image` 与 `file` 必须且只能提供一个。
 #[derive(Debug, Clone, Default)]
 pub struct DocResourceUpdateOptions {
     /// 文档 ID 或 URL（必填）
@@ -261,9 +261,9 @@ fn parse_default_import_target(v: &Value) -> R<String> {
     Ok(root.to_string())
 }
 
-impl DingTalkBot {
-    /// 提交导出任务（dws `doc +export-submit`，`submit_export_job`），返回 jobId。只能用 [`Self::doc_export_get`] 恢复。
-    pub async fn doc_export_submit(&self, node: &str, export_format: Option<&str>) -> ApiResult {
+impl crate::products::DocApi<'_> {
+    /// 提交导出任务（dws `doc +export-submit`，`submit_export_job`），返回 jobId。只能用 [`Self::get_export`] 恢复。
+    pub async fn submit_export(&self, node: &str, export_format: Option<&str>) -> ApiResult {
         let r = async {
             let node = req(node, "node")?;
             let format = export_format_of(export_format)?;
@@ -288,7 +288,7 @@ impl DingTalkBot {
     }
 
     /// 按 jobId 查询导出任务（dws `doc +export-get`，`query_export_job`）；给 `output` 且已完成时安全下载到工作目录。只读。
-    pub async fn doc_export_get(&self, job_id: &str, output: Option<&str>) -> ApiResult {
+    pub async fn get_export(&self, job_id: &str, output: Option<&str>) -> ApiResult {
         let r = async {
             let job = req(job_id, "job-id")?;
             let output = output.map(str::trim).unwrap_or_default().to_string();
@@ -339,8 +339,8 @@ impl DingTalkBot {
     /// 提交、轮询并安全下载导出文件（dws `doc +export`）。
     ///
     /// `submit_export_job` → 轮询 `query_export_job`（INIT/PROCESSING 继续，间隔 min(n,5) 秒）→ 下载到 `output`（no-clobber）。
-    /// 失败时 `data.jobId` 可交给 [`Self::doc_export_get`] 恢复。
-    pub async fn doc_export(&self, o: DocExportOptions) -> ApiResult {
+    /// 失败时 `data.jobId` 可交给 [`Self::get_export`] 恢复。
+    pub async fn export_doc(&self, o: DocExportOptions) -> ApiResult {
         let r = async {
             let node = req(&o.node, "node")?;
             let format = export_format_of(o.export_format.as_deref())?;
@@ -411,7 +411,7 @@ impl DingTalkBot {
     /// `query_import_task` → `get_document_info` 校验落点。其他格式按原文件上传（`get_file_upload_info` → PUT →
     /// `commit_uploaded_file`，结果带 `fallback=upload, converted=false`）。都没给目标时先用 `drive/list_spaces`
     /// 解析唯一 orgSpace 根目录。写操作。
-    pub async fn doc_import(&self, o: DocImportOptions) -> ApiResult {
+    pub async fn import_doc(&self, o: DocImportOptions) -> ApiResult {
         let r = self.doc_import_impl(o).await;
         finish(P, "create_import_session", r)
     }
@@ -578,7 +578,7 @@ impl DingTalkBot {
             ));
         }
         let recovery = |f: &ImportFile| {
-            let mut s = format!("doc_import_get(task_id={task}");
+            let mut s = format!("doc().get_import(task_id={task}");
             if !f.folder.is_empty() {
                 s.push_str(&format!(", folder={}", f.folder));
             }
@@ -779,7 +779,7 @@ impl DingTalkBot {
     ///
     /// completed 时从 documentUrl 解析 nodeId；给了 folder / workspace 时再 `get_document_info` 校验落点。
     /// 状态为失败时 `ok=false`，`data` 带原始结果。只读。
-    pub async fn doc_import_get(
+    pub async fn get_import(
         &self,
         task_id: &str,
         folder: Option<&str>,
@@ -863,7 +863,7 @@ impl DingTalkBot {
     }
 
     /// 列出正文中的图片和附件（dws `doc +media-list`，`list_document_blocks` element）。返回 blockId / resourceId。只读。
-    pub async fn doc_media_list(&self, node: &str) -> ApiResult {
+    pub async fn list_media(&self, node: &str) -> ApiResult {
         let r = async {
             let node = req(node, "node")?;
             let data = self
@@ -888,7 +888,7 @@ impl DingTalkBot {
     ///
     /// `get_doc_attachment_upload_info` → PUT 上传地址 → `insert_document_block`（≤20MB 图片内联，其他为附件块）→
     /// 全量回读 `list_document_blocks`（jsonml）确认资源可见。写操作。
-    pub async fn doc_media_insert(&self, o: DocMediaInsertOptions) -> ApiResult {
+    pub async fn insert_media(&self, o: DocMediaInsertOptions) -> ApiResult {
         let r = async {
             let node = req(&o.node, "node")?;
             let abs = self.doc_input_file(&o.file, "file")?;
@@ -1108,7 +1108,7 @@ impl DingTalkBot {
     /// 上传同文档可复用媒体并下载校验 SHA256，不插入正文（dws `doc +media-upload`）。
     ///
     /// `get_doc_attachment_upload_info` → PUT → `download_doc_attachment` → 下载到临时目录比对 SHA256。写操作。
-    pub async fn doc_media_upload(&self, o: DocMediaUploadOptions) -> ApiResult {
+    pub async fn upload_media(&self, o: DocMediaUploadOptions) -> ApiResult {
         let r = async {
             let node = req(&o.node, "node")?;
             let abs = self.doc_input_file(&o.file, "file")?;
@@ -1194,7 +1194,7 @@ impl DingTalkBot {
     }
 
     /// 安全下载正文附件到工作目录（dws `doc +media-download`，`download_doc_attachment`）。默认不覆盖。只读。
-    pub async fn doc_media_download(
+    pub async fn download_media(
         &self,
         node: &str,
         resource_id: &str,
@@ -1272,15 +1272,15 @@ impl DingTalkBot {
         })
     }
 
-    /// 把正文媒体下载到受控临时目录并返回本地预览路径（dws `doc +media-preview`）；给 `output` 时等同 [`Self::doc_media_download`]。只读。
-    pub async fn doc_media_preview(
+    /// 把正文媒体下载到受控临时目录并返回本地预览路径（dws `doc +media-preview`）；给 `output` 时等同 [`Self::download_media`]。只读。
+    pub async fn preview_media(
         &self,
         node: &str,
         resource_id: &str,
         output: Option<&str>,
     ) -> ApiResult {
         if output.is_some() {
-            return self.doc_media_download(node, resource_id, output).await;
+            return self.download_media(node, resource_id, output).await;
         }
         let r = async {
             let node = req(node, "node")?;
@@ -1315,7 +1315,7 @@ impl DingTalkBot {
     }
 
     /// 下载正文媒体或封面，允许原子覆盖已有普通文件（dws `doc +download-overwrite`）。写操作（本地文件）。
-    pub async fn doc_download_overwrite(&self, o: DocDownloadOverwriteOptions) -> ApiResult {
+    pub async fn download_media_overwrite(&self, o: DocDownloadOverwriteOptions) -> ApiResult {
         let r = async {
             let node = req(&o.node, "node")?;
             let source = opt(&o.source);
@@ -1354,7 +1354,7 @@ impl DingTalkBot {
     /// 从本地图片或 HTTPS URL 设置文档封面（dws `doc +resource-update`，`update_document_style` cover set）。
     ///
     /// `file` 时先 `get_doc_attachment_upload_info` + PUT 拿 resourceId（dry_run 不上传）。写操作。
-    pub async fn doc_resource_update(&self, o: DocResourceUpdateOptions) -> ApiResult {
+    pub async fn update_cover(&self, o: DocResourceUpdateOptions) -> ApiResult {
         let tool = "update_document_style";
         let prep = async {
             let node = req(&o.node, "node")?;
@@ -1417,7 +1417,7 @@ impl DingTalkBot {
     /// 读取并安全下载当前文档封面（dws `doc +resource-download`）。
     ///
     /// `get_document_style` 取图片地址；只有 resourceId 时再 `download_doc_attachment` 换临时链接。默认不覆盖。只读。
-    pub async fn doc_resource_download(&self, node: &str, output: Option<&str>) -> ApiResult {
+    pub async fn download_cover(&self, node: &str, output: Option<&str>) -> ApiResult {
         let r = async {
             let node = req(node, "node")?;
             let output = output
@@ -1514,7 +1514,7 @@ fn export_recovery(
         "actions": if job.is_empty() {
             json!(["先检查文档空间中是否已有导出任务；不要直接重新提交"])
         } else {
-            json!([format!("doc_export_get(job_id={job})"), "需要保存文件时给 doc_export_get 传工作目录内的 output 相对路径", "不要重新提交导出"])
+            json!([format!("doc().get_export(job_id={job})"), "需要保存文件时给 doc().get_export 传工作目录内的 output 相对路径", "不要重新提交导出"])
         },
     });
     if let Some(c) = cause {

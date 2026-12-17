@@ -8,12 +8,12 @@
 //! `relation list-my-followings`、`label list`、`label list-members`、`dept list-children`、`dept list-members`、
 //! `user profile fields`、`user profile get`）由对应的快捷命令方法覆盖，见各方法注释。
 //!
-//! 读操作走 [`DingTalkBot::read`]；写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）。
+//! 读操作走 [`crate::DingTalkBot::read`]；写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）。
 use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::guards::StrList;
 
@@ -31,7 +31,7 @@ const HRM: &str = "hrmregister";
 pub struct RosterOptions {
     /// 查询员工 ID（可选；显式传入时原样透传为 `staffId`）
     pub staff_id: Option<String>,
-    /// 字段编码集合（可选，来自 `contact_list_roster_fields`），透传为 `fieldCodeList`
+    /// 字段编码集合（可选，来自 `list_roster_fields`），透传为 `fieldCodeList`
     pub fields: Option<Vec<String>>,
 }
 
@@ -939,7 +939,7 @@ fn date_ms(s: &str, param: &str) -> DtResult<i64> {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::ContactApi<'_> {
     async fn contact_strict(
         &self,
         product: &str,
@@ -981,7 +981,7 @@ impl DingTalkBot {
     ///
     /// `open_id` 给出时只保留 openDingTalkId 精确匹配的项（存在性检查），不能为空白。
     /// 返回 `{count, followings:[{openDingTalkId}]}`。
-    pub async fn contact_list_followings(&self, open_id: Option<&str>) -> ApiResult {
+    pub async fn list_followings(&self, open_id: Option<&str>) -> ApiResult {
         let op = "contact/list_my_followings";
         if open_id.is_some_and(|s| s.trim().is_empty()) {
             return bad(op, "empty_parameter", "--open-id 显式传入时不能为空白");
@@ -996,7 +996,7 @@ impl DingTalkBot {
     /// 按关键词搜索通讯录用户（dws `contact +search-user`；也覆盖 `contact user search`）。
     ///
     /// 返回 `{count, users:[{name,userId,flowerName,openDingTalkId,title}]}`。
-    pub async fn contact_search_user(&self, query: &str) -> ApiResult {
+    pub async fn search_users(&self, query: &str) -> ApiResult {
         if query.trim().is_empty() {
             return bad(
                 "contact/search_contact_by_key_word",
@@ -1017,7 +1017,7 @@ impl DingTalkBot {
     ///
     /// 手机号可含国家码、空格、连字符、括号，至少 6 位数字；发送前规范化为纯数字。
     /// 返回 `{count, users:[{userId,name}]}`，未命中时 `count=0`。
-    pub async fn contact_search_mobile(&self, mobile: &str) -> ApiResult {
+    pub async fn search_user_by_mobile(&self, mobile: &str) -> ApiResult {
         let Some(m) = normalize_mobile(mobile) else {
             return bad(
                 "contact/search_user_by_mobile",
@@ -1037,7 +1037,7 @@ impl DingTalkBot {
     /// 企业全部角色（标签）列表（dws `contact +list-roles`；也覆盖 `contact label list`）。
     ///
     /// 把按分组返回的 `result[].labels[]` 拍平成 `{count, roles:[{labelId,labelName}]}`。
-    pub async fn contact_list_roles(&self) -> ApiResult {
+    pub async fn list_roles(&self) -> ApiResult {
         self.contact_strict(P, "get_org_labels", json!({}), strict_roles)
             .await
     }
@@ -1045,7 +1045,7 @@ impl DingTalkBot {
     /// 角色下的成员（dws `contact +list-role-members`；也覆盖 `contact label list-members`）。
     ///
     /// `label_id` 必须是正整数（字符串原样发送为 `labelId`）。返回 `{count, members:[{userId,name}]}`。
-    pub async fn contact_list_role_members(&self, label_id: &str) -> ApiResult {
+    pub async fn list_role_members(&self, label_id: &str) -> ApiResult {
         if label_id
             .trim()
             .parse::<i64>()
@@ -1070,7 +1070,7 @@ impl DingTalkBot {
     /// 直属子部门（dws `contact +list-sub-depts`；也覆盖 `contact dept list-children`）。
     ///
     /// `dept` > 0（根部门为 1）。返回 `{count, depts:[{deptId,deptName}]}`。
-    pub async fn contact_list_sub_depts(&self, dept: i64) -> ApiResult {
+    pub async fn list_sub_depts(&self, dept: i64) -> ApiResult {
         if dept <= 0 {
             return bad(
                 "contact/get_sub_depts_by_dept_id",
@@ -1090,7 +1090,7 @@ impl DingTalkBot {
     /// 部门本级成员，不含下级（dws `contact +list-dept-members`；也覆盖 `contact dept list-members`）。
     ///
     /// 每个部门 ID 必须为正整数且不重复。返回 `{count, members:[{userId,name}]}`。
-    pub async fn contact_list_dept_members(&self, depts: impl StrList) -> ApiResult {
+    pub async fn list_dept_members(&self, depts: impl StrList) -> ApiResult {
         let op = "contact/get_dept_members_by_deptId";
         let values: Vec<String> = depts
             .into_vec()
@@ -1122,13 +1122,13 @@ impl DingTalkBot {
     }
 
     /// 花名册有权限的字段列表（dws `contact +list-roster-fields`；也覆盖 `contact user profile fields`）。原样返回。
-    pub async fn contact_list_roster_fields(&self) -> ApiResult {
+    pub async fn list_roster_fields(&self) -> ApiResult {
         self.read(HRM, "list_authorized_roster_fields", json!({}))
             .await
     }
 
     /// 员工花名册字段信息（dws `contact +get-roster`；也覆盖 `contact user profile get`）。原样返回。
-    pub async fn contact_get_roster(&self, o: RosterOptions) -> ApiResult {
+    pub async fn get_roster(&self, o: RosterOptions) -> ApiResult {
         let mut a = Map::new();
         if let Some(s) = o.staff_id {
             a.insert("staffId".into(), json!(s));
@@ -1143,7 +1143,7 @@ impl DingTalkBot {
     /// 当前用户的好友列表（dws `contact +friend-list`）。
     ///
     /// 返回 `{count, cursor, hasMore, friends:[{openDingTalkId,nick,alias,remark,status,gmtCreate}], meta.pagination}`。
-    pub async fn contact_friend_list(&self, o: FriendPageOptions) -> ApiResult {
+    pub async fn list_friends(&self, o: FriendPageOptions) -> ApiResult {
         let op = "contact/get_friend_list";
         let cursor = o.cursor.unwrap_or(0);
         let size = o.size.unwrap_or(20);
@@ -1165,7 +1165,7 @@ impl DingTalkBot {
     /// 收到的好友申请列表（dws `contact +friend-request-list`）。服务端会把未读申请标记为已读。
     ///
     /// 返回 `{count, pendingCount, cursor, hasMore, requests:[...], meta.pagination}`。
-    pub async fn contact_friend_request_list(&self, o: FriendPageOptions) -> ApiResult {
+    pub async fn list_friend_requests(&self, o: FriendPageOptions) -> ApiResult {
         let op = "contact/get_friend_request_list";
         let cursor = o.cursor.unwrap_or(0);
         let size = o.size.unwrap_or(20);
@@ -1189,7 +1189,7 @@ impl DingTalkBot {
     /// 发起好友申请（dws `contact +friend-request-send`）。写操作。
     ///
     /// `to` 为对方 openDingTalkId；`remark` 为验证留言（`Some` 时原样发送）。
-    pub async fn contact_friend_request_send(&self, to: &str, remark: Option<&str>) -> ApiResult {
+    pub async fn send_friend_request(&self, to: &str, remark: Option<&str>) -> ApiResult {
         let args = need(to, "--to 不能为空白").map(|to| {
             let mut a = Map::new();
             a.insert("destOpenDingtalkId".into(), json!(to));
@@ -1205,7 +1205,7 @@ impl DingTalkBot {
     /// 同意好友申请（dws `contact +friend-request-accept`）。写操作。
     ///
     /// `from` 为对方 openDingTalkId；`alias` 为同意后设置的备注名。
-    pub async fn contact_friend_request_accept(
+    pub async fn accept_friend_request(
         &self,
         from: &str,
         alias: Option<&str>,
@@ -1223,14 +1223,14 @@ impl DingTalkBot {
     }
 
     /// 忽略（删除）好友申请（dws `contact +friend-request-reject`）。写操作。
-    pub async fn contact_friend_request_reject(&self, from: &str) -> ApiResult {
+    pub async fn reject_friend_request(&self, from: &str) -> ApiResult {
         let args = need(from, "--from 不能为空白").map(|f| json!({ "targetOpenDingtalkId": f }));
         self.contact_write("friendRequestReject", "remove_friend_request", args)
             .await
     }
 
     /// 删除好友（dws `contact +friend-remove`）。高风险写操作。
-    pub async fn contact_friend_remove(&self, friend: &str) -> ApiResult {
+    pub async fn remove_friend(&self, friend: &str) -> ApiResult {
         let args =
             need(friend, "--friend 不能为空白").map(|f| json!({ "targetOpenDingtalkId": f }));
         self.contact_write("friendRemove", "remove_friend", args)
@@ -1240,12 +1240,12 @@ impl DingTalkBot {
     /* ---------------- user ---------------- */
 
     /// 当前登录用户信息（dws `contact user get-self`）。原样返回。
-    pub async fn contact_get_self(&self) -> ApiResult {
+    pub async fn get_current_user(&self) -> ApiResult {
         self.read(P, "get_current_user_profile", json!({})).await
     }
 
     /// 按钉钉号（dingtalkId）获取 userId（dws `contact user get-by-dingtalk-id`）。
-    pub async fn contact_user_by_dingtalk_id(&self, dingtalk_id: &str) -> ApiResult {
+    pub async fn get_user_by_dingtalk_id(&self, dingtalk_id: &str) -> ApiResult {
         match need(dingtalk_id, "--id 不能为空") {
             Ok(id) => {
                 self.read(
@@ -1260,7 +1260,7 @@ impl DingTalkBot {
     }
 
     /// 按开放钉钉号ID（openDingTalkId）获取 userId（dws `contact user get-by-open-dingtalk-id`）。
-    pub async fn contact_user_by_open_dingtalk_id(&self, open_dingtalk_id: &str) -> ApiResult {
+    pub async fn get_user_by_open_dingtalk_id(&self, open_dingtalk_id: &str) -> ApiResult {
         match need(open_dingtalk_id, "--id 不能为空") {
             Ok(id) => {
                 self.read(
@@ -1277,7 +1277,7 @@ impl DingTalkBot {
     /// 按手机号或钉钉号获取 openDingTalkId（dws `contact user get-open-dingtalk-id`）。
     ///
     /// 受频控、仅灰度企业可用；与 dws 一样，dry_run 时只返回请求预览不调用。
-    pub async fn contact_get_open_dingtalk_id(&self, keyword: &str) -> ApiResult {
+    pub async fn get_open_dingtalk_id(&self, keyword: &str) -> ApiResult {
         let kw = match need(keyword, "--keyword 不能为空") {
             Ok(k) => k,
             Err(e) => return ApiResult::err(&e),
@@ -1299,8 +1299,8 @@ impl DingTalkBot {
 
     /// 批量获取用户详情：部门、主管、管理员权限（dws `contact user get`）。
     ///
-    /// 不接受 `me/self/current/whoami/i` 占位符（当前用户用 [`Self::contact_get_self`]）。
-    pub async fn contact_get_users(&self, user_ids: impl StrList) -> ApiResult {
+    /// 不接受 `me/self/current/whoami/i` 占位符（当前用户用 [`Self::get_current_user`]）。
+    pub async fn get_users(&self, user_ids: impl StrList) -> ApiResult {
         let ids = csv(user_ids);
         if ids.is_empty() {
             return ApiResult::invalid("--ids 是必填参数");
@@ -1308,7 +1308,7 @@ impl DingTalkBot {
         for p in &ids {
             if ["me", "self", "current", "whoami", "i"].contains(&p.to_lowercase().as_str()) {
                 return ApiResult::invalid(&format!(
-                    "--ids 需要真实的 userId，不接受 {p:?} 这类占位符；获取当前用户用 contact_get_self"
+                    "--ids 需要真实的 userId，不接受 {p:?} 这类占位符；获取当前用户用 contact().get_current_user"
                 ));
             }
         }
@@ -1323,7 +1323,7 @@ impl DingTalkBot {
     /// 邀请员工加入企业（dws `contact user invite`）。写操作。
     ///
     /// `depts` 如 `[{"deptId":1}]`；不传时与 dws 一样发送 `depts: null`。
-    pub async fn contact_user_invite(
+    pub async fn invite_user(
         &self,
         org_user_name: &str,
         org_user_mobile: &str,
@@ -1346,7 +1346,7 @@ impl DingTalkBot {
     }
 
     /// 修改员工企业内姓名 / 部门 / 直属主管（dws `contact user update`）。写操作。
-    pub async fn contact_user_update(&self, o: UserUpdateOptions) -> ApiResult {
+    pub async fn update_user(&self, o: UserUpdateOptions) -> ApiResult {
         let args = (|| {
             let uid = need(&o.user_id, "--user-id 不能为空")?;
             let mut a = Map::new();
@@ -1372,7 +1372,7 @@ impl DingTalkBot {
     }
 
     /// 更新当前用户自己的昵称 / 头像（dws `contact user update-self`）。写操作。
-    pub async fn contact_user_update_self(
+    pub async fn update_my_profile(
         &self,
         nick: Option<&str>,
         avatar_file_id: Option<&str>,
@@ -1396,7 +1396,7 @@ impl DingTalkBot {
     }
 
     /// 更新用户个人状态文本，如「居家办公中」（dws `contact user update-ownness`）。写操作。
-    pub async fn contact_user_update_ownness(
+    pub async fn update_user_status(
         &self,
         user_id: &str,
         ownness_text: &str,
@@ -1411,7 +1411,7 @@ impl DingTalkBot {
     }
 
     /// 分页获取离职员工列表（dws `contact user dismission search`，hrmregister）。
-    pub async fn contact_dismission_search(&self, o: DismissionSearchOptions) -> ApiResult {
+    pub async fn list_dismissed_users(&self, o: DismissionSearchOptions) -> ApiResult {
         let start = o.start.clone().unwrap_or_default();
         let end = o.end.clone().unwrap_or_default();
         if start.is_empty() != end.is_empty() {
@@ -1459,7 +1459,7 @@ impl DingTalkBot {
     /* ---------------- label 角色 ---------------- */
 
     /// 按角色名称精确查询角色（dws `contact label get`）。多个名称一次查。
-    pub async fn contact_label_get(&self, names: impl StrList) -> ApiResult {
+    pub async fn get_label(&self, names: impl StrList) -> ApiResult {
         let n = csv(names);
         if n.is_empty() {
             return ApiResult::invalid("--names 是必填参数");
@@ -1471,7 +1471,7 @@ impl DingTalkBot {
     /// 创建角色或角色组（dws `contact label create`）。写操作。
     ///
     /// `kind`：`role` 必须给 `parent_id`（角色组 ID，正整数）；`group` 不能给 `parent_id`，固定挂根层级（parentId=-1）。
-    pub async fn contact_label_create(
+    pub async fn create_label(
         &self,
         name: &str,
         kind: &str,
@@ -1493,7 +1493,7 @@ impl DingTalkBot {
     }
 
     /// 修改角色名称（dws `contact label update`）。写操作。
-    pub async fn contact_label_update(&self, label_id: i64, name: &str) -> ApiResult {
+    pub async fn update_label(&self, label_id: i64, name: &str) -> ApiResult {
         let args = need(name, "--name 不能为空")
             .map(|n| json!({ "labelId": label_id, "label": { "name": n } }));
         self.contact_write("labelUpdate", "update_label", args)
@@ -1501,13 +1501,13 @@ impl DingTalkBot {
     }
 
     /// 删除角色或角色组（删除组会连带删除组下角色）（dws `contact label delete`）。写操作。
-    pub async fn contact_label_delete(&self, id: i64) -> ApiResult {
+    pub async fn delete_label(&self, id: i64) -> ApiResult {
         self.contact_write("labelDelete", "delete_label", Ok(json!({ "id": id })))
             .await
     }
 
     /// 给成员批量添加角色（dws `contact label add-members`）。写操作。
-    pub async fn contact_label_add_members(
+    pub async fn add_label_members(
         &self,
         label_ids: &[i64],
         users: impl StrList,
@@ -1518,7 +1518,7 @@ impl DingTalkBot {
     }
 
     /// 从成员批量移除角色（dws `contact label remove-members`）。写操作。
-    pub async fn contact_label_remove_members(
+    pub async fn remove_label_members(
         &self,
         label_ids: &[i64],
         users: impl StrList,
@@ -1529,7 +1529,7 @@ impl DingTalkBot {
     }
 
     /// 修改成员在某角色下的管理范围（部门列表）（dws `contact label update-member-scope`）。写操作。
-    pub async fn contact_label_update_member_scope(
+    pub async fn update_label_member_scope(
         &self,
         user: &str,
         label_id: i64,
@@ -1549,7 +1549,7 @@ impl DingTalkBot {
     /* ---------------- dept 部门 ---------------- */
 
     /// 按关键词搜索部门（dws `contact dept search`）。原样返回。
-    pub async fn contact_dept_search(&self, query: &str) -> ApiResult {
+    pub async fn search_depts(&self, query: &str) -> ApiResult {
         if query.is_empty() {
             return ApiResult::invalid("--query 是必填参数");
         }
@@ -1558,13 +1558,13 @@ impl DingTalkBot {
     }
 
     /// 部门详情：ID、名称、人数（dws `contact dept get-info`）。原样返回。
-    pub async fn contact_dept_get_info(&self, dept: i64) -> ApiResult {
+    pub async fn get_dept_info(&self, dept: i64) -> ApiResult {
         self.read(P, "get_dept_info_by_dept_id", json!({ "deptId": dept }))
             .await
     }
 
     /// 创建部门（dws `contact dept create`）。写操作。`create_dept_group` 必须显式给出。
-    pub async fn contact_dept_create(&self, o: DeptCreateOptions) -> ApiResult {
+    pub async fn create_dept(&self, o: DeptCreateOptions) -> ApiResult {
         let args = (|| {
             let name = need(&o.name, "--name 不能为空")?;
             let Some(group) = o.create_dept_group else {
@@ -1585,7 +1585,7 @@ impl DingTalkBot {
     }
 
     /// 更新部门名称，可选调整父部门（dws `contact dept update`）。写操作。
-    pub async fn contact_dept_update(
+    pub async fn update_dept(
         &self,
         dept: i64,
         name: &str,
@@ -1608,7 +1608,7 @@ impl DingTalkBot {
     ///
     /// `no_audit=true` → auditType=0（免审核），`false` → 1（需管理员审核）；
     /// `emp_apply_join_dept` 控制组织内成员能否直接申请加入该部门（仅免审核时生效）。
-    pub async fn contact_dept_invite_audit(
+    pub async fn set_dept_invite_audit(
         &self,
         dept: i64,
         no_audit: bool,
@@ -1631,7 +1631,7 @@ impl DingTalkBot {
     /* ---------------- org 企业 ---------------- */
 
     /// 创建企业（dws `contact org create`）。写操作。
-    pub async fn contact_org_create(&self, org_name: &str, creator_username: &str) -> ApiResult {
+    pub async fn create_org(&self, org_name: &str, creator_username: &str) -> ApiResult {
         let args = if org_name.trim().is_empty() || creator_username.trim().is_empty() {
             Err(DtError::validation(
                 "--org-name 和 --creator-username 不能为空",
@@ -1643,7 +1643,7 @@ impl DingTalkBot {
     }
 
     /// 设置加入企业申请开关（dws `contact org invite-switch`）。写操作，返回更新后的邀请信息。
-    pub async fn contact_org_invite_switch(&self, o: OrgInviteSwitchOptions) -> ApiResult {
+    pub async fn set_org_invite_switch(&self, o: OrgInviteSwitchOptions) -> ApiResult {
         let mut a = Map::new();
         a.insert("open".into(), json!(o.open));
         for (k, v) in [
@@ -1664,7 +1664,7 @@ impl DingTalkBot {
     }
 
     /// 企业级申请免审核（dws `contact org invite-audit`）。写操作。`no_audit=true` → auditType=0。
-    pub async fn contact_org_invite_audit(&self, no_audit: bool) -> ApiResult {
+    pub async fn set_org_invite_audit(&self, no_audit: bool) -> ApiResult {
         self.contact_write(
             "orgInviteAudit",
             "set_org_apply_audit",
@@ -1674,14 +1674,14 @@ impl DingTalkBot {
     }
 
     /// 企业邀请信息：邀请链接、邀请码、开关状态、审核类型（dws `contact org invite-info`）。
-    pub async fn contact_org_invite_info(&self) -> ApiResult {
+    pub async fn get_org_invite_info(&self) -> ApiResult {
         self.read(P, "get_org_invite_info", json!({})).await
     }
 
     /// 企业已发出的邀请记录（dws `contact org invite-list`）。
     ///
     /// 返回原始 body，`result.hasMore/nextCursor` 剥离到 `meta.pagination`；dry_run 只返回预览。
-    pub async fn contact_org_invite_list(&self, o: OrgListOptions) -> ApiResult {
+    pub async fn list_org_invites(&self, o: OrgListOptions) -> ApiResult {
         self.contact_org_list(
             "list_team_invite",
             o,
@@ -1693,8 +1693,8 @@ impl DingTalkBot {
 
     /// 用户申请加入企业的记录（dws `contact org apply-list`）。服务端会把未读申请标记为已读。
     ///
-    /// 返回形状同 [`Self::contact_org_invite_list`]。
-    pub async fn contact_org_apply_list(&self, o: OrgListOptions) -> ApiResult {
+    /// 返回形状同 [`Self::list_org_invites`]。
+    pub async fn list_org_applications(&self, o: OrgListOptions) -> ApiResult {
         self.contact_org_list(
             "query_org_apply_list",
             o,
@@ -1749,7 +1749,7 @@ impl DingTalkBot {
     }
 
     /// 同意加入企业申请（dws `contact org apply-approve`）。写操作，`id` 来自 apply-list。
-    pub async fn contact_org_apply_approve(&self, id: i64) -> ApiResult {
+    pub async fn approve_org_application(&self, id: i64) -> ApiResult {
         self.contact_write(
             "orgApplyApprove",
             "approve_org_apply",
@@ -1759,21 +1759,21 @@ impl DingTalkBot {
     }
 
     /// 拒绝加入企业申请（dws `contact org apply-reject`）。写操作，`reason` 必填。
-    pub async fn contact_org_apply_reject(&self, id: i64, reason: &str) -> ApiResult {
+    pub async fn reject_org_application(&self, id: i64, reason: &str) -> ApiResult {
         let args = need(reason, "--reason 不能为空").map(|r| json!({ "id": id, "reason": r }));
         self.contact_write("orgApplyReject", "reject_org_apply", args)
             .await
     }
 
     /// 屏蔽加入企业申请（dws `contact org apply-block`）。高风险写操作，`reason` 必填。
-    pub async fn contact_org_apply_block(&self, id: i64, reason: &str) -> ApiResult {
+    pub async fn block_org_application(&self, id: i64, reason: &str) -> ApiResult {
         let args = need(reason, "--reason 不能为空").map(|r| json!({ "id": id, "reason": r }));
         self.contact_write("orgApplyBlock", "block_org_apply", args)
             .await
     }
 
     /// 删除加入企业申请（dws `contact org apply-remove`）。高风险写操作。
-    pub async fn contact_org_apply_remove(&self, id: i64) -> ApiResult {
+    pub async fn remove_org_application(&self, id: i64) -> ApiResult {
         self.contact_write(
             "orgApplyRemove",
             "remove_org_apply",
@@ -1785,7 +1785,7 @@ impl DingTalkBot {
     /* ---------------- account / exclusive-account ---------------- */
 
     /// 创建企业专属账号（dws `contact account create`）。写操作。
-    pub async fn contact_account_create(&self, o: AccountCreateOptions) -> ApiResult {
+    pub async fn create_account(&self, o: AccountCreateOptions) -> ApiResult {
         let args = (|| {
             let name = o.org_user_name.trim();
             let login = o.login_id.trim();
@@ -1816,7 +1816,7 @@ impl DingTalkBot {
     }
 
     /// 更新企业账号用户信息（dws `contact account update`）。写操作，至少一个修改项。
-    pub async fn contact_account_update(&self, o: AccountUpdateOptions) -> ApiResult {
+    pub async fn update_account(&self, o: AccountUpdateOptions) -> ApiResult {
         let args = (|| {
             let uid = need(&o.user_id, "--user-id 不能为空")?;
             let mut a = Map::new();
@@ -1846,12 +1846,12 @@ impl DingTalkBot {
     }
 
     /// 停用企业专属账号（dws `contact exclusive-account disable`）。写操作。
-    pub async fn contact_exclusive_account_disable(&self, staff_id: &str) -> ApiResult {
+    pub async fn disable_exclusive_account(&self, staff_id: &str) -> ApiResult {
         self.contact_account_status(staff_id, "disable").await
     }
 
     /// 启用企业专属账号（dws `contact exclusive-account enable`）。写操作。
-    pub async fn contact_exclusive_account_enable(&self, staff_id: &str) -> ApiResult {
+    pub async fn enable_exclusive_account(&self, staff_id: &str) -> ApiResult {
         self.contact_account_status(staff_id, "enable").await
     }
 
@@ -1877,12 +1877,12 @@ impl DingTalkBot {
     /* ---------------- ext-field 自定义成员字段 ---------------- */
 
     /// 列出企业自定义成员字段（dws `contact ext-field list`）。
-    pub async fn contact_ext_field_list(&self) -> ApiResult {
+    pub async fn list_ext_fields(&self) -> ApiResult {
         self.read(P, "get_org_ext_fields", json!({})).await
     }
 
     /// 创建自定义成员字段（dws `contact ext-field create`）。写操作。
-    pub async fn contact_ext_field_create(&self, name: &str) -> ApiResult {
+    pub async fn create_ext_field(&self, name: &str) -> ApiResult {
         let args = need(name, "--name 不能为空").map(
             |n| json!({ "orgEmpAttrModels": [{ "name": n, "orgSelfTag": 1, "newAdd": true }] }),
         );
@@ -1893,7 +1893,7 @@ impl DingTalkBot {
     /// 更新自定义字段的 clientDisplay / isSearch（dws `contact ext-field update`）。写操作。
     ///
     /// `org_self_tag`：1 企业个性化字段（默认），0 默认扩展字段。
-    pub async fn contact_ext_field_update(
+    pub async fn update_ext_field(
         &self,
         code: &str,
         org_self_tag: Option<i64>,
@@ -1909,7 +1909,7 @@ impl DingTalkBot {
     }
 
     /// 删除自定义成员字段（dws `contact ext-field delete`）。写操作。
-    pub async fn contact_ext_field_delete(
+    pub async fn delete_ext_field(
         &self,
         code: &str,
         org_self_tag: Option<i64>,
@@ -2065,7 +2065,7 @@ fn smart_whoami(data: &Value) -> DtResult<Value> {
     Ok(Value::Object(out))
 }
 
-impl DingTalkBot {
+impl crate::products::ContactApi<'_> {
     /// 一次严格读：调用 + 业务校验，返回 data 或错误（smart 命令串联多步时用）。
     async fn contact_step<T>(&self, tool: &str, args: Value, f: impl FnOnce(&Value) -> DtResult<T>) -> DtResult<T> {
         let r = self.read(P, tool, args).await;
@@ -2113,13 +2113,13 @@ impl DingTalkBot {
     }
 
     /// 我自己的通讯录资料（dws `contact +me`）：`{userId, name, mobile, email, org, dept}`。只读。
-    pub async fn contact_me(&self) -> ApiResult {
+    pub async fn get_my_profile(&self) -> ApiResult {
         let op = "contact/get_current_user_profile";
         done(op, self.contact_step("get_current_user_profile", json!({}), smart_whoami).await)
     }
 
     /// 按姓名查某人的完整资料（dws `contact +lookup`）：先唯一解析 userId，再取详情。返回 `{profile}`。只读。
-    pub async fn contact_lookup(&self, name: &str) -> ApiResult {
+    pub async fn lookup_user(&self, name: &str) -> ApiResult {
         let r = async {
             let uid = self.contact_resolve_name(name).await?;
             Ok(json!({ "profile": self.contact_user_profile(&uid).await? }))
@@ -2129,7 +2129,7 @@ impl DingTalkBot {
     }
 
     /// 按手机号查某人的完整资料（dws `contact +by-mobile`）。返回 `{profile}`；没人绑定该手机号时报错。只读。
-    pub async fn contact_by_mobile(&self, mobile: &str) -> ApiResult {
+    pub async fn lookup_user_by_mobile(&self, mobile: &str) -> ApiResult {
         let r = async {
             let Some(m) = normalize_mobile(mobile) else {
                 return Err(verr(
@@ -2166,7 +2166,7 @@ impl DingTalkBot {
     }
 
     /// 按姓名查某人主部门的详情（dws `contact +org`）。返回 `{department}`。只读。
-    pub async fn contact_org(&self, name: &str) -> ApiResult {
+    pub async fn get_user_main_dept(&self, name: &str) -> ApiResult {
         let r = async {
             let uid = self.contact_resolve_name(name).await?;
             let dept = smart_primary_dept(&self.contact_user_profile(&uid).await?)?;
@@ -2180,7 +2180,7 @@ impl DingTalkBot {
     }
 
     /// 按姓名列出某人主部门的直属成员，不含下级部门（dws `contact +team`）。返回 `{count, members}`。只读。
-    pub async fn contact_team(&self, name: &str) -> ApiResult {
+    pub async fn list_user_team_members(&self, name: &str) -> ApiResult {
         let r = async {
             let uid = self.contact_resolve_name(name).await?;
             let dept = smart_primary_dept(&self.contact_user_profile(&uid).await?)?;
@@ -2199,7 +2199,7 @@ impl DingTalkBot {
     ///
     /// 唯一命中返回 `{resolved: true, deptId, name}`；多个命中返回 `{resolved: false, count, candidates}`；
     /// 没有命中报错。
-    pub async fn contact_resolve_dept(&self, name: &str) -> ApiResult {
+    pub async fn resolve_dept(&self, name: &str) -> ApiResult {
         let r = async {
             if name.trim().is_empty() {
                 return Err(verr("empty_parameter", "--name 不能为空白"));
@@ -2223,7 +2223,7 @@ impl DingTalkBot {
 
     /// 按部门名列出部门直属成员（dws `contact +dept-members`）：部门名必须唯一命中，多个命中时列出候选。
     /// 返回 `{count, members}`。只读。
-    pub async fn contact_dept_members(&self, dept: &str) -> ApiResult {
+    pub async fn list_dept_members_by_name(&self, dept: &str) -> ApiResult {
         let r = async {
             let kw = dept.trim();
             if kw.is_empty() {
@@ -2238,7 +2238,7 @@ impl DingTalkBot {
                 _ => {
                     let labels: Vec<String> = c.iter().map(|(id, n)| format!("{n}({id})")).collect();
                     return Err(DtError::validation(format!(
-                        "{kw:?} 匹配到 {} 个部门：{}。请用更精确的部门名，或直接用 contact_list_dept_members(deptId)",
+                        "{kw:?} 匹配到 {} 个部门：{}。请用更精确的部门名，或直接用 contact().list_dept_members(deptId)",
                         c.len(),
                         labels.join("、")
                     )));

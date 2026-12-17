@@ -568,7 +568,7 @@ async fn at_me_flag_list_thread_replies_mget() {
         })
     });
     let r = b
-        .at_me_messages(AtMeOptions {
+        .list_at_me_messages(AtMeOptions {
             page_all: true,
             ..Default::default()
         })
@@ -578,12 +578,12 @@ async fn at_me_flag_list_thread_replies_mget() {
     assert_eq!(d["count"], 2);
     assert_eq!(d["messages"][0]["conversation"]["name"], "群A");
 
-    let r = b.flag_list(FlagListOptions::default()).await;
+    let r = b.list_flagged_messages(FlagListOptions::default()).await;
     assert!(r.ok, "{:?}", r.data);
     assert_eq!(r.data.unwrap()["items"][0]["message"]["text"], "x");
 
     let r = b
-        .thread_replies(ThreadRepliesOptions {
+        .list_thread_replies(ThreadRepliesOptions {
             message_id: Some("root".into()),
             ..Default::default()
         })
@@ -625,7 +625,7 @@ async fn recent_conversations_aggregates_pages() {
         })
     });
     let r = b
-        .recent_conversations(RecentConversationsOptions {
+        .list_recent_conversations(RecentConversationsOptions {
             page_delay_ms: Some(0),
             ..Default::default()
         })
@@ -649,7 +649,7 @@ async fn chat_list_filters_and_sorts() {
         ], "hasMore": false } }))
     });
     let r = b
-        .chat_list(ChatListOptions {
+        .list_chats(ChatListOptions {
             sort: Some("active_time".into()),
             ..Default::default()
         })
@@ -659,7 +659,7 @@ async fn chat_list_filters_and_sorts() {
     assert_eq!(d["count"], 2);
     assert_eq!(d["chats"][0]["openConversationId"], "g2");
     let r = b
-        .chat_list(ChatListOptions {
+        .list_chats(ChatListOptions {
             types: vec!["p2p".into()],
             ..Default::default()
         })
@@ -686,7 +686,7 @@ async fn top_conversations_with_detail_and_my_groups_type_filter() {
         })
     });
     let r = b
-        .top_conversations(TopConversationsOptions {
+        .list_top_conversations(TopConversationsOptions {
             conversation_type: Some("group".into()),
             ..Default::default()
         })
@@ -703,7 +703,7 @@ async fn top_conversations_with_detail_and_my_groups_type_filter() {
         1
     );
     let r = b
-        .my_groups(MyGroupsOptions {
+        .list_my_groups(MyGroupsOptions {
             group_type: Some("external".into()),
             ..Default::default()
         })
@@ -726,7 +726,7 @@ async fn chat_create_adds_bots_after_create() {
         })
     });
     let r = b
-        .chat_create(ChatCreateOptions {
+        .create_group(ChatCreateOptions {
             name: Some("新群".into()),
             users: vec!["u2".into()],
             bots: vec!["r1".into(), "r2".into()],
@@ -749,7 +749,7 @@ async fn chat_create_adds_bots_after_create() {
 async fn event_list_offline_returns_builtin_catalog() {
     let (b, _) = bot(false, |_, _| Ok(json!({})));
     let r = b
-        .event_list(EventListOptions {
+        .list_events(EventListOptions {
             category: Some("im".into()),
             ..Default::default()
         })
@@ -762,7 +762,7 @@ async fn event_list_offline_returns_builtin_catalog() {
         .iter()
         .any(|e| e["event_key"] == "user_im_message_receive_o2o" && e["constraints"].is_object()));
     let r = b
-        .event_list(EventListOptions {
+        .list_events(EventListOptions {
             category: Some("yida".into()),
             ..Default::default()
         })

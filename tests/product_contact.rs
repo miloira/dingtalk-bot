@@ -65,7 +65,7 @@ async fn list_followings_strict_and_filter() {
         Ok(json!({ "success": true, "result": { "models": [
             { "openDingTalkId": "o1", "name": "A" }, { "openDingtalkId": "o2" } ] } }))
     });
-    let r = b.contact_list_followings(None).await;
+    let r = b.contact().list_followings(None).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         last(&c),
@@ -75,9 +75,9 @@ async fn list_followings_strict_and_filter() {
         r.data.unwrap(),
         json!({ "count": 2, "followings": [{ "openDingTalkId": "o1" }, { "openDingTalkId": "o2" }] })
     );
-    let r = b.contact_list_followings(Some("o2")).await;
+    let r = b.contact().list_followings(Some("o2")).await;
     assert_eq!(r.data.unwrap()["count"], 1);
-    let r = b.contact_list_followings(Some("  ")).await;
+    let r = b.contact().list_followings(Some("  ")).await;
     assert!(!r.ok);
     assert_eq!(count(&c), 2);
 }
@@ -85,7 +85,7 @@ async fn list_followings_strict_and_filter() {
 #[tokio::test]
 async fn list_followings_rejects_missing_models() {
     let (b, _) = bot(false, |_, _| Ok(json!({ "success": true, "result": {} })));
-    let r = b.contact_list_followings(None).await;
+    let r = b.contact().list_followings(None).await;
     assert!(!r.ok);
     assert_eq!(r.error_code.as_deref(), Some("missing_collection"));
 }
@@ -97,7 +97,7 @@ async fn search_user_projects_users() {
             { "name": " 张三 ", "userId": "u1", "title": "", "extra": 1 },
             { "openDingTalkId": "o2", "flowerName": "花" } ] }))
     });
-    let r = b.contact_search_user("张三").await;
+    let r = b.contact().search_users("张三").await;
     assert_eq!(
         last(&c),
         (
@@ -110,7 +110,7 @@ async fn search_user_projects_users() {
         r.data.unwrap(),
         json!({ "count": 2, "users": [{ "name": "张三", "userId": "u1" }, { "flowerName": "花", "openDingTalkId": "o2" }] })
     );
-    assert!(!b.contact_search_user(" ").await.ok);
+    assert!(!b.contact().search_users(" ").await.ok);
 }
 
 #[tokio::test]
@@ -118,7 +118,7 @@ async fn search_user_rejects_conflicting_and_duplicate() {
     let (b, _) = bot(false, |_, _| {
         Ok(json!({ "success": true, "errorMsg": "boom", "result": [] }))
     });
-    let r = b.contact_search_user("x").await;
+    let r = b.contact().search_users("x").await;
     assert_eq!(
         r.error_code.as_deref(),
         Some("conflicting_failure_evidence")
@@ -126,7 +126,7 @@ async fn search_user_rejects_conflicting_and_duplicate() {
     let (b, _) = bot(false, |_, _| {
         Ok(json!({ "success": true, "result": [{ "userId": "u" }, { "userId": "u" }] }))
     });
-    let r = b.contact_search_user("x").await;
+    let r = b.contact().search_users("x").await;
     assert_eq!(r.error_code.as_deref(), Some("duplicate_stable_identity"));
 }
 
@@ -139,7 +139,7 @@ async fn search_mobile_normalizes_and_handles_no_match() {
             Ok(json!({ "success": true }))
         }
     });
-    let r = b.contact_search_mobile("+86 138-0013-8000").await;
+    let r = b.contact().search_user_by_mobile("+86 138-0013-8000").await;
     assert_eq!(
         last(&c),
         (
@@ -152,12 +152,12 @@ async fn search_mobile_normalizes_and_handles_no_match() {
         r.data.unwrap(),
         json!({ "count": 1, "users": [{ "userId": "u1", "name": "张三" }] })
     );
-    let r = b.contact_search_mobile("0013800138001").await;
+    let r = b.contact().search_user_by_mobile("0013800138001").await;
     assert_eq!(last(&c).2, json!({ "mobile": "13800138001" }));
     assert_eq!(r.data.unwrap(), json!({ "count": 0, "users": [] }));
-    let r = b.contact_search_mobile("12a45678").await;
+    let r = b.contact().search_user_by_mobile("12a45678").await;
     assert_eq!(r.error_code.as_deref(), Some("invalid_mobile"));
-    assert!(!b.contact_search_mobile("12345").await.ok);
+    assert!(!b.contact().search_user_by_mobile("12345").await.ok);
     assert_eq!(count(&c), 2);
 }
 
@@ -168,7 +168,7 @@ async fn list_roles_flattens_groups() {
             { "groupName": "默认", "labels": [{ "labelId": 11, "name": "管理员" }, { "labelId": null, "name": null }] },
             { "groupName": "财务", "labels": [{ "labelId": "12", "name": " 出纳 " }] } ] }))
     });
-    let r = b.contact_list_roles().await;
+    let r = b.contact().list_roles().await;
     assert_eq!(
         last(&c),
         ("contact".into(), "get_org_labels".into(), json!({}))
@@ -192,7 +192,7 @@ async fn list_role_members_and_dept_members() {
         Ok(json!({ "success": true, key: [
             { "userInfo": { "userId": "u1", "name": "A" } }, { "userInfo": { "userId": "u2" } } ] }))
     });
-    let r = b.contact_list_role_members("123").await;
+    let r = b.contact().list_role_members("123").await;
     assert_eq!(
         last(&c),
         (
@@ -206,11 +206,11 @@ async fn list_role_members_and_dept_members() {
         json!({ "count": 2, "members": [{ "userId": "u1", "name": "A" }, { "userId": "u2" }] })
     );
     assert_eq!(
-        b.contact_list_role_members("0").await.error_code.as_deref(),
+        b.contact().list_role_members("0").await.error_code.as_deref(),
         Some("invalid_parameter")
     );
 
-    let r = b.contact_list_dept_members(["1, 2", "3"]).await;
+    let r = b.contact().list_dept_members(["1, 2", "3"]).await;
     assert!(r.ok);
     assert_eq!(
         last(&c),
@@ -221,14 +221,14 @@ async fn list_role_members_and_dept_members() {
         )
     );
     assert_eq!(
-        b.contact_list_dept_members(["1", "1"])
+        b.contact().list_dept_members(["1", "1"])
             .await
             .error_code
             .as_deref(),
         Some("duplicate_parameter")
     );
     assert_eq!(
-        b.contact_list_dept_members(["x"])
+        b.contact().list_dept_members(["x"])
             .await
             .error_code
             .as_deref(),
@@ -244,7 +244,7 @@ async fn list_sub_depts() {
             json!({ "success": true, "result": [{ "deptId": 2, "deptName": "研发" }, { "deptId": 3.0 }] }),
         )
     });
-    let r = b.contact_list_sub_depts(1).await;
+    let r = b.contact().list_sub_depts(1).await;
     assert_eq!(
         last(&c),
         (
@@ -257,13 +257,13 @@ async fn list_sub_depts() {
         r.data.unwrap(),
         json!({ "count": 2, "depts": [{ "deptId": 2, "deptName": "研发" }, { "deptId": 3 }] })
     );
-    assert!(!b.contact_list_sub_depts(0).await.ok);
+    assert!(!b.contact().list_sub_depts(0).await.ok);
 }
 
 #[tokio::test]
 async fn roster_fields_and_roster() {
     let (b, c) = ok_bot();
-    assert!(b.contact_list_roster_fields().await.ok);
+    assert!(b.contact().list_roster_fields().await.ok);
     assert_eq!(
         last(&c),
         (
@@ -272,7 +272,7 @@ async fn roster_fields_and_roster() {
             json!({})
         )
     );
-    b.contact_get_roster(RosterOptions {
+    b.contact().get_roster(RosterOptions {
         staff_id: Some("s1".into()),
         fields: Some(vec!["a,b".into(), "c".into()]),
     })
@@ -285,7 +285,7 @@ async fn roster_fields_and_roster() {
             json!({ "staffId": "s1", "fieldCodeList": ["a", "b", "c"] })
         )
     );
-    b.contact_get_roster(RosterOptions::default()).await;
+    b.contact().get_roster(RosterOptions::default()).await;
     assert_eq!(last(&c).2, json!({}));
 }
 
@@ -297,7 +297,7 @@ async fn friend_list_pagination() {
             { "openDingTalkId": "o1", "userProfileModel": { "nick": "N" }, "alias": "A", "remark": "", "status": 1, "gmtCreate": 1700 } ] } }),
         )
     });
-    let r = b.contact_friend_list(FriendPageOptions::default()).await;
+    let r = b.contact().list_friends(FriendPageOptions::default()).await;
     assert_eq!(
         last(&c),
         (
@@ -324,7 +324,7 @@ async fn friend_list_pagination() {
         json!({ "endpoint_exhausted": false, "next_token": "40" })
     );
     let bad = b
-        .contact_friend_list(FriendPageOptions {
+        .contact().list_friends(FriendPageOptions {
             size: Some(101),
             ..Default::default()
         })
@@ -338,7 +338,7 @@ async fn friend_list_rejects_missing_has_more() {
     let (b, _) = bot(false, |_, _| {
         Ok(json!({ "success": true, "result": { "friendList": [] } }))
     });
-    let r = b.contact_friend_list(FriendPageOptions::default()).await;
+    let r = b.contact().list_friends(FriendPageOptions::default()).await;
     assert_eq!(r.error_code.as_deref(), Some("malformed_pagination"));
 }
 
@@ -351,7 +351,7 @@ async fn friend_request_list() {
         )
     });
     let r = b
-        .contact_friend_request_list(FriendPageOptions::default())
+        .contact().list_friend_requests(FriendPageOptions::default())
         .await;
     assert_eq!(
         last(&c),
@@ -371,7 +371,7 @@ async fn friend_request_list() {
         d["meta"]["pagination"],
         json!({ "endpoint_exhausted": true })
     );
-    b.contact_friend_request_list(FriendPageOptions {
+    b.contact().list_friend_requests(FriendPageOptions {
         cursor: Some(7),
         size: Some(50),
     })
@@ -383,7 +383,7 @@ async fn friend_request_list() {
 async fn friend_writes() {
     let (b, c) = ok_bot();
     assert!(
-        b.contact_friend_request_send(" o1 ", Some("我是 Bob"))
+        b.contact().send_friend_request(" o1 ", Some("我是 Bob"))
             .await
             .ok
     );
@@ -395,7 +395,7 @@ async fn friend_writes() {
             json!({ "destOpenDingtalkId": "o1", "remark": "我是 Bob" })
         )
     );
-    b.contact_friend_request_accept("o2", Some("Alice")).await;
+    b.contact().accept_friend_request("o2", Some("Alice")).await;
     assert_eq!(
         last(&c),
         (
@@ -404,7 +404,7 @@ async fn friend_writes() {
             json!({ "targetOpenDingtalkId": "o2", "alias": "Alice" })
         )
     );
-    b.contact_friend_request_reject("o3").await;
+    b.contact().reject_friend_request("o3").await;
     assert_eq!(
         last(&c),
         (
@@ -413,7 +413,7 @@ async fn friend_writes() {
             json!({ "targetOpenDingtalkId": "o3" })
         )
     );
-    b.contact_friend_remove("o4").await;
+    b.contact().remove_friend("o4").await;
     assert_eq!(
         last(&c),
         (
@@ -422,20 +422,20 @@ async fn friend_writes() {
             json!({ "targetOpenDingtalkId": "o4" })
         )
     );
-    assert!(!b.contact_friend_remove(" ").await.ok);
+    assert!(!b.contact().remove_friend(" ").await.ok);
     assert_eq!(count(&c), 4);
 }
 
 #[tokio::test]
 async fn writes_respect_dry_run() {
     let (b, c) = bot(true, |_, _| Ok(json!({ "success": true })));
-    let r = b.contact_friend_request_send("o1", None).await;
+    let r = b.contact().send_friend_request("o1", None).await;
     assert!(r.ok && r.dry_run);
     assert_eq!(r.arguments.unwrap(), json!({ "destOpenDingtalkId": "o1" }));
-    let r = b.contact_org_invite_list(OrgListOptions::default()).await;
+    let r = b.contact().list_org_invites(OrgListOptions::default()).await;
     assert!(r.dry_run);
     assert_eq!(r.data.unwrap()["tool"], "list_team_invite");
-    let r = b.contact_get_open_dingtalk_id("13800138000").await;
+    let r = b.contact().get_open_dingtalk_id("13800138000").await;
     assert!(r.dry_run);
     assert_eq!(count(&c), 0);
 }
@@ -445,7 +445,7 @@ async fn writes_respect_dry_run() {
 #[tokio::test]
 async fn user_reads() {
     let (b, c) = ok_bot();
-    b.contact_get_self().await;
+    b.contact().get_current_user().await;
     assert_eq!(
         last(&c),
         (
@@ -454,7 +454,7 @@ async fn user_reads() {
             json!({})
         )
     );
-    b.contact_user_by_dingtalk_id(" zhangsan ").await;
+    b.contact().get_user_by_dingtalk_id(" zhangsan ").await;
     assert_eq!(
         last(&c),
         (
@@ -463,7 +463,7 @@ async fn user_reads() {
             json!({ "dingtalk_id": "zhangsan" })
         )
     );
-    b.contact_user_by_open_dingtalk_id("od1").await;
+    b.contact().get_user_by_open_dingtalk_id("od1").await;
     assert_eq!(
         last(&c),
         (
@@ -472,7 +472,7 @@ async fn user_reads() {
             json!({ "open_dingtalk_id": "od1" })
         )
     );
-    b.contact_get_open_dingtalk_id("13800138000").await;
+    b.contact().get_open_dingtalk_id("13800138000").await;
     assert_eq!(
         last(&c),
         (
@@ -481,7 +481,7 @@ async fn user_reads() {
             json!({ "keyword": "13800138000" })
         )
     );
-    b.contact_get_users(["u1, 'u2'", "u3"]).await;
+    b.contact().get_users(["u1, 'u2'", "u3"]).await;
     assert_eq!(
         last(&c),
         (
@@ -490,15 +490,15 @@ async fn user_reads() {
             json!({ "user_id_list": ["u1", "u2", "u3"] })
         )
     );
-    assert!(!b.contact_get_users(["me"]).await.ok);
-    assert!(!b.contact_user_by_dingtalk_id(" ").await.ok);
+    assert!(!b.contact().get_users(["me"]).await.ok);
+    assert!(!b.contact().get_user_by_dingtalk_id(" ").await.ok);
     assert_eq!(count(&c), 5);
 }
 
 #[tokio::test]
 async fn user_writes() {
     let (b, c) = ok_bot();
-    b.contact_user_invite("张三", "138", None).await;
+    b.contact().invite_user("张三", "138", None).await;
     assert_eq!(
         last(&c),
         (
@@ -507,10 +507,10 @@ async fn user_writes() {
             json!({ "orgUserName": "张三", "orgUserMobile": "138", "depts": null })
         )
     );
-    b.contact_user_invite("张三", "138", Some(vec![json!({ "deptId": 1 })]))
+    b.contact().invite_user("张三", "138", Some(vec![json!({ "deptId": 1 })]))
         .await;
     assert_eq!(last(&c).2["depts"], json!([{ "deptId": 1 }]));
-    b.contact_user_update(UserUpdateOptions {
+    b.contact().update_user(UserUpdateOptions {
         user_id: "u1".into(),
         org_user_name: Some("张三三".into()),
         master_user_id: Some("  ".into()),
@@ -526,14 +526,14 @@ async fn user_writes() {
         )
     );
     assert!(
-        !b.contact_user_update(UserUpdateOptions {
+        !b.contact().update_user(UserUpdateOptions {
             user_id: "u1".into(),
             ..Default::default()
         })
         .await
         .ok
     );
-    b.contact_user_update_self(Some("昵称"), None).await;
+    b.contact().update_my_profile(Some("昵称"), None).await;
     assert_eq!(
         last(&c),
         (
@@ -542,8 +542,8 @@ async fn user_writes() {
             json!({ "nick": "昵称" })
         )
     );
-    assert!(!b.contact_user_update_self(None, Some(" ")).await.ok);
-    b.contact_user_update_ownness("u1", "居家办公中").await;
+    assert!(!b.contact().update_my_profile(None, Some(" ")).await.ok);
+    b.contact().update_user_status("u1", "居家办公中").await;
     assert_eq!(
         last(&c),
         (
@@ -558,7 +558,7 @@ async fn user_writes() {
 #[tokio::test]
 async fn dismission_search() {
     let (b, c) = ok_bot();
-    b.contact_dismission_search(DismissionSearchOptions {
+    b.contact().list_dismissed_users(DismissionSearchOptions {
         name: Some("张三".into()),
         start: Some("2026-01-01".into()),
         end: Some("2026-03-31".into()),
@@ -578,7 +578,7 @@ async fn dismission_search() {
             "depts": [1, 2], "hideRetirement": false }, "pageNum": 1, "pageSize": 20 })
     );
     let r = b
-        .contact_dismission_search(DismissionSearchOptions {
+        .contact().list_dismissed_users(DismissionSearchOptions {
             start: Some("2026-01-01".into()),
             ..Default::default()
         })
@@ -592,7 +592,7 @@ async fn dismission_search() {
 #[tokio::test]
 async fn label_commands() {
     let (b, c) = ok_bot();
-    b.contact_label_get(["管理员,财务"]).await;
+    b.contact().get_label(["管理员,财务"]).await;
     assert_eq!(
         last(&c),
         (
@@ -601,7 +601,7 @@ async fn label_commands() {
             json!({ "labelNames": ["管理员", "财务"] })
         )
     );
-    b.contact_label_create("管理员", "role", Some(12)).await;
+    b.contact().create_label("管理员", "role", Some(12)).await;
     assert_eq!(
         last(&c),
         (
@@ -610,14 +610,14 @@ async fn label_commands() {
             json!({ "parentId": 12, "labelModel": { "name": "管理员" } })
         )
     );
-    b.contact_label_create("管理层", "group", None).await;
+    b.contact().create_label("管理层", "group", None).await;
     assert_eq!(last(&c).2["parentId"], -1);
     let before = count(&c);
-    assert!(!b.contact_label_create("x", "role", None).await.ok);
-    assert!(!b.contact_label_create("x", "group", Some(1)).await.ok);
-    assert!(!b.contact_label_create("x", "tag", None).await.ok);
+    assert!(!b.contact().create_label("x", "role", None).await.ok);
+    assert!(!b.contact().create_label("x", "group", Some(1)).await.ok);
+    assert!(!b.contact().create_label("x", "tag", None).await.ok);
     assert_eq!(count(&c), before);
-    b.contact_label_update(5, "新名").await;
+    b.contact().update_label(5, "新名").await;
     assert_eq!(
         last(&c),
         (
@@ -626,12 +626,12 @@ async fn label_commands() {
             json!({ "labelId": 5, "label": { "name": "新名" } })
         )
     );
-    b.contact_label_delete(5).await;
+    b.contact().delete_label(5).await;
     assert_eq!(
         last(&c),
         ("contact".into(), "delete_label".into(), json!({ "id": 5 }))
     );
-    b.contact_label_add_members(&[1, 2], ["u1,u2"]).await;
+    b.contact().add_label_members(&[1, 2], ["u1,u2"]).await;
     assert_eq!(
         last(&c),
         (
@@ -640,7 +640,7 @@ async fn label_commands() {
             json!({ "labelIds": [1, 2], "staffIds": ["u1", "u2"] })
         )
     );
-    b.contact_label_remove_members(&[1], ["u1"]).await;
+    b.contact().remove_label_members(&[1], ["u1"]).await;
     assert_eq!(
         last(&c),
         (
@@ -649,7 +649,7 @@ async fn label_commands() {
             json!({ "labelIds": [1], "staffIds": ["u1"] })
         )
     );
-    b.contact_label_update_member_scope("u1", 9, &[1, 2]).await;
+    b.contact().update_label_member_scope("u1", 9, &[1, 2]).await;
     assert_eq!(
         last(&c),
         (
@@ -665,7 +665,7 @@ async fn label_commands() {
 #[tokio::test]
 async fn dept_commands() {
     let (b, c) = ok_bot();
-    b.contact_dept_search("技术部").await;
+    b.contact().search_depts("技术部").await;
     assert_eq!(
         last(&c),
         (
@@ -674,7 +674,7 @@ async fn dept_commands() {
             json!({ "query": "技术部" })
         )
     );
-    b.contact_dept_get_info(12).await;
+    b.contact().get_dept_info(12).await;
     assert_eq!(
         last(&c),
         (
@@ -683,7 +683,7 @@ async fn dept_commands() {
             json!({ "deptId": 12 })
         )
     );
-    b.contact_dept_create(DeptCreateOptions {
+    b.contact().create_dept(DeptCreateOptions {
         name: "新部门".into(),
         create_dept_group: Some(false),
         parent: Some(3),
@@ -698,14 +698,14 @@ async fn dept_commands() {
         )
     );
     assert!(
-        !b.contact_dept_create(DeptCreateOptions {
+        !b.contact().create_dept(DeptCreateOptions {
             name: "x".into(),
             ..Default::default()
         })
         .await
         .ok
     );
-    b.contact_dept_update(12, "改名", None).await;
+    b.contact().update_dept(12, "改名", None).await;
     assert_eq!(
         last(&c),
         (
@@ -714,7 +714,7 @@ async fn dept_commands() {
             json!({ "deptId": 12, "deptName": "改名" })
         )
     );
-    b.contact_dept_invite_audit(12, true, Some(true)).await;
+    b.contact().set_dept_invite_audit(12, true, Some(true)).await;
     assert_eq!(
         last(&c),
         (
@@ -730,7 +730,7 @@ async fn dept_commands() {
 #[tokio::test]
 async fn org_commands() {
     let (b, c) = ok_bot();
-    b.contact_org_create("我的企业", "张三").await;
+    b.contact().create_org("我的企业", "张三").await;
     assert_eq!(
         last(&c),
         (
@@ -739,7 +739,7 @@ async fn org_commands() {
             json!({ "orgName": "我的企业", "creatorUsername": "张三" })
         )
     );
-    b.contact_org_invite_switch(OrgInviteSwitchOptions {
+    b.contact().set_org_invite_switch(OrgInviteSwitchOptions {
         open: true,
         link_invite: Some(false),
         ..Default::default()
@@ -753,7 +753,7 @@ async fn org_commands() {
             json!({ "open": true, "linkInviteSwitch": false })
         )
     );
-    b.contact_org_invite_audit(false).await;
+    b.contact().set_org_invite_audit(false).await;
     assert_eq!(
         last(&c),
         (
@@ -762,12 +762,12 @@ async fn org_commands() {
             json!({ "auditType": 1 })
         )
     );
-    b.contact_org_invite_info().await;
+    b.contact().get_org_invite_info().await;
     assert_eq!(
         last(&c),
         ("contact".into(), "get_org_invite_info".into(), json!({}))
     );
-    b.contact_org_apply_approve(7).await;
+    b.contact().approve_org_application(7).await;
     assert_eq!(
         last(&c),
         (
@@ -776,7 +776,7 @@ async fn org_commands() {
             json!({ "id": 7 })
         )
     );
-    b.contact_org_apply_reject(7, "不符合").await;
+    b.contact().reject_org_application(7, "不符合").await;
     assert_eq!(
         last(&c),
         (
@@ -785,7 +785,7 @@ async fn org_commands() {
             json!({ "id": 7, "reason": "不符合" })
         )
     );
-    b.contact_org_apply_block(8, "骚扰").await;
+    b.contact().block_org_application(8, "骚扰").await;
     assert_eq!(
         last(&c),
         (
@@ -794,7 +794,7 @@ async fn org_commands() {
             json!({ "id": 8, "reason": "骚扰" })
         )
     );
-    b.contact_org_apply_remove(9).await;
+    b.contact().remove_org_application(9).await;
     assert_eq!(
         last(&c),
         (
@@ -803,7 +803,7 @@ async fn org_commands() {
             json!({ "id": 9 })
         )
     );
-    assert!(!b.contact_org_apply_reject(7, " ").await.ok);
+    assert!(!b.contact().reject_org_application(7, " ").await.ok);
 }
 
 #[tokio::test]
@@ -814,7 +814,7 @@ async fn org_lists_project_pagination() {
         )
     });
     let r = b
-        .contact_org_apply_list(OrgListOptions {
+        .contact().list_org_applications(OrgListOptions {
             status: Some(0),
             size: Some(50),
             cursor: Some(10),
@@ -834,7 +834,7 @@ async fn org_lists_project_pagination() {
         d["meta"]["pagination"],
         json!({ "endpoint_exhausted": false, "next_token": "20" })
     );
-    b.contact_org_invite_list(OrgListOptions::default()).await;
+    b.contact().list_org_invites(OrgListOptions::default()).await;
     assert_eq!(
         last(&c),
         (
@@ -844,7 +844,7 @@ async fn org_lists_project_pagination() {
         )
     );
     assert!(
-        !b.contact_org_invite_list(OrgListOptions {
+        !b.contact().list_org_invites(OrgListOptions {
             status: Some(0),
             ..Default::default()
         })
@@ -854,7 +854,7 @@ async fn org_lists_project_pagination() {
     let (b, _) = bot(false, |_, _| {
         Ok(json!({ "success": true, "result": { "hasMore": true } }))
     });
-    let r = b.contact_org_invite_list(OrgListOptions::default()).await;
+    let r = b.contact().list_org_invites(OrgListOptions::default()).await;
     assert_eq!(r.error_code.as_deref(), Some("pagination_inconsistent"));
 }
 
@@ -863,7 +863,7 @@ async fn org_lists_project_pagination() {
 #[tokio::test]
 async fn account_commands() {
     let (b, c) = ok_bot();
-    b.contact_account_create(AccountCreateOptions {
+    b.contact().create_account(AccountCreateOptions {
         org_user_name: "张三".into(),
         login_id: "zs001".into(),
         email: Some("a@b.c".into()),
@@ -880,7 +880,7 @@ async fn account_commands() {
             json!({ "orgUserName": "张三", "loginId": "zs001", "sendPwdViaSms": true, "email": "a@b.c", "deptIds": [1, 2] })
         )
     );
-    b.contact_account_update(AccountUpdateOptions {
+    b.contact().update_account(AccountUpdateOptions {
         user_id: "u1".into(),
         nick: Some("N".into()),
         depts: Some(vec![json!({ "deptId": 1 })]),
@@ -895,7 +895,7 @@ async fn account_commands() {
             json!({ "userId": "u1", "depts": [{ "deptId": 1 }], "nick": "N" })
         )
     );
-    b.contact_exclusive_account_disable("u1").await;
+    b.contact().disable_exclusive_account("u1").await;
     assert_eq!(
         last(&c),
         (
@@ -904,19 +904,19 @@ async fn account_commands() {
             json!({ "uesrId": "u1", "status": "disable" })
         )
     );
-    b.contact_exclusive_account_enable("u1").await;
+    b.contact().enable_exclusive_account("u1").await;
     assert_eq!(last(&c).2, json!({ "uesrId": "u1", "status": "enable" }));
 }
 
 #[tokio::test]
 async fn ext_field_commands() {
     let (b, c) = ok_bot();
-    b.contact_ext_field_list().await;
+    b.contact().list_ext_fields().await;
     assert_eq!(
         last(&c),
         ("contact".into(), "get_org_ext_fields".into(), json!({}))
     );
-    b.contact_ext_field_create("职级").await;
+    b.contact().create_ext_field("职级").await;
     assert_eq!(
         last(&c),
         (
@@ -925,7 +925,7 @@ async fn ext_field_commands() {
             json!({ "orgEmpAttrModels": [{ "name": "职级", "orgSelfTag": 1, "newAdd": true }] })
         )
     );
-    b.contact_ext_field_update("rank", Some(0), true, false)
+    b.contact().update_ext_field("rank", Some(0), true, false)
         .await;
     assert_eq!(
         last(&c),
@@ -935,7 +935,7 @@ async fn ext_field_commands() {
             json!({ "orgEmpAttrModels": [{ "code": "rank", "orgSelfTag": 0, "clientDisplay": true, "isSearch": false }] })
         )
     );
-    b.contact_ext_field_delete("rank", None).await;
+    b.contact().delete_ext_field("rank", None).await;
     assert_eq!(
         last(&c),
         (

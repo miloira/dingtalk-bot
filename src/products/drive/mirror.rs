@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 
 use super::common::*;
 use super::transfer::{self, DriveUpload};
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::files;
 use crate::dingtalk::{DtError, DtResult};
 
@@ -419,7 +419,7 @@ fn mirror_result(op: &str, data: Value, failed: i64, what: &str) -> ApiResult {
     finish(op, Ok(data))
 }
 
-impl DingTalkBot {
+impl crate::products::DriveApi<'_> {
     /// dws `walkRemoteForPush` / `walkRemoteDir`：递归 `drive/list_files`（每页 50，最多 64 层）。
     async fn remote_tree(&self, space: &str, root: &str) -> DtResult<Remote> {
         let mut r = Remote {
@@ -532,7 +532,7 @@ impl DingTalkBot {
     /// 比较本地文件夹与钉盘文件夹（dws `drive status`）。只读。
     /// 返回 `{detection: exact|quick, new_local, new_remote, modified, unchanged, unknown}`（每项 `{rel_path}`）；
     /// exact 模式比较 MD5，远端没有 md5 归入 unknown。
-    pub async fn drive_status(&self, o: DriveStatusOptions) -> ApiResult {
+    pub async fn compare_folder(&self, o: DriveStatusOptions) -> ApiResult {
         const OP: &str = "drive/list_files";
         let r = async {
             let remote_id = required(&o.remote_folder, "remote-folder")?;
@@ -647,7 +647,7 @@ impl DingTalkBot {
     /// 把钉盘文件夹拉取到本地（dws `drive pull`）。`if_exists`：skip（默认）| smart | overwrite。
     /// 返回 `{summary: {downloaded, skipped, failed}, items: [{rel_path, action, error?}]}`；有失败时 `ok=false`。
     /// dry_run 时只读远端并返回 `{dry_run, executed:false, preview_kind:plan, operation, if_exists, plan}`。
-    pub async fn drive_pull(&self, o: DriveMirrorOptions) -> ApiResult {
+    pub async fn pull_folder(&self, o: DriveMirrorOptions) -> ApiResult {
         const OP: &str = "drive/download_file";
         let pre = async {
             let mode = validate_mode(
@@ -827,7 +827,7 @@ impl DingTalkBot {
     /// 把本地文件夹推送到钉盘文件夹（dws `drive push`）。`if_exists`：skip（默认）| smart | overwrite。
     /// 先创建缺失的远端目录，再逐个上传。返回 `{summary: {uploaded, skipped, failed, aborted}, items}`；
     /// items 的 action：uploaded / overwritten / skipped / folder_created / failed。dry_run 返回 planned_* 计划。
-    pub async fn drive_push(&self, o: DriveMirrorOptions) -> ApiResult {
+    pub async fn push_folder(&self, o: DriveMirrorOptions) -> ApiResult {
         const OP: &str = "drive/commit_upload";
         let pre = async {
             let mode = validate_mode(
@@ -1060,7 +1060,7 @@ impl DingTalkBot {
     /// 两侧都改了的按 `on_conflict`：skip（默认，两边都保留）| remote-wins | local-wins |
     /// keep-both（本地改名 `name.conflict-<id后8位>.ext` 后拉取远端）。
     /// 返回 `{detection, diff, summary: {pulled, pushed, skipped, failed}, items: [{rel_path, action, direction, error?}]}`。
-    pub async fn drive_sync(&self, o: DriveSyncOptions) -> ApiResult {
+    pub async fn sync_folder(&self, o: DriveSyncOptions) -> ApiResult {
         const OP: &str = "drive/list_files";
         let pre = async {
             let mode = validate_mode(

@@ -161,23 +161,23 @@ async fn http_server(body: &'static [u8]) -> (String, Arc<Mutex<Vec<(String, Str
 #[tokio::test]
 async fn mailbox_list_profile_shared() {
     let (b, c) = ok_bot();
-    assert!(b.mail_mailbox_list().await.ok);
+    assert!(b.mail().list_mailboxes().await.ok);
     assert_eq!(only(&c, "list_user_mailboxes"), json!({}));
     clear(&c);
 
-    assert!(b.mail_mailbox_profile(" a@x.com ").await.ok);
+    assert!(b.mail().get_mailbox_profile(" a@x.com ").await.ok);
     assert_eq!(
         only(&c, "get_mailbox_profile"),
         json!({ "email": "a@x.com" })
     );
     clear(&c);
-    let r = b.mail_mailbox_profile(" ").await;
+    let r = b.mail().get_mailbox_profile(" ").await;
     assert!(!r.ok && tools(&c).is_empty());
 
-    assert!(b.mail_shared_with_me(None, None).await.ok);
+    assert!(b.mail().list_shared_mailboxes(None, None).await.ok);
     assert_eq!(only(&c, "list_shared_with_me"), json!({}));
     clear(&c);
-    b.mail_shared_with_me(Some(20), Some(0)).await;
+    b.mail().list_shared_mailboxes(Some(20), Some(0)).await;
     assert_eq!(
         only(&c, "list_shared_with_me"),
         json!({ "limit": 20, "offset": 0 })
@@ -189,27 +189,27 @@ async fn mailbox_list_profile_shared() {
 #[tokio::test]
 async fn message_search_and_list() {
     let (b, c) = ok_bot();
-    b.mail_message_search("a@x.com", "subject:周报", None, None)
+    b.mail().search_mail_ids("a@x.com", "subject:周报", None, None)
         .await;
     assert_eq!(
         only(&c, "search_emails"),
         json!({ "email": "a@x.com", "query": "subject:周报", "size": "20" })
     );
     clear(&c);
-    b.mail_message_search("a@x.com", "isRead:false", Some(5), Some("c1"))
+    b.mail().search_mail_ids("a@x.com", "isRead:false", Some(5), Some("c1"))
         .await;
     assert_eq!(
         only(&c, "search_emails"),
         json!({ "email": "a@x.com", "query": "isRead:false", "size": "5", "cursor": "c1" })
     );
     clear(&c);
-    assert!(!b.mail_message_search("a@x.com", " ", None, None).await.ok);
+    assert!(!b.mail().search_mail_ids("a@x.com", " ", None, None).await.ok);
     assert!(tools(&c).is_empty());
 
-    b.mail_message_list("a@x.com", None, None, None).await;
+    b.mail().list_mails("a@x.com", None, None, None).await;
     assert_eq!(arg(&c, "search_emails", 0)["query"], "folderId:2");
     clear(&c);
-    b.mail_message_list("a@x.com", Some("1"), Some(50), None)
+    b.mail().list_mails("a@x.com", Some("1"), Some(50), None)
         .await;
     assert_eq!(
         only(&c, "search_emails"),
@@ -234,7 +234,7 @@ fn message_bot() -> (DingTalkBot, Calls) {
 #[tokio::test]
 async fn message_get_resolves_mailbox_and_checks_identity() {
     let (b, c) = message_bot();
-    let r = b.mail_message("m1", Some("a@x.com")).await;
+    let r = b.mail().get_mail("m1", Some("a@x.com")).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         only(&c, "get_email_by_message_id"),
@@ -244,7 +244,7 @@ async fn message_get_resolves_mailbox_and_checks_identity() {
     clear(&c);
 
     // 省略 email：先取当前身份第一个邮箱
-    let r = b.mail_message("m2", None).await;
+    let r = b.mail().get_mail("m2", None).await;
     assert!(r.ok);
     assert_eq!(
         tools(&c),
@@ -253,7 +253,7 @@ async fn message_get_resolves_mailbox_and_checks_identity() {
     assert_eq!(arg(&c, "get_email_by_message_id", 0)["email"], "me@x.com");
     clear(&c);
 
-    let r = b.mail_message("bad", Some("a@x.com")).await;
+    let r = b.mail().get_mail("bad", Some("a@x.com")).await;
     assert!(!r.ok);
     assert_eq!(r.error_code.as_deref(), Some("identity_mismatch"));
 }
@@ -262,12 +262,12 @@ async fn message_get_resolves_mailbox_and_checks_identity() {
 async fn messages_and_batch_get() {
     let (b, c) = message_bot();
     assert!(
-        !b.mail_messages(Vec::<String>::new(), Some("a@x.com"))
+        !b.mail().get_mails(Vec::<String>::new(), Some("a@x.com"))
             .await
             .ok
     );
     assert!(tools(&c).is_empty());
-    let r = b.mail_messages(["m1", "m2"], Some("a@x.com")).await;
+    let r = b.mail().get_mails(["m1", "m2"], Some("a@x.com")).await;
     assert!(r.ok);
     assert_eq!(r.data.unwrap()["count"], 2);
     assert_eq!(
@@ -277,9 +277,9 @@ async fn messages_and_batch_get() {
     clear(&c);
 
     let many: Vec<String> = (0..21).map(|i| format!("m{i}")).collect();
-    assert!(!b.mail_batch_get("a@x.com", many).await.ok);
+    assert!(!b.mail().batch_get_mails("a@x.com", many).await.ok);
     assert!(tools(&c).is_empty());
-    let r = b.mail_batch_get("a@x.com", ["m1, m2"]).await;
+    let r = b.mail().batch_get_mails("a@x.com", ["m1, m2"]).await;
     assert!(r.ok);
     let d = r.data.unwrap();
     assert_eq!(d["email"], "a@x.com");
@@ -293,7 +293,7 @@ async fn messages_and_batch_get() {
 #[tokio::test]
 async fn verify_by_internet_message_id() {
     let (b, c) = ok_bot();
-    b.mail_verify("a@x.com", "<abc@x>").await;
+    b.mail().verify_mail("a@x.com", "<abc@x>").await;
     assert_eq!(
         only(&c, "get_email_by_internet_message_id"),
         json!({ "email": "a@x.com", "internetMessageId": "<abc@x>" })
@@ -310,7 +310,7 @@ async fn export_writes_eml() {
         "export_message_mime" => Ok(json!({ "result": { "emlContent": "From: a\r\n\r\nhi" } })),
         _ => unreachable!(),
     });
-    let r = b.mail_export("a@x.com", "m1", None, false).await;
+    let r = b.mail().export_mail("a@x.com", "m1", None, false).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         tools(&c),
@@ -326,15 +326,15 @@ async fn export_writes_eml() {
     );
     // 同名文件且不覆盖 → 失败；overwrite=true 成功
     assert!(
-        !b.mail_export("a@x.com", "m1", Some("周报_1"), false)
+        !b.mail().export_mail("a@x.com", "m1", Some("周报_1"), false)
             .await
             .ok
     );
-    let r = b.mail_export("a@x.com", "m1", Some("周报_1"), true).await;
+    let r = b.mail().export_mail("a@x.com", "m1", Some("周报_1"), true).await;
     assert!(r.ok, "{:?}", r.error);
 
     let (b, c) = bot_in(dir, true, |_, _| unreachable!());
-    let r = b.mail_export("a@x.com", "m1", None, false).await;
+    let r = b.mail().export_mail("a@x.com", "m1", None, false).await;
     assert!(r.ok && r.dry_run);
     assert!(tools(&c).is_empty());
 }
@@ -345,7 +345,7 @@ async fn export_writes_eml() {
 async fn send_without_attachments() {
     let (b, c) = ok_bot();
     let r = b
-        .mail_send(MailSendOptions {
+        .mail().send_mail(MailSendOptions {
             from: "me@x.com".into(),
             to: vec!["a@x.com, b@x.com".into()],
             cc: vec!["c@x.com".into()],
@@ -362,7 +362,7 @@ async fn send_without_attachments() {
     );
     clear(&c);
     let r = b
-        .mail_send(MailSendOptions {
+        .mail().send_mail(MailSendOptions {
             from: "me@x.com".into(),
             to: vec![" , ".into()],
             subject: "Hi".into(),
@@ -389,7 +389,7 @@ async fn send_with_attachments_uploads_then_sends_draft() {
         t => panic!("unexpected {t}"),
     });
     let r = b
-        .mail_send(MailSendOptions {
+        .mail().send_mail(MailSendOptions {
             from: "me@x.com".into(),
             to: vec!["a@x.com".into()],
             subject: "Hi".into(),
@@ -439,7 +439,7 @@ async fn send_with_attachments_uploads_then_sends_draft() {
     // 内联附件不是图片 → 本地校验失败，不调用
     let (b, c) = bot_in(dir.clone(), false, |_, _| unreachable!());
     let r = b
-        .mail_send(MailSendOptions {
+        .mail().send_mail(MailSendOptions {
             from: "me@x.com".into(),
             to: vec!["a@x.com".into()],
             subject: "Hi".into(),
@@ -453,7 +453,7 @@ async fn send_with_attachments_uploads_then_sends_draft() {
     // dry_run：只做本地校验，返回计划
     let (b, c) = bot_in(dir, true, |_, _| unreachable!());
     let r = b
-        .mail_send(MailSendOptions {
+        .mail().send_mail(MailSendOptions {
             from: "me@x.com".into(),
             to: vec!["a@x.com".into()],
             subject: "Hi".into(),
@@ -492,7 +492,7 @@ async fn reply_reply_all_forward() {
         content: Some("ok".into()),
         ..Default::default()
     };
-    assert!(b.mail_reply(o.clone()).await.ok);
+    assert!(b.mail().reply_mail(o.clone()).await.ok);
     assert_eq!(
         tools(&c),
         ["list_user_mailboxes", "create_reply_draft", "send_draft"]
@@ -507,13 +507,13 @@ async fn reply_reply_all_forward() {
     );
     clear(&c);
 
-    assert!(b.mail_reply_all(o.clone()).await.ok);
+    assert!(b.mail().reply_all_mail(o.clone()).await.ok);
     assert_eq!(
         arg(&c, "create_replyall_draft", 0)["toRecipients"],
         json!(["a@x.com", "b@x.com"])
     );
     clear(&c);
-    assert!(b.mail_forward(o).await.ok);
+    assert!(b.mail().forward_mail(o).await.ok);
     assert_eq!(
         arg(&c, "create_forward_draft", 0)["toRecipients"],
         json!(["a@x.com", "b@x.com"])
@@ -522,7 +522,7 @@ async fn reply_reply_all_forward() {
     clear(&c);
 
     let r = b
-        .mail_reply(MailReplyOptions {
+        .mail().reply_mail(MailReplyOptions {
             from: "me@x.com".into(),
             ..Default::default()
         })
@@ -535,26 +535,26 @@ async fn reply_reply_all_forward() {
 #[tokio::test]
 async fn message_batch_ops() {
     let (b, c) = ok_bot();
-    b.mail_batch_move("a@x.com", ["m1,m2"], "7").await;
+    b.mail().batch_move_mails("a@x.com", ["m1,m2"], "7").await;
     assert_eq!(
         only(&c, "batch_move_message"),
         json!({ "email": "a@x.com", "ids": ["m1", "m2"], "destinationFolderId": "7" })
     );
     clear(&c);
-    b.mail_batch_delete("a@x.com", ["m1"]).await;
+    b.mail().batch_delete_mails("a@x.com", ["m1"]).await;
     assert_eq!(
         only(&c, "batch_delete_message"),
         json!({ "email": "a@x.com", "ids": ["m1"] })
     );
     clear(&c);
-    b.mail_batch_update("a@x.com", ["m1"], "addTags", ["t1, t2"])
+    b.mail().batch_update_mails("a@x.com", ["m1"], "addTags", ["t1, t2"])
         .await;
     assert_eq!(
         only(&c, "batch_update_message"),
         json!({ "email": "a@x.com", "ids": ["m1"], "action": "addTags", "tags": ["t1", "t2"] })
     );
     clear(&c);
-    b.mail_batch_update("a@x.com", ["m1"], "markRead", Vec::<String>::new())
+    b.mail().batch_update_mails("a@x.com", ["m1"], "markRead", Vec::<String>::new())
         .await;
     assert_eq!(
         only(&c, "batch_update_message"),
@@ -562,17 +562,17 @@ async fn message_batch_ops() {
     );
     clear(&c);
     assert!(
-        !b.mail_batch_update("a@x.com", ["m1"], "removeTags", Vec::<String>::new())
+        !b.mail().batch_update_mails("a@x.com", ["m1"], "removeTags", Vec::<String>::new())
             .await
             .ok
     );
     assert!(
-        !b.mail_batch_update("a@x.com", ["m1"], "star", Vec::<String>::new())
+        !b.mail().batch_update_mails("a@x.com", ["m1"], "star", Vec::<String>::new())
             .await
             .ok
     );
     assert!(
-        !b.mail_batch_delete("a@x.com", Vec::<String>::new())
+        !b.mail().batch_delete_mails("a@x.com", Vec::<String>::new())
             .await
             .ok
     );
@@ -588,7 +588,7 @@ async fn share_to_chat_resubmits_with_sign() {
             Ok(json!({ "result": { "sign": "S1", "riskMessage": "外部用户" } }))
         }
     });
-    let r = b.mail_share_to_chat("a@x.com", "m1", ["u1,u2"]).await;
+    let r = b.mail().share_mail_to_chat("a@x.com", "m1", ["u1,u2"]).await;
     assert!(r.ok);
     assert_eq!(
         arg(&c, "share_message_to_chat", 0),
@@ -601,7 +601,7 @@ async fn share_to_chat_resubmits_with_sign() {
 
     let (b, c) = bot(false, |_, _| Ok(json!({ "result": { "done": true } })));
     let r = b
-        .mail_share_to_chat("a@x.com", "m1", Vec::<String>::new())
+        .mail().share_mail_to_chat("a@x.com", "m1", Vec::<String>::new())
         .await;
     assert_eq!(
         only(&c, "share_message_to_chat"),
@@ -613,19 +613,19 @@ async fn share_to_chat_resubmits_with_sign() {
 #[tokio::test]
 async fn recall_and_detail() {
     let (b, c) = ok_bot();
-    b.mail_recall("a@x.com", "m1", "Hi").await;
+    b.mail().recall_mail("a@x.com", "m1", "Hi").await;
     assert_eq!(
         only(&c, "recall_sent_message"),
         json!({ "email": "a@x.com", "id": "m1", "subject": "Hi" })
     );
     clear(&c);
-    b.mail_recall_detail("a@x.com", "task1").await;
+    b.mail().get_recall_detail("a@x.com", "task1").await;
     assert_eq!(
         only(&c, "get_recall_detail"),
         json!({ "email": "a@x.com", "id": "task1" })
     );
     clear(&c);
-    assert!(!b.mail_recall("a@x.com", "m1", "").await.ok);
+    assert!(!b.mail().recall_mail("a@x.com", "m1", "").await.ok);
     assert!(tools(&c).is_empty());
 }
 
@@ -642,14 +642,14 @@ async fn draft_create_update_send() {
         content: Some("B".into()),
         ..Default::default()
     };
-    b.mail_draft_create(o.clone()).await;
+    b.mail().create_draft(o.clone()).await;
     assert_eq!(
         only(&c, "create_draft"),
         json!({ "from": "me@x.com", "subject": "S", "toRecipients": ["a@x.com"], "ccRecipients": ["c@x.com"], "body": "B" })
     );
     clear(&c);
     assert!(
-        !b.mail_draft_create(MailDraftOptions {
+        !b.mail().create_draft(MailDraftOptions {
             from: "me@x.com".into(),
             ..Default::default()
         })
@@ -658,7 +658,7 @@ async fn draft_create_update_send() {
     );
     assert!(tools(&c).is_empty());
 
-    b.mail_draft_update(
+    b.mail().update_draft(
         "d1",
         MailDraftOptions {
             from: "me@x.com".into(),
@@ -673,7 +673,7 @@ async fn draft_create_update_send() {
     );
     clear(&c);
 
-    b.mail_draft_send("me@x.com", "d1").await;
+    b.mail().send_draft("me@x.com", "d1").await;
     assert_eq!(
         only(&c, "send_draft"),
         json!({ "email": "me@x.com", "messageId": "d1", "saveToSentItems": true })
@@ -693,7 +693,7 @@ async fn draft_update_with_attachment_reads_back() {
         t => panic!("unexpected {t}"),
     });
     let r = b
-        .mail_draft_update(
+        .mail().update_draft(
             "d1",
             MailDraftOptions {
                 from: "me@x.com".into(),
@@ -746,7 +746,7 @@ async fn draft_create_verified_reads_back() {
         body: Some("B".into()),
     };
     let (b, c) = verify_bot("S");
-    let r = b.mail_draft_create_verified(o.clone()).await;
+    let r = b.mail().create_draft_verified(o.clone()).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         arg(&c, "create_draft", 0),
@@ -759,7 +759,7 @@ async fn draft_create_verified_reads_back() {
     assert_eq!(r.data.unwrap()["value"]["id"], "d1");
 
     let (b, _) = verify_bot("other");
-    let r = b.mail_draft_create_verified(o).await;
+    let r = b.mail().create_draft_verified(o).await;
     assert!(!r.ok);
     assert_eq!(r.error_code.as_deref(), Some("verification_mismatch"));
     assert!(r.data.unwrap()["receipt"]["result"]["message"]["id"] == "d1");
@@ -769,7 +769,7 @@ async fn draft_create_verified_reads_back() {
 async fn draft_edit_verified() {
     let (b, c) = verify_bot("S2");
     let r = b
-        .mail_draft_edit(MailDraftEditOptions {
+        .mail().edit_draft(MailDraftEditOptions {
             from: "me@x.com".into(),
             id: "d1".into(),
             ..Default::default()
@@ -777,7 +777,7 @@ async fn draft_edit_verified() {
         .await;
     assert!(!r.ok && tools(&c).is_empty());
     let r = b
-        .mail_draft_edit(MailDraftEditOptions {
+        .mail().edit_draft(MailDraftEditOptions {
             from: "me@x.com".into(),
             id: "d1".into(),
             subject: Some("S2".into()),
@@ -805,7 +805,7 @@ async fn thread_list_projects_and_paginates() {
         } }))
     });
     let r = b
-        .mail_thread_list(MailThreadListOptions {
+        .mail().list_threads(MailThreadListOptions {
             email: "a@x.com".into(),
             folder: "2".into(),
             start: Some("2026-01-01T00:00:00Z".into()),
@@ -830,7 +830,7 @@ async fn thread_list_projects_and_paginates() {
     clear(&c);
 
     let r = b
-        .mail_thread_list(MailThreadListOptions {
+        .mail().list_threads(MailThreadListOptions {
             email: "a@x.com".into(),
             folder: "2".into(),
             cursor: Some("c2".into()),
@@ -869,7 +869,7 @@ async fn thread_list_projects_and_paginates() {
             ..Default::default()
         },
     ] {
-        assert!(!b.mail_thread_list(o).await.ok);
+        assert!(!b.mail().list_threads(o).await.ok);
     }
     assert!(tools(&c).is_empty());
 }
@@ -880,7 +880,7 @@ async fn thread_list_rejects_unproven_response() {
         Ok(json!({ "result": { "conversations": [], "nextCursor": "" } }))
     });
     let r = b
-        .mail_thread_list(MailThreadListOptions {
+        .mail().list_threads(MailThreadListOptions {
             email: "a".into(),
             folder: "2".into(),
             ..Default::default()
@@ -898,7 +898,7 @@ async fn thread_get_update_trash() {
         ),
         _ => Ok(json!({ "success": true })),
     });
-    let r = b.mail_thread("t1", Some("a@x.com")).await;
+    let r = b.mail().get_thread("t1", Some("a@x.com")).await;
     assert!(r.ok);
     assert_eq!(
         only(&c, "get_thread"),
@@ -907,27 +907,27 @@ async fn thread_get_update_trash() {
     assert_eq!(r.data.unwrap()["value"]["id"], "t1");
     clear(&c);
 
-    b.mail_thread_update("a@x.com", "t1", "addTags", ["g1"])
+    b.mail().update_thread("a@x.com", "t1", "addTags", ["g1"])
         .await;
     assert_eq!(
         only(&c, "update_mailbox_thread"),
         json!({ "email": "a@x.com", "id": "t1", "action": "addTags", "tagIds": ["g1"] })
     );
     clear(&c);
-    b.mail_thread_batch_update("a@x.com", ["t1,t2"], "markUnread", Vec::<String>::new())
+    b.mail().batch_update_threads("a@x.com", ["t1,t2"], "markUnread", Vec::<String>::new())
         .await;
     assert_eq!(
         only(&c, "batch_update_mailbox_threads"),
         json!({ "email": "a@x.com", "ids": ["t1", "t2"], "action": "markUnread" })
     );
     clear(&c);
-    b.mail_thread_trash("a@x.com", "t1").await;
+    b.mail().trash_thread("a@x.com", "t1").await;
     assert_eq!(
         only(&c, "trash_mailbox_thread"),
         json!({ "email": "a@x.com", "id": "t1" })
     );
     clear(&c);
-    b.mail_thread_batch_trash("a@x.com", ["t1", "t2"]).await;
+    b.mail().batch_trash_threads("a@x.com", ["t1", "t2"]).await;
     assert_eq!(
         only(&c, "batch_trash_mailbox_threads"),
         json!({ "email": "a@x.com", "ids": ["t1", "t2"] })
@@ -935,14 +935,14 @@ async fn thread_get_update_trash() {
     clear(&c);
 
     let many: Vec<String> = (0..101).map(|i| format!("t{i}")).collect();
-    assert!(!b.mail_thread_batch_trash("a@x.com", many.clone()).await.ok);
+    assert!(!b.mail().batch_trash_threads("a@x.com", many.clone()).await.ok);
     assert!(
-        !b.mail_thread_batch_update("a@x.com", many, "markRead", Vec::<String>::new())
+        !b.mail().batch_update_threads("a@x.com", many, "markRead", Vec::<String>::new())
             .await
             .ok
     );
     assert!(
-        !b.mail_thread_update("a@x.com", "t1", "removeTags", Vec::<String>::new())
+        !b.mail().update_thread("a@x.com", "t1", "removeTags", Vec::<String>::new())
             .await
             .ok
     );
@@ -959,7 +959,7 @@ async fn folders() {
         ),
         _ => Ok(json!({ "success": true })),
     });
-    let r = b.mail_folder_list("a@x.com", None).await;
+    let r = b.mail().list_folders("a@x.com", None).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(only(&c, "list_folders"), json!({ "email": "a@x.com" }));
     let d = r.data.unwrap();
@@ -969,32 +969,32 @@ async fn folders() {
         json!([{ "id": "2", "name": "收件箱", "parentId": "0" }])
     );
     clear(&c);
-    b.mail_folder_list("a@x.com", Some("9")).await;
+    b.mail().list_folders("a@x.com", Some("9")).await;
     assert_eq!(
         only(&c, "list_folders"),
         json!({ "email": "a@x.com", "folderId": "9" })
     );
     clear(&c);
 
-    b.mail_folder_create("a@x.com", "项目", Some("9")).await;
+    b.mail().create_folder("a@x.com", "项目", Some("9")).await;
     assert_eq!(
         only(&c, "create_mail_folder"),
         json!({ "email": "a@x.com", "name": "项目", "folder": "9" })
     );
     clear(&c);
-    b.mail_folder_create("a@x.com", "项目", None).await;
+    b.mail().create_folder("a@x.com", "项目", None).await;
     assert_eq!(
         only(&c, "create_mail_folder"),
         json!({ "email": "a@x.com", "name": "项目" })
     );
     clear(&c);
-    b.mail_folder_delete("a@x.com", "9").await;
+    b.mail().delete_folder("a@x.com", "9").await;
     assert_eq!(
         only(&c, "delete_mail_folder"),
         json!({ "email": "a@x.com", "id": "9" })
     );
     clear(&c);
-    b.mail_folder_update("a@x.com", "9", "新名").await;
+    b.mail().update_folder("a@x.com", "9", "新名").await;
     assert_eq!(
         only(&c, "update_mail_folder"),
         json!({ "email": "a@x.com", "id": "9", "name": "新名" })
@@ -1007,26 +1007,26 @@ async fn tags() {
         "list_tags" => Ok(json!({ "success": true, "tags": [{ "id": "g1", "name": "重要" }] })),
         _ => Ok(json!({ "success": true })),
     });
-    let r = b.mail_tag_list("a@x.com").await;
+    let r = b.mail().list_tags("a@x.com").await;
     assert_eq!(only(&c, "list_tags"), json!({ "email": "a@x.com" }));
     assert_eq!(
         r.data.unwrap()["tags"],
         json!([{ "id": "g1", "name": "重要" }])
     );
     clear(&c);
-    b.mail_tag_create("a@x.com", "重要", Some("g0")).await;
+    b.mail().create_tag("a@x.com", "重要", Some("g0")).await;
     assert_eq!(
         only(&c, "create_mail_tag"),
         json!({ "email": "a@x.com", "name": "重要", "parentId": "g0" })
     );
     clear(&c);
-    b.mail_tag_delete("a@x.com", "g1").await;
+    b.mail().delete_tag("a@x.com", "g1").await;
     assert_eq!(
         only(&c, "delete_mail_tag"),
         json!({ "email": "a@x.com", "id": "g1" })
     );
     clear(&c);
-    b.mail_tag_update("a@x.com", "g1", "紧急").await;
+    b.mail().update_tag("a@x.com", "g1", "紧急").await;
     assert_eq!(
         only(&c, "update_mail_tag"),
         json!({ "email": "a@x.com", "id": "g1", "name": "紧急" })
@@ -1043,7 +1043,7 @@ async fn user_search() {
         )
     });
     let r = b
-        .mail_user_search(MailUserSearchOptions {
+        .mail().search_users(MailUserSearchOptions {
             keyword: Some("张".into()),
             email: Some("a@x.com".into()),
             limit: Some(10),
@@ -1063,7 +1063,7 @@ async fn user_search() {
     assert_eq!(d["complete"], true);
     clear(&c);
 
-    b.mail_user_search(MailUserSearchOptions {
+    b.mail().search_users(MailUserSearchOptions {
         employee_no: Some("E1".into()),
         ..Default::default()
     })
@@ -1071,12 +1071,12 @@ async fn user_search() {
     assert_eq!(only(&c, "search_mail_users"), json!({ "employeeNo": "E1" }));
     clear(&c);
     assert!(
-        !b.mail_user_search(MailUserSearchOptions::default())
+        !b.mail().search_users(MailUserSearchOptions::default())
             .await
             .ok
     );
     assert!(
-        !b.mail_user_search(MailUserSearchOptions {
+        !b.mail().search_users(MailUserSearchOptions {
             keyword: Some(" ".into()),
             ..Default::default()
         })
@@ -1093,7 +1093,7 @@ async fn user_get() {
             json!({ "success": true, "result": { "uid": 1, "name": "张三", "orgEmail": "z@x.com" } }),
         )
     });
-    let r = b.mail_user_get("z@x.com").await;
+    let r = b.mail().get_user("z@x.com").await;
     assert!(r.ok);
     assert_eq!(
         only(&c, "get_user_by_org_email"),
@@ -1101,11 +1101,11 @@ async fn user_get() {
     );
 
     let (b, _) = bot(false, |_, _| Ok(json!({ "result": {} })));
-    assert!(!b.mail_user_get("z@x.com").await.ok);
+    assert!(!b.mail().get_user("z@x.com").await.ok);
     let (b, _) = bot(false, |_, _| {
         Ok(json!({ "success": true, "result": { "uid": "abc" } }))
     });
-    assert!(!b.mail_user_get("z@x.com").await.ok);
+    assert!(!b.mail().get_user("z@x.com").await.ok);
 }
 
 #[tokio::test]
@@ -1116,7 +1116,7 @@ async fn user_batch_get() {
             "notFoundOrgEmails": ["b@x.com"]
         } }))
     });
-    let r = b.mail_user_batch_get(["a@x.com, b@x.com", "a@x.com"]).await;
+    let r = b.mail().batch_get_users(["a@x.com, b@x.com", "a@x.com"]).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         only(&c, "batch_get_users_by_org_emails"),
@@ -1139,7 +1139,7 @@ async fn user_batch_get() {
             _ => Err(DtError::api("invalid email")),
         },
     });
-    let r = b.mail_user_batch_get(["a@x.com", "bad"]).await;
+    let r = b.mail().batch_get_users(["a@x.com", "bad"]).await;
     assert!(!r.ok);
     assert_eq!(
         tools(&c),
@@ -1159,7 +1159,7 @@ async fn user_batch_get() {
 
     let (b, c) = ok_bot();
     let many: Vec<String> = (0..101).map(|i| format!("u{i}@x.com")).collect();
-    assert!(!b.mail_user_batch_get(many).await.ok);
+    assert!(!b.mail().batch_get_users(many).await.ok);
     assert!(tools(&c).is_empty());
 }
 
@@ -1168,7 +1168,7 @@ async fn user_batch_get() {
 #[tokio::test]
 async fn attachment_list_and_download() {
     let (b, c) = ok_bot();
-    b.mail_attachment_list("a@x.com", "m1").await;
+    b.mail().list_attachments("a@x.com", "m1").await;
     assert_eq!(
         only(&c, "list_mail_attachments"),
         json!({ "email": "a@x.com", "messageId": "m1" })
@@ -1184,7 +1184,7 @@ async fn attachment_list_and_download() {
         t => panic!("unexpected {t}"),
     });
     let r = b
-        .mail_attachment_download("a@x.com", "m1", "att1", "report.txt", None)
+        .mail().download_attachment("a@x.com", "m1", "att1", "report.txt", None)
         .await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
@@ -1203,12 +1203,12 @@ async fn attachment_list_and_download() {
     clear(&c);
 
     assert!(
-        !b.mail_attachment_download("a@x.com", "m1", "att1", "x.txt", Some("../out"))
+        !b.mail().download_attachment("a@x.com", "m1", "att1", "x.txt", Some("../out"))
             .await
             .ok
     );
     assert!(
-        !b.mail_attachment_download("a@x.com", "m1", "", "x.txt", None)
+        !b.mail().download_attachment("a@x.com", "m1", "", "x.txt", None)
             .await
             .ok
     );
@@ -1225,7 +1225,7 @@ async fn template_crud() {
         ),
         _ => Ok(json!({ "success": true })),
     });
-    b.mail_template_create(MailTemplateOptions {
+    b.mail().create_template(MailTemplateOptions {
         email: "a@x.com".into(),
         name: Some("N".into()),
         subject: Some("S".into()),
@@ -1240,7 +1240,7 @@ async fn template_crud() {
     );
     clear(&c);
     assert!(
-        !b.mail_template_create(MailTemplateOptions {
+        !b.mail().create_template(MailTemplateOptions {
             email: "a@x.com".into(),
             ..Default::default()
         })
@@ -1249,7 +1249,7 @@ async fn template_crud() {
     );
     assert!(tools(&c).is_empty());
 
-    let r = b.mail_template_list("a@x.com", 10, None).await;
+    let r = b.mail().list_templates("a@x.com", 10, None).await;
     assert_eq!(
         only(&c, "list_user_message_templates"),
         json!({ "email": "a@x.com", "size": "10" })
@@ -1261,16 +1261,16 @@ async fn template_crud() {
     );
     assert_eq!(d["nextCursor"], "n2");
     clear(&c);
-    assert!(!b.mail_template_list("a@x.com", 0, None).await.ok);
+    assert!(!b.mail().list_templates("a@x.com", 0, None).await.ok);
     assert!(tools(&c).is_empty());
 
-    b.mail_template_get("a@x.com", "tp1").await;
+    b.mail().get_template("a@x.com", "tp1").await;
     assert_eq!(
         only(&c, "get_user_message_template"),
         json!({ "email": "a@x.com", "id": "tp1" })
     );
     clear(&c);
-    b.mail_template_update(
+    b.mail().update_template(
         "tp1",
         MailTemplateOptions {
             email: "a@x.com".into(),
@@ -1286,7 +1286,7 @@ async fn template_crud() {
     );
     clear(&c);
     assert!(
-        !b.mail_template_update(
+        !b.mail().update_template(
             "tp1",
             MailTemplateOptions {
                 email: "a@x.com".into(),
@@ -1297,7 +1297,7 @@ async fn template_crud() {
         .ok
     );
     assert!(tools(&c).is_empty());
-    b.mail_template_delete("a@x.com", "tp1").await;
+    b.mail().delete_template("a@x.com", "tp1").await;
     assert_eq!(
         only(&c, "delete_user_message_template"),
         json!({ "email": "a@x.com", "id": "tp1" })
@@ -1308,7 +1308,7 @@ async fn template_crud() {
 async fn template_update_hint_for_non_draft() {
     let (b, _) = bot(false, |_, _| Err(DtError::api("Invalid parameter")));
     let r = b
-        .mail_template_update(
+        .mail().update_template(
             "tp1",
             MailTemplateOptions {
                 email: "a@x.com".into(),
@@ -1337,7 +1337,7 @@ fn template_bot(name: &'static str) -> (DingTalkBot, Calls) {
 async fn template_create_and_update_verified() {
     let (b, c) = template_bot("N");
     let r = b
-        .mail_template_create_verified(MailTemplateVerifiedOptions {
+        .mail().create_template_verified(MailTemplateVerifiedOptions {
             email: "a@x.com".into(),
             name: Some("N".into()),
             subject: Some("S".into()),
@@ -1360,7 +1360,7 @@ async fn template_create_and_update_verified() {
 
     // 草稿状态不一致
     let r = b
-        .mail_template_create_verified(MailTemplateVerifiedOptions {
+        .mail().create_template_verified(MailTemplateVerifiedOptions {
             email: "a@x.com".into(),
             name: Some("N".into()),
             subject: Some("S".into()),
@@ -1373,7 +1373,7 @@ async fn template_create_and_update_verified() {
     clear(&c);
 
     let r = b
-        .mail_template_update_verified(MailTemplateVerifiedOptions {
+        .mail().update_template_verified(MailTemplateVerifiedOptions {
             email: "a@x.com".into(),
             id: Some("tp1".into()),
             subject: Some("S".into()),
@@ -1388,7 +1388,7 @@ async fn template_create_and_update_verified() {
 
     let (b, c) = template_bot("old");
     let r = b
-        .mail_template_update_verified(MailTemplateVerifiedOptions {
+        .mail().update_template_verified(MailTemplateVerifiedOptions {
             email: "a@x.com".into(),
             id: Some("tp1".into()),
             name: Some("new".into()),
@@ -1399,7 +1399,7 @@ async fn template_create_and_update_verified() {
     assert_eq!(r.error_code.as_deref(), Some("verification_mismatch"));
     clear(&c);
     let r = b
-        .mail_template_update_verified(MailTemplateVerifiedOptions {
+        .mail().update_template_verified(MailTemplateVerifiedOptions {
             email: "a@x.com".into(),
             id: Some("tp1".into()),
             ..Default::default()
@@ -1418,7 +1418,7 @@ async fn contacts() {
         ),
         _ => Ok(json!({ "success": true })),
     });
-    b.mail_contact_create(
+    b.mail().create_contact(
         "a@x.com",
         MailContactOptions {
             contact_email: Some("p@x.com".into()),
@@ -1433,13 +1433,13 @@ async fn contacts() {
     );
     clear(&c);
     assert!(
-        !b.mail_contact_create("a@x.com", MailContactOptions::default())
+        !b.mail().create_contact("a@x.com", MailContactOptions::default())
             .await
             .ok
     );
     assert!(tools(&c).is_empty());
 
-    let r = b.mail_contact_list("a@x.com", 20, Some("cur")).await;
+    let r = b.mail().list_contacts("a@x.com", 20, Some("cur")).await;
     assert_eq!(
         only(&c, "list_user_mail_contacts"),
         json!({ "email": "a@x.com", "size": "20", "cursor": "cur" })
@@ -1452,7 +1452,7 @@ async fn contacts() {
     assert_eq!(d["complete"], true);
     clear(&c);
 
-    b.mail_contact_update(
+    b.mail().update_contact(
         "a@x.com",
         "c1",
         MailContactOptions {
@@ -1466,7 +1466,7 @@ async fn contacts() {
         json!({ "email": "a@x.com", "contactId": "c1", "firstName": "F" })
     );
     clear(&c);
-    b.mail_contact_batch_delete("a@x.com", ["c1,c2"]).await;
+    b.mail().batch_delete_contacts("a@x.com", ["c1,c2"]).await;
     assert_eq!(
         only(&c, "batch_delete_user_mail_contacts"),
         json!({ "email": "a@x.com", "contactIds": ["c1", "c2"] })
@@ -1478,10 +1478,10 @@ async fn contacts() {
 #[tokio::test]
 async fn auto_reply() {
     let (b, c) = ok_bot();
-    b.mail_auto_reply_get("a@x.com").await;
+    b.mail().get_auto_reply("a@x.com").await;
     assert_eq!(only(&c, "get_auto_reply"), json!({ "email": "a@x.com" }));
     clear(&c);
-    b.mail_auto_reply_update(
+    b.mail().update_auto_reply(
         "a@x.com",
         MailAutoReplyOptions {
             enabled: true,
@@ -1499,7 +1499,7 @@ async fn auto_reply() {
     );
     clear(&c);
     assert!(
-        !b.mail_auto_reply_update("a@x.com", MailAutoReplyOptions::default())
+        !b.mail().update_auto_reply("a@x.com", MailAutoReplyOptions::default())
             .await
             .ok
     );
@@ -1509,7 +1509,7 @@ async fn auto_reply() {
 #[tokio::test]
 async fn rules() {
     let (b, c) = ok_bot();
-    b.mail_rule_list("a@x.com").await;
+    b.mail().list_rules("a@x.com").await;
     assert_eq!(only(&c, "list_mail_rules"), json!({ "email": "a@x.com" }));
     clear(&c);
 
@@ -1521,13 +1521,13 @@ async fn rules() {
         conditions: Some(conds.clone()),
         actions: actions.clone(),
     };
-    b.mail_rule_create("a@x.com", o.clone()).await;
+    b.mail().create_rule("a@x.com", o.clone()).await;
     assert_eq!(
         only(&c, "create_mail_rule"),
         json!({ "email": "a@x.com", "name": "VIP", "enabled": true, "conditions": conds, "actions": actions })
     );
     clear(&c);
-    b.mail_rule_update(
+    b.mail().update_rule(
         "a@x.com",
         "r1",
         MailRuleOptions {
@@ -1544,7 +1544,7 @@ async fn rules() {
 
     let bad = json!([{ "object": "subject", "or": [{ "and": [{ "operation": "oneof" }] }] }]);
     assert!(
-        !b.mail_rule_create(
+        !b.mail().create_rule(
             "a@x.com",
             MailRuleOptions {
                 conditions: Some(bad),
@@ -1556,7 +1556,7 @@ async fn rules() {
     );
     let bad = json!([{ "object": "cc", "or": [] }]);
     assert!(
-        !b.mail_rule_create(
+        !b.mail().create_rule(
             "a@x.com",
             MailRuleOptions {
                 conditions: Some(bad),
@@ -1567,7 +1567,7 @@ async fn rules() {
         .ok
     );
     assert!(
-        !b.mail_rule_create(
+        !b.mail().create_rule(
             "a@x.com",
             MailRuleOptions {
                 actions: json!({}),
@@ -1579,13 +1579,13 @@ async fn rules() {
     );
     assert!(tools(&c).is_empty());
 
-    b.mail_rule_delete("a@x.com", "r1").await;
+    b.mail().delete_rule("a@x.com", "r1").await;
     assert_eq!(
         only(&c, "delete_mail_rule"),
         json!({ "email": "a@x.com", "id": "r1" })
     );
     clear(&c);
-    b.mail_rule_adjust("a@x.com", "r1", "up").await;
+    b.mail().reorder_rules("a@x.com", "r1", "up").await;
     assert_eq!(
         only(&c, "adjust_mail_rule"),
         json!({ "email": "a@x.com", "id": "r1", "direction": "up" })
@@ -1595,43 +1595,43 @@ async fn rules() {
 #[tokio::test]
 async fn allow_and_block_lists() {
     let (b, c) = ok_bot();
-    b.mail_allow_list("a@x.com").await;
+    b.mail().list_allowed_senders("a@x.com").await;
     assert_eq!(
         only(&c, "list_mailbox_allowlist"),
         json!({ "email": "a@x.com" })
     );
     clear(&c);
-    b.mail_allow_list_add("a@x.com", ["v@x.com, @y.com"]).await;
+    b.mail().add_allowed_senders("a@x.com", ["v@x.com, @y.com"]).await;
     assert_eq!(
         only(&c, "add_mailbox_allowlist"),
         json!({ "email": "a@x.com", "entries": ["v@x.com", "@y.com"] })
     );
     clear(&c);
-    b.mail_allow_list_remove("a@x.com", ["@y.com"]).await;
+    b.mail().remove_allowed_senders("a@x.com", ["@y.com"]).await;
     assert_eq!(
         only(&c, "remove_mailbox_allowlist"),
         json!({ "email": "a@x.com", "entries": ["@y.com"] })
     );
     clear(&c);
-    b.mail_block_list("a@x.com").await;
+    b.mail().list_blocked_senders("a@x.com").await;
     assert_eq!(
         only(&c, "list_mailbox_blocklist"),
         json!({ "email": "a@x.com" })
     );
     clear(&c);
-    b.mail_block_list_add("a@x.com", ["s@spam.com"]).await;
+    b.mail().add_blocked_senders("a@x.com", ["s@spam.com"]).await;
     assert_eq!(
         only(&c, "add_mailbox_blocklist"),
         json!({ "email": "a@x.com", "entries": ["s@spam.com"] })
     );
     clear(&c);
-    b.mail_block_list_remove("a@x.com", ["s@spam.com"]).await;
+    b.mail().remove_blocked_senders("a@x.com", ["s@spam.com"]).await;
     assert_eq!(
         only(&c, "remove_mailbox_blocklist"),
         json!({ "email": "a@x.com", "entries": ["s@spam.com"] })
     );
     clear(&c);
-    assert!(!b.mail_block_list_add("a@x.com", [" , "]).await.ok);
+    assert!(!b.mail().add_blocked_senders("a@x.com", [" , "]).await.ok);
     assert!(tools(&c).is_empty());
 }
 
@@ -1640,13 +1640,13 @@ async fn allow_and_block_lists() {
 #[tokio::test]
 async fn mailbox_calendars() {
     let (b, c) = ok_bot();
-    b.mail_calendar_list("a@x.com").await;
+    b.mail().list_calendars("a@x.com").await;
     assert_eq!(
         only(&c, "list_mailbox_calendars"),
         json!({ "email": "a@x.com" })
     );
     clear(&c);
-    b.mail_calendar_events(
+    b.mail().list_calendar_events(
         "a@x.com",
         "cal1",
         "2026-01-01T00:00:00Z",
@@ -1661,7 +1661,7 @@ async fn mailbox_calendars() {
     );
     clear(&c);
     assert!(
-        !b.mail_calendar_events("a@x.com", "cal1", "", "x", None)
+        !b.mail().list_calendar_events("a@x.com", "cal1", "", "x", None)
             .await
             .ok
     );
@@ -1698,7 +1698,7 @@ fn smart_bot() -> (DingTalkBot, Calls) {
 #[tokio::test]
 async fn triage_locates_inbox() {
     let (b, c) = smart_bot();
-    let r = b.mail_triage(None, None, None, None).await;
+    let r = b.mail().triage_inbox(None, None, None, None).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         tools(&c),
@@ -1717,7 +1717,7 @@ async fn triage_locates_inbox() {
     assert_eq!(d["complete"], true);
     clear(&c);
 
-    b.mail_triage(Some("isRead:false"), Some("a@x.com"), Some(5), Some("c1"))
+    b.mail().triage_inbox(Some("isRead:false"), Some("a@x.com"), Some(5), Some("c1"))
         .await;
     assert_eq!(
         only(&c, "search_emails"),
@@ -1725,7 +1725,7 @@ async fn triage_locates_inbox() {
     );
     clear(&c);
     assert!(
-        !b.mail_triage(None, Some("a@x.com"), Some(101), None)
+        !b.mail().triage_inbox(None, Some("a@x.com"), Some(101), None)
             .await
             .ok
     );
@@ -1736,7 +1736,7 @@ async fn triage_locates_inbox() {
 async fn search_and_unread_summaries() {
     let (b, c) = smart_bot();
     let r = b
-        .mail_search("subject:Hi", Some("a@x.com"), None, None)
+        .mail().search_mails("subject:Hi", Some("a@x.com"), None, None)
         .await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
@@ -1746,10 +1746,10 @@ async fn search_and_unread_summaries() {
     // +search-mail 的日期候选字段先取 date
     assert_eq!(r.data.unwrap()["messages"][0]["date"], "2026-01-01");
     clear(&c);
-    assert!(!b.mail_search(" ", Some("a@x.com"), None, None).await.ok);
+    assert!(!b.mail().search_mails(" ", Some("a@x.com"), None, None).await.ok);
     assert!(tools(&c).is_empty());
 
-    let r = b.mail_unread(None, Some(3), None).await;
+    let r = b.mail().list_unread(None, Some(3), None).await;
     assert!(r.ok);
     assert_eq!(
         arg(&c, "search_emails", 0),
@@ -1764,7 +1764,7 @@ async fn search_empty_sentinel_and_bad_sender() {
             json!({ "success": true, "total": 0, "nextCursor": "", "messages": [{ "toRecipients": null, "tags": null }] }),
         )
     });
-    let r = b.mail_unread(Some("a@x.com"), None, None).await;
+    let r = b.mail().list_unread(Some("a@x.com"), None, None).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(r.data.unwrap()["count"], 0);
 
@@ -1773,14 +1773,14 @@ async fn search_empty_sentinel_and_bad_sender() {
             json!({ "success": true, "total": 1, "nextCursor": "$", "messages": [{ "id": "m1", "from": null }] }),
         )
     });
-    let r = b.mail_unread(Some("a@x.com"), None, None).await;
+    let r = b.mail().list_unread(Some("a@x.com"), None, None).await;
     assert_eq!(r.error_code.as_deref(), Some("malformed_sender"));
 }
 
 #[tokio::test]
 async fn recent_mail_threads() {
     let (b, c) = smart_bot();
-    let r = b.mail_recent(None, None, Some(10), None).await;
+    let r = b.mail().list_recent(None, None, Some(10), None).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         tools(&c),
@@ -1799,7 +1799,7 @@ async fn recent_mail_threads() {
         json!([{ "subject": "S", "from": ["B <b@x.com>", "c@x.com"], "date": "2026-01-03T00:00:00Z", "threadId": "t1" }])
     );
     clear(&c);
-    b.mail_recent(Some("a@x.com"), Some("5"), None, Some("k"))
+    b.mail().list_recent(Some("a@x.com"), Some("5"), None, Some("k"))
         .await;
     assert_eq!(
         only(&c, "list_mailbox_threads"),
@@ -1810,7 +1810,7 @@ async fn recent_mail_threads() {
 #[tokio::test]
 async fn find_mail_user_projection() {
     let (b, c) = smart_bot();
-    let r = b.mail_find_user("张", Some(5), None).await;
+    let r = b.mail().find_user("张", Some(5), None).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         only(&c, "search_mail_users"),
@@ -1822,7 +1822,7 @@ async fn find_mail_user_projection() {
                  "jobTitle": "工程师", "workLocation": "", "id": "u1" }])
     );
     clear(&c);
-    assert!(!b.mail_find_user("", None, None).await.ok);
+    assert!(!b.mail().find_user("", None, None).await.ok);
     assert!(tools(&c).is_empty());
 }
 
@@ -1831,17 +1831,17 @@ async fn find_mail_user_projection() {
 #[tokio::test]
 async fn writes_respect_dry_run() {
     let (b, c) = bot(true, |_, _| unreachable!());
-    let r = b.mail_folder_delete("a@x.com", "9").await;
+    let r = b.mail().delete_folder("a@x.com", "9").await;
     assert!(r.ok && r.dry_run);
     assert_eq!(r.tool.as_deref(), Some("mail/delete_mail_folder"));
     assert_eq!(
         r.arguments.unwrap(),
         json!({ "email": "a@x.com", "id": "9" })
     );
-    let r = b.mail_share_to_chat("a@x.com", "m1", ["u1"]).await;
+    let r = b.mail().share_mail_to_chat("a@x.com", "m1", ["u1"]).await;
     assert!(r.ok && r.dry_run);
     let r = b
-        .mail_draft_create_verified(MailDraftCreateOptions {
+        .mail().create_draft_verified(MailDraftCreateOptions {
             from: "me@x.com".into(),
             subject: "S".into(),
             ..Default::default()

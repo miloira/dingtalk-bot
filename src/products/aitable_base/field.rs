@@ -9,7 +9,7 @@ use super::util::*;
 use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::DtResult;
 
-/// `aitable_field_create` 的参数（组合命令）。
+/// `create_field` 的参数（组合命令）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFieldCreateOptions {
     /// Base ID（必填）
@@ -22,7 +22,7 @@ pub struct AitableFieldCreateOptions {
     pub resume_field_ids: Vec<String>,
 }
 
-/// `aitable_field_create_atomic` 的参数（原子 `field create`）。
+/// `create_field_atomic` 的参数（原子 `field create`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFieldCreateAtomicOptions {
     /// Base ID（必填）
@@ -47,7 +47,7 @@ pub struct AitableFieldCreateAtomicOptions {
     pub wait_timeout: Option<u64>,
 }
 
-/// `aitable_field_update` 的参数。
+/// `update_field` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFieldUpdateOptions {
     /// Base ID（必填）
@@ -66,7 +66,7 @@ pub struct AitableFieldUpdateOptions {
     pub ai_config: Option<Value>,
 }
 
-/// `aitable_field_search_options` 的参数。
+/// `search_field_options` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFieldSearchOptionsOptions {
     /// Base ID（必填）
@@ -81,7 +81,7 @@ pub struct AitableFieldSearchOptionsOptions {
     pub limit: Option<i64>,
 }
 
-/// `aitable_field_run_ai` 的参数。
+/// `run_field_ai` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFieldRunAiOptions {
     /// Base ID（必填）
@@ -94,7 +94,7 @@ pub struct AitableFieldRunAiOptions {
     pub record_ids: Vec<String>,
 }
 
-/// `aitable_field_group_create` 的参数。
+/// `create_field_group` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFieldGroupCreateOptions {
     /// Base ID（必填）
@@ -111,7 +111,7 @@ pub struct AitableFieldGroupCreateOptions {
     pub confirm_empty_group: Option<bool>,
 }
 
-/// `aitable_field_group_update` 的参数。
+/// `update_field_group` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFieldGroupUpdateOptions {
     /// Base ID（必填）
@@ -126,7 +126,7 @@ pub struct AitableFieldGroupUpdateOptions {
     pub description: Option<String>,
 }
 
-/// `aitable_field_group_move_fields` 的参数。
+/// `move_fields_to_group` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFieldGroupMoveOptions {
     /// Base ID（必填）
@@ -299,7 +299,7 @@ fn field_group_write(r: ApiResult) -> ApiResult {
             Some("verified") | Some("pending") => Ok(data),
             _ => Err(aerr(
                 "invalid_field_group_receipt",
-                "字段组写入返回无效回执；请使用 aitable_field_group_list 只读核对，不要重放写入",
+                "字段组写入返回无效回执；请使用 aitable().list_field_groups 只读核对，不要重放写入",
             )),
         }
     })
@@ -309,11 +309,11 @@ fn field_group_write(r: ApiResult) -> ApiResult {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 批量获取字段详情（含类型相关完整配置）（dws `aitable +field-get` / `aitable field get` / `field list`）。
     ///
     /// `field_ids` 为空时返回全部字段；单次最多 10 个（服务端校验）。
-    pub async fn aitable_field_get(
+    pub async fn get_fields(
         &self,
         base_id: &str,
         table_id: &str,
@@ -339,7 +339,7 @@ impl DingTalkBot {
     /// 名称已存在或重复时写前失败；回执含 `CREATE_FIELD_READBACK_PENDING` 时只对原 ID 有界读回，
     /// 读回预算耗尽保留已知 ID（`ok=false`，status `unknown` / `partial_success`），不重发创建。
     /// 成功时 `result = {fields:[{fieldId, url, links,...}], links}`。
-    pub async fn aitable_field_create(&self, o: AitableFieldCreateOptions) -> ApiResult {
+    pub async fn create_field(&self, o: AitableFieldCreateOptions) -> ApiResult {
         let tool = "create_fields";
         let prepared = (|| -> DtResult<(String, String, Vec<Value>)> {
             let base = req(&o.base_id, "base-id")?;
@@ -546,7 +546,7 @@ impl DingTalkBot {
     }
 
     /// 在已有表中批量新增字段，单次最多 15 个，允许部分成功（dws 原子命令 `aitable field create`，含 `--wait`）。
-    pub async fn aitable_field_create_atomic(
+    pub async fn create_field_atomic(
         &self,
         o: AitableFieldCreateAtomicOptions,
     ) -> ApiResult {
@@ -611,8 +611,8 @@ impl DingTalkBot {
 
     /// 更新字段名称 / 说明 / 配置 / AI 配置，类型不可改（dws `aitable +field-update` / `aitable field update`）。
     ///
-    /// 四项至少给一项。`verificationStatus=pending` 只表示待核实，用 `aitable_field_get` 只读核对。
-    pub async fn aitable_field_update(&self, o: AitableFieldUpdateOptions) -> ApiResult {
+    /// 四项至少给一项。`verificationStatus=pending` 只表示待核实，用 `get_fields` 只读核对。
+    pub async fn update_field(&self, o: AitableFieldUpdateOptions) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             let mut a = json!({
                 "baseId": req(&o.base_id, "base-id")?,
@@ -654,7 +654,7 @@ impl DingTalkBot {
     }
 
     /// 删除字段（不可逆）（dws `aitable +field-delete` / `aitable field delete`）。
-    pub async fn aitable_field_delete(
+    pub async fn delete_field(
         &self,
         base_id: &str,
         table_id: &str,
@@ -679,7 +679,7 @@ impl DingTalkBot {
     }
 
     /// 搜索单选 / 多选字段的选项（dws `aitable field search-options`）。
-    pub async fn aitable_field_search_options(
+    pub async fn search_field_options(
         &self,
         o: AitableFieldSearchOptionsOptions,
     ) -> ApiResult {
@@ -708,8 +708,8 @@ impl DingTalkBot {
     ///
     /// 写前读回字段，确认每个字段唯一存在且已有 aiConfig；写后要求逐字段 `submitted` + 非空 taskId，
     /// 否则 `ok=false`（`aitable_ai_submission_unverified`，data 保留回执），不要直接重试。
-    /// `completed` 恒为 false：受理不等于计算完成，用 `aitable_field_wait_ai` 续验。
-    pub async fn aitable_field_run_ai(&self, o: AitableFieldRunAiOptions) -> ApiResult {
+    /// `completed` 恒为 false：受理不等于计算完成，用 `wait_field_ai_task` 续验。
+    pub async fn run_field_ai(&self, o: AitableFieldRunAiOptions) -> ApiResult {
         let tool = "run_ai_field";
         let prepared = (|| -> DtResult<Value> {
             let base = req(&o.base_id, "base-id")?;
@@ -823,7 +823,7 @@ impl DingTalkBot {
     }
 
     /// 发现当前数据表可配置的内置 AI 字段插件与配置结构（dws `aitable field ai-plugins`）。返回 MCP `data`。
-    pub async fn aitable_field_ai_plugins(&self, base_id: &str, table_id: &str) -> ApiResult {
+    pub async fn list_field_ai_plugins(&self, base_id: &str, table_id: &str) -> ApiResult {
         let tool = "list_builtin_ai_field_plugins";
         match (req(base_id, "base-id"), req(table_id, "table-id")) {
             (Ok(b), Ok(t)) => read_data(self, MAIN, tool, json!({"baseId": b, "tableId": t})).await,
@@ -832,7 +832,7 @@ impl DingTalkBot {
     }
 
     /// 查询数据表字段编组及组内字段 ID（dws `aitable field-group list`）。返回 MCP `data`。
-    pub async fn aitable_field_group_list(&self, base_id: &str, table_id: &str) -> ApiResult {
+    pub async fn list_field_groups(&self, base_id: &str, table_id: &str) -> ApiResult {
         let tool = "list_field_groups";
         match (req(base_id, "base-id"), req(table_id, "table-id")) {
             (Ok(b), Ok(t)) => read_data(self, MAIN, tool, json!({"baseId": b, "tableId": t})).await,
@@ -842,8 +842,8 @@ impl DingTalkBot {
 
     /// 为指定字段创建列编组（dws `aitable field-group create`）。
     ///
-    /// 返回 `data`；`verificationStatus=pending` 时用 `aitable_field_group_list` 只读核对，不要重放写入。
-    pub async fn aitable_field_group_create(&self, o: AitableFieldGroupCreateOptions) -> ApiResult {
+    /// 返回 `data`；`verificationStatus=pending` 时用 `list_field_groups` 只读核对，不要重放写入。
+    pub async fn create_field_group(&self, o: AitableFieldGroupCreateOptions) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             let mut a = json!({
                 "baseId": req(&o.base_id, "base-id")?,
@@ -872,7 +872,7 @@ impl DingTalkBot {
     }
 
     /// 更新字段编组名称或说明（dws `aitable field-group update`）。至少给 `name` / `description` 之一。
-    pub async fn aitable_field_group_update(&self, o: AitableFieldGroupUpdateOptions) -> ApiResult {
+    pub async fn update_field_group(&self, o: AitableFieldGroupUpdateOptions) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             let mut a = json!({
                 "baseId": req(&o.base_id, "base-id")?,
@@ -908,7 +908,7 @@ impl DingTalkBot {
     }
 
     /// 取消字段编组，保留字段和数据（dws `aitable field-group ungroup`）。
-    pub async fn aitable_field_group_ungroup(
+    pub async fn ungroup_fields(
         &self,
         base_id: &str,
         table_id: &str,
@@ -934,7 +934,7 @@ impl DingTalkBot {
     }
 
     /// 把字段移入编组或移出编组（dws `aitable field-group move-fields`）。
-    pub async fn aitable_field_group_move_fields(
+    pub async fn move_fields_to_group(
         &self,
         o: AitableFieldGroupMoveOptions,
     ) -> ApiResult {

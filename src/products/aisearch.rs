@@ -5,13 +5,13 @@
 //! 和 `internal/shortcut/aisearch/aisearch.go`（`aisearch +search-person|+search-enterprise|+search-behavior`，
 //! 严格校验与投影）。每个方法注释第一行标了对应的 dws 命令。
 //!
-//! 全部是只读操作（[`DingTalkBot::read`] 语义，不受 dry_run 影响）。时间按东八区计算。
+//! 全部是只读操作（[`crate::DingTalkBot::read`] 语义，不受 dry_run 影响）。时间按东八区计算。
 use std::collections::{BTreeMap, HashSet};
 
 use chrono::{DateTime, Datelike, Duration, FixedOffset, Months, NaiveDateTime, TimeZone};
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::{DtError, DtResult};
 use crate::guards::StrList;
 
@@ -1005,7 +1005,7 @@ fn non_empty(v: &Option<String>) -> Option<String> {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::AisearchApi<'_> {
     async fn ai_call(&self, product: &str, tool: &str, args: Value) -> DtResult<Value> {
         self.caller().call(product, tool, args).await
     }
@@ -1015,7 +1015,7 @@ impl DingTalkBot {
     /// `dimensions`：all（默认）/ name / department / position / duty / supervisor / subordinate / phone / jobNumber。
     /// 返回 MCP 原始载荷，每个候选附 `_searchEvidence`，顶层附 `searchEvidence`；
     /// 维度含 supervisor 且关键词形如「X的上级 / X的直属上级」时，会按姓名再查一次 X，命中唯一时附 `resolvedRelation`。
-    pub async fn aisearch_person(&self, query: &str, dimensions: impl StrList) -> ApiResult {
+    pub async fn search_people_atomic(&self, query: &str, dimensions: impl StrList) -> ApiResult {
         let op = format!("{P}/enterprise_person_search");
         if query.is_empty() {
             return bad(&op, "required_flag", "--query 是必填参数");
@@ -1056,7 +1056,7 @@ impl DingTalkBot {
     /// （文档 `doc/get_document_content` 或 `drive/get_file_info`、待办 `todo/get_todo_detail`、纪要摘要），
     /// 结果写在候选的 `resolvedDetail`；请求日程且时间词可解析时，用 `calendar/list_calendar_events` 补一个精确标题日程。
     /// 返回值附 `searchEvidence`，并按证据精简候选（见 `searchEvidence.delivery`）。
-    pub async fn aisearch_enterprise(&self, o: EnterpriseSearchOptions) -> ApiResult {
+    pub async fn search_enterprise_atomic(&self, o: EnterpriseSearchOptions) -> ApiResult {
         let mut a = Map::new();
         a.insert("queries".into(), queries_json(o.queries));
         a.insert("searchTypes".into(), json!(normalize_types(o.types)));
@@ -1089,7 +1089,7 @@ impl DingTalkBot {
     /// 类型含 `im` 且方向形如「某人->我」时，先用 `enterprise_person_search` 唯一解析发送者别名，
     /// 再用 `chat/search_messages_by_time_range`（或 `search_messages_by_keyword`）按时间取消息并按发送者过滤，
     /// 结果写在 `resolvedMessageEvidence`（最多 20 条）。
-    pub async fn aisearch_behavior(&self, o: BehaviorSearchOptions) -> ApiResult {
+    pub async fn search_behaviors_atomic(&self, o: BehaviorSearchOptions) -> ApiResult {
         let mut a = Map::new();
         a.insert("queries".into(), queries_json(o.queries));
         a.insert("searchTypes".into(), json!(normalize_types(o.types)));
@@ -1133,7 +1133,7 @@ impl DingTalkBot {
     /// `dimensions` 只能取 all/name/department/position/duty/supervisor/subordinate/phone/jobNumber，
     /// 不重复，`all` 不能与其他维度并用（省略为 `all`）。每个命中必须有 userId / openDingTalkId / url 之一，
     /// 且 `sourceType=person`。返回 `{count, matches}`。
-    pub async fn aisearch_search_person(&self, query: &str, dimensions: impl StrList) -> ApiResult {
+    pub async fn search_people(&self, query: &str, dimensions: impl StrList) -> ApiResult {
         let op = format!("{P}/enterprise_person_search");
         if query.trim().is_empty() {
             return bad(&op, "empty_query", "--query 不能为空白");
@@ -1172,8 +1172,8 @@ impl DingTalkBot {
     /// 按主题搜索企业即时消息（dws `aisearch +search-enterprise`）。
     ///
     /// dws 把该快捷命令登记为不可用（随机零命中探针仍返回业务对象，无法证明相关性），只做参数校验后返回
-    /// `capability_unavailable`，不调用服务端。需要内容搜索请用 [`Self::aisearch_enterprise`]。
-    pub async fn aisearch_search_enterprise(&self, o: EnterpriseSearchOptions) -> ApiResult {
+    /// `capability_unavailable`，不调用服务端。需要内容搜索请用 [`Self::search_enterprise_atomic`]。
+    pub async fn search_enterprise(&self, o: EnterpriseSearchOptions) -> ApiResult {
         let op = "aisearch/search_enterprise";
         let queries = slice(o.queries);
         if queries.is_empty() {
@@ -1203,8 +1203,8 @@ impl DingTalkBot {
     /// 搜索企业行为记录（dws `aisearch +search-behavior`）。
     ///
     /// 与 `+search-enterprise` 一样被 dws 登记为不可用：只做参数校验后返回 `capability_unavailable`。
-    /// 需要行为搜索请用 [`Self::aisearch_behavior`]。
-    pub async fn aisearch_search_behavior(&self, o: BehaviorSearchOptions) -> ApiResult {
+    /// 需要行为搜索请用 [`Self::search_behaviors_atomic`]。
+    pub async fn search_behaviors(&self, o: BehaviorSearchOptions) -> ApiResult {
         let op = "aisearch/search_enterprise_behavior";
         let mut types = slice(o.types);
         if types.is_empty() {

@@ -208,7 +208,7 @@ impl DingTalkBot {
     /* ---------------- 会话 ---------------- */
 
     /// 有未读消息的会话（`chat/unread_message_conversation_list`）。只读，不改变已读状态。
-    pub async fn unread_chats(&self, o: UnreadChatsOptions) -> ApiResult {
+    pub async fn list_unread_chats(&self, o: UnreadChatsOptions) -> ApiResult {
         let mut a = Map::new();
         if let Some(c) = o.count.filter(|c| *c > 0) {
             a.insert("count".into(), json!(c));
@@ -265,7 +265,7 @@ impl DingTalkBot {
     }
 
     /// 我加入的会话（`im/list_all_conversations`），默认只返回群聊；支持自动翻页、类型过滤、排序。
-    pub async fn chat_list(&self, o: ChatListOptions) -> ApiResult {
+    pub async fn list_chats(&self, o: ChatListOptions) -> ApiResult {
         match self.chat_list_inner(o).await {
             Ok(r) => r,
             Err(e) => Self::fail(e),
@@ -516,7 +516,7 @@ impl DingTalkBot {
     }
 
     /// 我加入的群（`im/list_my_groups_pagination`），投影成会话 ID / 名称 / 群主 / 人数 / 类型。
-    pub async fn my_groups(&self, o: MyGroupsOptions) -> ApiResult {
+    pub async fn list_my_groups(&self, o: MyGroupsOptions) -> ApiResult {
         match self.my_groups_inner(o).await {
             Ok(r) => r,
             Err(e) => Self::fail(e),
@@ -738,13 +738,13 @@ impl DingTalkBot {
     }
 
     /// 会话基础信息（`chat/get_conversation_info`）。只支持 Group / OpenDingTalkId。
-    pub async fn conversation_info(&self, to: &Target) -> ApiResult {
+    pub async fn get_conversation_info(&self, to: &Target) -> ApiResult {
         let args = match to {
             Target::Group(c) => json!({ "openConversationId": c }),
             Target::OpenDingTalkId(id) => json!({ "openDingTalkId": id }),
             _ => {
                 return ApiResult::invalid(
-                    "conversation_info 只支持 Target::Group 或 Target::OpenDingTalkId",
+                    "get_conversation_info 只支持 Target::Group 或 Target::OpenDingTalkId",
                 )
             }
         };
@@ -752,7 +752,7 @@ impl DingTalkBot {
     }
 
     /// 群成员（`chat/get_group_members` + `bot/list_group_bots`），`group` 可传群名或 cid。
-    pub async fn chat_members(&self, group: &str, o: ChatMembersOptions) -> ApiResult {
+    pub async fn list_group_members(&self, group: &str, o: ChatMembersOptions) -> ApiResult {
         let cid = match resolver::resolve_chat(self.caller(), group).await {
             Ok(c) => c.open_conversation_id,
             Err(e) => return Self::fail(e),
@@ -858,7 +858,7 @@ impl DingTalkBot {
     }
 
     /// 置顶会话列表（`chat/list_top_conversations`），按类型本地过滤，默认逐个补查会话详情。
-    pub async fn top_conversations(&self, o: TopConversationsOptions) -> ApiResult {
+    pub async fn list_top_conversations(&self, o: TopConversationsOptions) -> ApiResult {
         let ty = o.conversation_type.clone().unwrap_or_else(|| "all".into());
         if !["all", "group", "direct", ""].contains(&ty.as_str()) {
             return ApiResult::invalid("conversation_type 只能是 all / group / direct");
@@ -1019,7 +1019,7 @@ impl DingTalkBot {
     }
 
     /// 置顶 / 取消置顶会话（`im/set_top_conversation`，逐个调用），1-10 个。写操作。
-    pub async fn set_top(&self, conversation_ids: impl StrList, top: bool) -> ApiResult {
+    pub async fn set_conversation_top(&self, conversation_ids: impl StrList, top: bool) -> ApiResult {
         let ids = unique(conversation_ids.into_vec());
         if ids.is_empty() || ids.len() > 10 {
             return ApiResult::invalid("会话 ID 去重后必须为 1-10 个");
@@ -1080,7 +1080,7 @@ impl DingTalkBot {
     /* ---------------- 群管理 ---------------- */
 
     /// 建群（`im/create_group_conversation`），自动把自己加为成员；可选建群后添加机器人。写操作。
-    pub async fn chat_create(&self, o: ChatCreateOptions) -> ApiResult {
+    pub async fn create_group(&self, o: ChatCreateOptions) -> ApiResult {
         let bots = unique(o.bots.clone());
         if bots.len() > 10 {
             return ApiResult::invalid("最多添加 10 个机器人");
@@ -1276,7 +1276,7 @@ impl DingTalkBot {
     }
 
     /// 改群名（`chat/update_group_name`），`group` 可传群名或 cid。写操作。
-    pub async fn chat_rename(&self, group: &str, name: &str) -> ApiResult {
+    pub async fn rename_group(&self, group: &str, name: &str) -> ApiResult {
         let args = resolver::resolve_chat(self.caller(), group)
             .await
             .map(|c| json!({ "openconversation_id": c.open_conversation_id, "group_name": name }));
@@ -1414,7 +1414,7 @@ impl DingTalkBot {
 
 
     /// 个人事件目录（dws `event list`）：内置官方事件 + 远端自建应用事件（`GET /dws/event/catalog`）。
-    pub async fn event_list(&self, o: EventListOptions) -> ApiResult {
+    pub async fn list_events(&self, o: EventListOptions) -> ApiResult {
         let category = o
             .category
             .as_deref()
@@ -1512,7 +1512,7 @@ impl DingTalkBot {
     }
 
     /// 当前身份的个人事件订阅（dws `event status`）。status 默认 `active`，`all` 不过滤。
-    pub async fn event_status(&self, o: EventStatusOptions) -> ApiResult {
+    pub async fn list_event_subscriptions(&self, o: EventStatusOptions) -> ApiResult {
         if let Some(k) = o.event.as_deref() {
             if DEFINITIONS.iter().any(|d| d.key == k && !d.public) {
                 return ApiResult::invalid(&format!("event {k} is not publicly available yet"));
@@ -1565,7 +1565,7 @@ impl DingTalkBot {
 
     /// 取消个人事件订阅（dws `event stop`）。`None` = 取消当前身份的全部订阅（包括 dws 建的）。
     /// 高风险写操作，受 dry_run 控制。
-    pub async fn event_stop(&self, subscribe_id: Option<&str>) -> ApiResult {
+    pub async fn cancel_event_subscription(&self, subscribe_id: Option<&str>) -> ApiResult {
         let c = match self.event_client().await {
             Ok(c) => c,
             Err(e) => return Self::fail(e),

@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 
 use super::common::*;
 use super::transfer::{self, DriveUpload};
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::DtError;
 
 /// `drive +list`
@@ -199,7 +199,7 @@ fn version_number(v: &Value) -> Option<i64> {
     }
 }
 
-impl DingTalkBot {
+impl crate::products::DriveApi<'_> {
     async fn drive_get(&self, product: &str, tool: &str, args: Value) -> FResult<Obj> {
         let d = self.caller().call(product, tool, args).await?;
         Ok(require_object(&d, &format!("{product}/{tool}"))?)
@@ -207,7 +207,7 @@ impl DingTalkBot {
 
     /// 严格分页列出钉盘文件和文件夹（dws `drive +list` → `drive/list_files`）。只读。
     /// 服务端明确空数组才表示空目录；缺字段、坏元素、游标停滞都失败（`data` 带已取到的部分结果）。
-    pub async fn drive_list_strict(&self, o: DriveListStrictOptions) -> ApiResult {
+    pub async fn list_files_strict(&self, o: DriveListStrictOptions) -> ApiResult {
         let r = async {
             let (mp, mi) = validate_auto_page(o.page_all, o.max_pages, o.max_items)?;
             let mut base = Map::new();
@@ -249,7 +249,7 @@ impl DingTalkBot {
     }
 
     /// 获取钉盘文件 / 文件夹元数据（dws `drive +info` → `drive/get_file_info`）。只读，返回业务对象。
-    pub async fn drive_info_strict(&self, node: &str, space_id: Option<&str>) -> ApiResult {
+    pub async fn get_file_info_strict(&self, node: &str, space_id: Option<&str>) -> ApiResult {
         let mut a = json!({ "fileId": node });
         if let Some(s) = space_id {
             a["spaceId"] = json!(s);
@@ -263,7 +263,7 @@ impl DingTalkBot {
 
     /// 安全下载钉盘文件到工作目录（dws `drive +download` → `drive/download_file` + HTTP GET）。
     /// `output` 是工作目录内相对路径（文件或目录），目标已存在时拒绝（本入口不覆盖）。
-    pub async fn drive_download_strict(
+    pub async fn download_file_strict(
         &self,
         node: &str,
         space_id: Option<&str>,
@@ -302,7 +302,7 @@ impl DingTalkBot {
     }
 
     /// 搜索钉盘文件（dws `drive +search` → `drive/search_files`）。只读，严格分页。
-    pub async fn drive_search_strict(&self, o: DriveSearchStrictOptions) -> ApiResult {
+    pub async fn search_files_strict(&self, o: DriveSearchStrictOptions) -> ApiResult {
         let r = async {
             let (mp, mi) = validate_auto_page(o.page_all, o.max_pages, o.max_items)?;
             if let Some(t) = &o.target {
@@ -367,7 +367,7 @@ impl DingTalkBot {
     }
 
     /// 搜索文档空间文档（dws `drive +search-docs` → `doc/search_documents`）。只读。
-    pub async fn drive_search_docs(&self, query: &str, limit: Option<i64>) -> ApiResult {
+    pub async fn search_docs(&self, query: &str, limit: Option<i64>) -> ApiResult {
         const OP: &str = "doc/search_documents";
         let r = async {
             let mut a = json!({ "keyword": query });
@@ -401,7 +401,7 @@ impl DingTalkBot {
 
     /// 复制在线文档到指定位置并读回验证（dws `drive +copy` → `doc/copy_document`）。
     /// 先 `doc/get_document_info` 确认是在线文档；普通文件拒绝（会生成 .dlink 快捷方式）。
-    pub async fn drive_copy_verified(
+    pub async fn copy_file_verified(
         &self,
         node: &str,
         folder: Option<&str>,
@@ -459,7 +459,7 @@ impl DingTalkBot {
     }
 
     /// 移动文件 / 文档并读回验证位置（dws `drive +move` → `doc/move_document`）。
-    pub async fn drive_move_verified(
+    pub async fn move_file_verified(
         &self,
         node: &str,
         folder: Option<&str>,
@@ -551,7 +551,7 @@ impl DingTalkBot {
     }
 
     /// 最近访问 / 编辑的文档（dws `drive +recent` → `doc/get_recent_list`）。只读，严格分页。
-    pub async fn drive_recent_strict(&self, o: DriveRecentStrictOptions) -> ApiResult {
+    pub async fn list_recent_strict(&self, o: DriveRecentStrictOptions) -> ApiResult {
         let r = async {
             let (mp, mi) = validate_auto_page(o.page_all, o.max_pages, o.max_items)?;
             let mut base = Map::new();
@@ -594,7 +594,7 @@ impl DingTalkBot {
 
     /// 聚合检查节点元数据及可选统计 / 公开状态 / 封面（dws `drive +inspect`）。只读。
     /// 可选读取失败时 `ok=false`，`data` 为 `{status: partial_success, data, steps, failures}`。
-    pub async fn drive_inspect(&self, o: DriveInspectOptions) -> ApiResult {
+    pub async fn inspect_node(&self, o: DriveInspectOptions) -> ApiResult {
         let mut a = json!({ "fileId": o.node });
         if let Some(s) = o.space_id.as_deref().filter(|s| !s.is_empty()) {
             a["spaceId"] = json!(s);
@@ -672,7 +672,7 @@ impl DingTalkBot {
     /// 钉盘：`get_upload_info` → PUT → `commit_upload` → `get_file_info`；
     /// 文档空间（`workspace`）：`doc/get_file_upload_info` → PUT → `doc/commit_uploaded_file` → `doc/get_document_info`。
     /// 读回校验 ID / 名称 / workspace / 大小；dry_run 时只返回计划，不访问网络。
-    pub async fn drive_upload_verified(&self, o: DriveUploadStrictOptions) -> ApiResult {
+    pub async fn upload_file_verified(&self, o: DriveUploadStrictOptions) -> ApiResult {
         let ws = some(&o.workspace);
         let space = some(&o.space_id).unwrap_or_default();
         let folder = some(&o.folder).unwrap_or_default();
@@ -883,7 +883,7 @@ impl DingTalkBot {
     }
 
     /// 创建钉盘文件夹并读回验证名称（dws `drive +create-folder` → `drive/create_folder`）。
-    pub async fn drive_create_folder(
+    pub async fn create_folder(
         &self,
         name: &str,
         space_id: Option<&str>,
@@ -935,7 +935,7 @@ impl DingTalkBot {
     }
 
     /// 为已有节点创建快捷方式并验证新节点（dws `drive +create-shortcut` → `drive/create_shortcut`）。
-    pub async fn drive_create_shortcut(
+    pub async fn create_shortcut(
         &self,
         node: &str,
         folder: Option<&str>,
@@ -977,7 +977,7 @@ impl DingTalkBot {
 
     /// 重命名文件 / 文件夹并读回验证（dws `drive +rename` → `doc/rename_document`）。
     /// 预读 `drive/get_file_info`，与当前扩展名相同的后缀只去掉一层；在线文档用 `doc/get_document_info` 读回。
-    pub async fn drive_rename_verified(&self, node: &str, name: &str) -> ApiResult {
+    pub async fn rename_file_verified(&self, node: &str, name: &str) -> ApiResult {
         const OP: &str = "doc/rename_document";
         let pre = match self
             .drive_get("drive", "get_file_info", json!({ "fileId": node }))
@@ -1043,7 +1043,7 @@ impl DingTalkBot {
     }
 
     /// 将已确认节点移入回收站（dws `drive +delete` → `doc/delete_document`，需 `success=true`）。
-    pub async fn drive_delete_verified(&self, node: &str) -> ApiResult {
+    pub async fn delete_file_verified(&self, node: &str) -> ApiResult {
         const OP: &str = "doc/delete_document";
         let a = json!({ "nodeId": node });
         let r = self
@@ -1064,7 +1064,7 @@ impl DingTalkBot {
     }
 
     /// 节点访问和协作统计（dws `drive +stats` → `drive/get_node_stats`）。只读。
-    pub async fn drive_stats_strict(&self, node: &str) -> ApiResult {
+    pub async fn get_stats_strict(&self, node: &str) -> ApiResult {
         let r = self
             .drive_get("drive", "get_node_stats", json!({ "nodeId": node }))
             .await
@@ -1073,7 +1073,7 @@ impl DingTalkBot {
     }
 
     /// 节点封面或缩略图地址（dws `drive +cover` → `drive/get_cover`）。只读。
-    pub async fn drive_cover_strict(&self, node: &str) -> ApiResult {
+    pub async fn get_cover_strict(&self, node: &str) -> ApiResult {
         let r = self
             .drive_get("drive", "get_cover", json!({ "nodeId": node }))
             .await
@@ -1082,7 +1082,7 @@ impl DingTalkBot {
     }
 
     /// 回收站列表（dws `drive +recycle-list` → `drive/list_recycle_items`）。只读，`limit` 默认 20。
-    pub async fn drive_recycle_list_strict(
+    pub async fn list_recycle_bin_strict(
         &self,
         space_id: Option<&str>,
         limit: Option<i64>,
@@ -1128,7 +1128,7 @@ impl DingTalkBot {
 
     /// 恢复回收项并读回（dws `drive +recycle-restore` → `drive/restore_recycle_item`）。
     /// 先在回收站（最多 20 页）确认回收项存在；响应没有节点 ID 时按原路径 / 原名称搜索恢复后的节点。
-    pub async fn drive_recycle_restore_verified(&self, id: &str) -> ApiResult {
+    pub async fn restore_from_recycle_bin_verified(&self, id: &str) -> ApiResult {
         const OP: &str = "drive/restore_recycle_item";
         let item = match self.find_recycle_item(id).await {
             Ok(i) => i,
@@ -1320,7 +1320,7 @@ impl DingTalkBot {
     }
 
     /// 收藏列表（dws `drive +star-list` → `drive/get_star_list`）。只读，`limit` 默认 20。
-    pub async fn drive_star_list_strict(
+    pub async fn list_stars_strict(
         &self,
         limit: Option<i64>,
         cursor: Option<&str>,
@@ -1374,18 +1374,18 @@ impl DingTalkBot {
     }
 
     /// 收藏指定节点（dws `drive +star-add` → `drive/mark_star`，需 `success=true`）。
-    pub async fn drive_star_add_verified(&self, node: &str) -> ApiResult {
+    pub async fn add_star_verified(&self, node: &str) -> ApiResult {
         self.star_mutation("driveStarAdd", "mark_star", node).await
     }
 
     /// 取消收藏（dws `drive +star-remove` → `drive/unmark_star`，需 `success=true`）。
-    pub async fn drive_star_remove_verified(&self, node: &str) -> ApiResult {
+    pub async fn remove_star_verified(&self, node: &str) -> ApiResult {
         self.star_mutation("driveStarRemove", "unmark_star", node)
             .await
     }
 
     /// 互联网公开状态（dws `drive +publish-get` → `drive/get_file_publish_status`）。只读。
-    pub async fn drive_publish_get_strict(&self, node: &str) -> ApiResult {
+    pub async fn get_publish_strict(&self, node: &str) -> ApiResult {
         let r = self
             .drive_get(
                 "drive",
@@ -1443,7 +1443,7 @@ impl DingTalkBot {
 
     /// 开启文件互联网公开并读回（dws `drive +publish-set` → `drive/set_file_publish`）。
     /// `permission`：READER / DOWNLOADER（默认）/ EDITOR。
-    pub async fn drive_publish_set_verified(
+    pub async fn set_publish_verified(
         &self,
         node: &str,
         permission: Option<&str>,
@@ -1453,7 +1453,7 @@ impl DingTalkBot {
     }
 
     /// 关闭文件互联网公开并读回（dws `drive +publish-unset` → `drive/set_file_publish` published=false）。
-    pub async fn drive_publish_unset_verified(&self, node: &str) -> ApiResult {
+    pub async fn unset_publish_verified(&self, node: &str) -> ApiResult {
         self.publish_mutation(node, None).await
     }
 
@@ -1536,7 +1536,7 @@ impl DingTalkBot {
     }
 
     /// 文件历史版本（dws `drive +version-history` → `drive/list_file_versions`）。只读，`limit` 默认 20。
-    pub async fn drive_version_history(
+    pub async fn list_versions(
         &self,
         node: &str,
         limit: Option<i64>,
@@ -1549,7 +1549,7 @@ impl DingTalkBot {
     }
 
     /// 查找指定历史版本（dws `drive +version-get`，翻完整版本历史）。只读。
-    pub async fn drive_version_get(&self, node: &str, version: i64) -> ApiResult {
+    pub async fn get_version(&self, node: &str, version: i64) -> ApiResult {
         let r = self
             .find_version(node, version)
             .await
@@ -1559,7 +1559,7 @@ impl DingTalkBot {
 
     /// 下载历史版本到工作目录（dws `drive +version-download`：先确认版本存在 → `drive/download_file_version`）。
     /// 目标已存在时拒绝。
-    pub async fn drive_version_download(
+    pub async fn download_version(
         &self,
         node: &str,
         version: i64,
@@ -1592,7 +1592,7 @@ impl DingTalkBot {
     }
 
     /// 回滚到历史版本并读回（dws `drive +version-revert`：先确认版本存在 → `drive/revert_file_version`）。
-    pub async fn drive_version_revert(&self, node: &str, version: i64) -> ApiResult {
+    pub async fn revert_version(&self, node: &str, version: i64) -> ApiResult {
         const OP: &str = "drive/revert_file_version";
         if let Err(f) = self.find_version(node, version).await {
             return finish("drive/list_file_versions", Err(f));
@@ -1624,7 +1624,7 @@ impl DingTalkBot {
 
     /// 按文件名关键词找钉盘文件（dws `drive +find-file` → `drive/search_files` searchTarget=file），
     /// 投影为 `{files: [{name, type, dentryId, fileSize}]}`。只读。
-    pub async fn drive_find_file(&self, query: &str) -> ApiResult {
+    pub async fn find_file(&self, query: &str) -> ApiResult {
         const OP: &str = "drive/search_files";
         let r = async {
             let d = self

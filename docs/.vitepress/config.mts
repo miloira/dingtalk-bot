@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitepress'
+﻿import { defineConfig } from 'vitepress'
 
 export default defineConfig({
   lang: 'zh-CN',
@@ -59,6 +59,7 @@ export default defineConfig({
         {
           text: '参考',
           items: [
+            { text: '方法对照表', link: '/reference/methods' },
             { text: '与 dws 功能对比', link: '/reference/porting' },
             { text: '项目结构', link: '/reference/structure' },
           ],

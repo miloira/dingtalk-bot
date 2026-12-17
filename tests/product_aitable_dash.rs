@@ -79,21 +79,21 @@ fn dashboard_v1(base: &str, dash: &str) -> Value {
 #[tokio::test]
 async fn simple_reads_send_exact_args() {
     let (b, c) = ok_bot();
-    assert!(b.aitable_dashboard_config_example().await.ok);
-    assert!(b.aitable_dashboard_get("B", "D").await.ok);
-    assert!(b.aitable_dashboard_share_get("B", "D").await.ok);
-    assert!(b.aitable_chart_widgets_example().await.ok);
-    assert!(b.aitable_chart_get("B", "D", "C").await.ok);
-    assert!(b.aitable_chart_share_get("B", "D", "C").await.ok);
-    assert!(b.aitable_datasource_get_config("B", "T").await.ok);
-    assert!(b.aitable_datasource_list_sources("B", "OA").await.ok);
+    assert!(b.aitable().get_dashboard_config_example().await.ok);
+    assert!(b.aitable().get_dashboard("B", "D").await.ok);
+    assert!(b.aitable().get_dashboard_share("B", "D").await.ok);
+    assert!(b.aitable().get_chart_widgets_example().await.ok);
+    assert!(b.aitable().get_chart("B", "D", "C").await.ok);
+    assert!(b.aitable().get_chart_share("B", "D", "C").await.ok);
+    assert!(b.aitable().get_datasource_config("B", "T").await.ok);
+    assert!(b.aitable().list_datasource_sources("B", "OA").await.ok);
     assert!(
-        b.aitable_datasource_get_fields("B", "OA", r#"{"processCode":"P"}"#)
+        b.aitable().get_datasource_fields("B", "OA", r#"{"processCode":"P"}"#)
             .await
             .ok
     );
     assert!(
-        b.aitable_datasource_sync_status("B", "T", &[" K1 ".into(), "".into()])
+        b.aitable().get_datasource_sync_status("B", "T", &[" K1 ".into(), "".into()])
             .await
             .ok
     );
@@ -154,10 +154,10 @@ async fn simple_reads_send_exact_args() {
 #[tokio::test]
 async fn read_validations_stop_before_call() {
     let (b, c) = ok_bot();
-    let r = b.aitable_datasource_get_fields("B", "OA", "[1]").await;
+    let r = b.aitable().get_datasource_fields("B", "OA", "[1]").await;
     assert!(!r.ok && r.error.unwrap().contains("必须是 JSON 对象"));
     let six: Vec<String> = (0..6).map(|i| format!("K{i}")).collect();
-    assert!(!b.aitable_datasource_sync_status("B", "T", &six).await.ok);
+    assert!(!b.aitable().get_datasource_sync_status("B", "T", &six).await.ok);
     assert!(c.lock().unwrap().is_empty());
 }
 
@@ -167,7 +167,7 @@ async fn read_validations_stop_before_call() {
 async fn dashboard_simple_writes() {
     let (b, c) = ok_bot();
     let r = b
-        .aitable_dashboard_update(DashboardUpdateOptions {
+        .aitable().update_dashboard(DashboardUpdateOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             config: Some(r#"{"filters":[]}"#.into()),
@@ -175,9 +175,9 @@ async fn dashboard_simple_writes() {
         })
         .await;
     assert!(r.ok, "{r:?}");
-    assert!(b.aitable_dashboard_delete("B", "D", Some("清理")).await.ok);
+    assert!(b.aitable().delete_dashboard("B", "D", Some("清理")).await.ok);
     assert!(
-        b.aitable_dashboard_arrange(DashboardArrangeOptions {
+        b.aitable().arrange_dashboard(DashboardArrangeOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             is_app_mode: Some(true),
@@ -187,7 +187,7 @@ async fn dashboard_simple_writes() {
         .ok
     );
     assert!(
-        b.aitable_dashboard_share_update(DashboardShareUpdateOptions {
+        b.aitable().update_dashboard_share(DashboardShareUpdateOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             enabled: true,
@@ -227,7 +227,7 @@ async fn dashboard_simple_writes() {
     );
     // 校验：缺 config/name、只读 metadata、非法 shareType
     let r = b
-        .aitable_dashboard_update(DashboardUpdateOptions {
+        .aitable().update_dashboard(DashboardUpdateOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             ..Default::default()
@@ -235,7 +235,7 @@ async fn dashboard_simple_writes() {
         .await;
     assert!(!r.ok);
     let r = b
-        .aitable_dashboard_update(DashboardUpdateOptions {
+        .aitable().update_dashboard(DashboardUpdateOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             config: Some(r#"{"meta":{"schemaVersion":2}}"#.into()),
@@ -244,7 +244,7 @@ async fn dashboard_simple_writes() {
         .await;
     assert!(!r.ok && r.error.unwrap().contains("只读运行时信息"));
     let r = b
-        .aitable_dashboard_share_update(DashboardShareUpdateOptions {
+        .aitable().update_dashboard_share(DashboardShareUpdateOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             enabled: true,
@@ -259,9 +259,9 @@ async fn dashboard_simple_writes() {
 #[tokio::test]
 async fn chart_simple_writes() {
     let (b, c) = ok_bot();
-    assert!(b.aitable_chart_delete("B", "D", "C", None).await.ok);
+    assert!(b.aitable().delete_chart("B", "D", "C", None).await.ok);
     assert!(
-        b.aitable_chart_share_update(ChartShareUpdateOptions {
+        b.aitable().update_chart_share(ChartShareUpdateOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             chart_id: "C".into(),
@@ -292,7 +292,7 @@ async fn chart_simple_writes() {
 #[tokio::test]
 async fn dry_run_blocks_writes() {
     let (b, c) = bot_opts(true, |_, _| Ok(json!({})));
-    let r = b.aitable_dashboard_delete("B", "D", None).await;
+    let r = b.aitable().delete_dashboard("B", "D", None).await;
     assert!(r.ok && r.dry_run);
     assert_eq!(
         r.arguments.unwrap(),
@@ -308,7 +308,7 @@ async fn datasource_create_and_sync() {
     let (b, c) = ok_bot();
     let sc = r#"{"processCode":"PROC","name":"采购","dataType":"recent_time"}"#;
     let r = b
-        .aitable_datasource_create(DatasourceCreateOptions {
+        .aitable().create_datasource(DatasourceCreateOptions {
             base_id: "B".into(),
             datasource_type: "OA".into(),
             source_config: sc.into(),
@@ -328,7 +328,7 @@ async fn datasource_create_and_sync() {
         )
     );
     let r = b
-        .aitable_datasource_sync("B", &["T1".into(), " T2 ".into()])
+        .aitable().sync_datasource("B", &["T1".into(), " T2 ".into()])
         .await;
     assert!(r.ok);
     assert_eq!(
@@ -341,7 +341,7 @@ async fn datasource_create_and_sync() {
     );
     // field-ids 不受支持；auto-sync-setting 不能为空
     let r = b
-        .aitable_datasource_create(DatasourceCreateOptions {
+        .aitable().create_datasource(DatasourceCreateOptions {
             base_id: "B".into(),
             datasource_type: "OA".into(),
             source_config: sc.into(),
@@ -351,7 +351,7 @@ async fn datasource_create_and_sync() {
         .await;
     assert!(!r.ok && r.error.unwrap().contains("--field-ids"));
     let r = b
-        .aitable_datasource_create(DatasourceCreateOptions {
+        .aitable().create_datasource(DatasourceCreateOptions {
             base_id: "B".into(),
             datasource_type: "OA".into(),
             source_config: sc.into(),
@@ -360,7 +360,7 @@ async fn datasource_create_and_sync() {
         })
         .await;
     assert!(!r.ok);
-    assert!(!b.aitable_datasource_sync("B", &[]).await.ok);
+    assert!(!b.aitable().sync_datasource("B", &[]).await.ok);
     assert_eq!(c.lock().unwrap().len(), 2);
 }
 
@@ -373,7 +373,7 @@ async fn datasource_update_reuses_current_config() {
         _ => Ok(json!({ "status": "success", "data": { "taskId": "K" } })),
     });
     let r = b
-        .aitable_datasource_update(DatasourceUpdateOptions {
+        .aitable().update_datasource(DatasourceUpdateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             auto: Some(true),
@@ -391,7 +391,7 @@ async fn datasource_update_reuses_current_config() {
     );
     // 没有任何变更
     let r = b
-        .aitable_datasource_update(DatasourceUpdateOptions {
+        .aitable().update_datasource(DatasourceUpdateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             ..Default::default()
@@ -405,7 +405,7 @@ async fn datasource_update_reuses_current_config() {
         )
     });
     let r = b
-        .aitable_datasource_update(DatasourceUpdateOptions {
+        .aitable().update_datasource(DatasourceUpdateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             auto: Some(false),
@@ -428,7 +428,7 @@ async fn dashboard_list_verifies_identity() {
         Ok(json!({ "status": "success", "data": { "baseId": "B",
             "dashboards": [{ "dashboardId": "D1" }, { "dashboardId": "D2", "name": "x" }] } }))
     });
-    let r = b.aitable_dashboard_list("B").await;
+    let r = b.aitable().list_dashboards("B").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         call(&c, 0),
@@ -442,9 +442,9 @@ async fn dashboard_list_verifies_identity() {
             json!({ "data": { "baseId": "B", "dashboards": [{ "dashboardId": "D1" }, { "dashboardId": "D1" }] } }),
         )
     });
-    assert!(!b.aitable_dashboard_list("B").await.ok);
+    assert!(!b.aitable().list_dashboards("B").await.ok);
     let (b, _) = bot(|_, _| Ok(json!({ "data": { "baseId": "X", "dashboards": [] } })));
-    assert!(!b.aitable_dashboard_list("B").await.ok);
+    assert!(!b.aitable().list_dashboards("B").await.ok);
 }
 
 #[tokio::test]
@@ -462,7 +462,7 @@ async fn dashboard_diagnose_reports_geometry() {
             "charts": [ { "chartId": "c4", "chartType": "PIE" } ] } }))
     });
     let r = b
-        .aitable_dashboard_diagnose(DashboardDiagnoseOptions {
+        .aitable().diagnose_dashboard(DashboardDiagnoseOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             expected_layout: Some(
@@ -500,7 +500,7 @@ async fn dashboard_diagnose_reports_geometry() {
     assert_eq!(d["regionCoverageVerified"], true);
     // 区域含未知字段
     let r = b
-        .aitable_dashboard_diagnose(DashboardDiagnoseOptions {
+        .aitable().diagnose_dashboard(DashboardDiagnoseOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             regions: Some(r#"[{"id":"r","x":0,"y":0,"w":1,"h":1,"zz":1}]"#.into()),
@@ -518,7 +518,7 @@ async fn dashboard_preview_requires_evidence() {
             "layoutFingerprint": "fp", "beforeLayout": [{"i":"c"}], "layout": [{"i":"c"}] } }),
         )
     });
-    let r = b.aitable_dashboard_preview("B", "D", true).await;
+    let r = b.aitable().preview_dashboard("B", "D", true).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         call(&c, 0),
@@ -531,7 +531,7 @@ async fn dashboard_preview_requires_evidence() {
     assert_eq!(r.data.unwrap()["layoutFingerprint"], "fp");
     let (b, _) =
         bot(|_, _| Ok(json!({ "data": { "baseId": "B", "dashboardId": "D", "preview": true } })));
-    assert!(!b.aitable_dashboard_preview("B", "D", false).await.ok);
+    assert!(!b.aitable().preview_dashboard("B", "D", false).await.ok);
 }
 
 #[tokio::test]
@@ -545,7 +545,7 @@ async fn dashboard_create_verifies_readback() {
         ),
     });
     let r = b
-        .aitable_dashboard_create(DashboardCreateOptions {
+        .aitable().create_dashboard(DashboardCreateOptions {
             base_id: "B".into(),
             name: "经营看板".into(),
             config: Some(r#"{"theme":{"c":"blue"}}"#.into()),
@@ -578,7 +578,7 @@ async fn dashboard_create_verifies_readback() {
         _ => Ok(json!({ "data": { "dashboardId": "D9", "dashboardName": "别的" } })),
     });
     let r = b
-        .aitable_dashboard_create(DashboardCreateOptions {
+        .aitable().create_dashboard(DashboardCreateOptions {
             base_id: "B".into(),
             name: "经营看板".into(),
             config: None,
@@ -590,7 +590,7 @@ async fn dashboard_create_verifies_readback() {
     // dry_run 只返回计划
     let (b, c) = bot_opts(true, |_, _| Ok(json!({})));
     let r = b
-        .aitable_dashboard_create(DashboardCreateOptions {
+        .aitable().create_dashboard(DashboardCreateOptions {
             base_id: "B".into(),
             name: "看板".into(),
             config: None,
@@ -605,7 +605,7 @@ async fn dashboard_create_verifies_readback() {
 async fn dashboard_create_raw_passthrough() {
     let (b, c) = ok_bot();
     let r = b
-        .aitable_dashboard_create_raw(DashboardCreateRawOptions {
+        .aitable().create_dashboard_raw(DashboardCreateRawOptions {
             base_id: "B".into(),
             name: None,
             config: Some(r#"{"name":"仅配置"}"#.into()),
@@ -621,7 +621,7 @@ async fn dashboard_create_raw_passthrough() {
         )
     );
     assert!(
-        !b.aitable_dashboard_create_raw(DashboardCreateRawOptions {
+        !b.aitable().create_dashboard_raw(DashboardCreateRawOptions {
             base_id: "B".into(),
             ..Default::default()
         })
@@ -646,7 +646,7 @@ async fn chart_update_checks_layout_grid() {
         layout: Some(r#"{"x":0,"y":0,"w":12,"h":4}"#.into()),
         ..Default::default()
     };
-    let r = b.aitable_chart_update(o.clone()).await;
+    let r = b.aitable().update_chart(o.clone()).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(tools(&c), ["get_dashboard", "update_chart"]);
     assert_eq!(
@@ -656,16 +656,16 @@ async fn chart_update_checks_layout_grid() {
     );
     // 字符串 "2" 不是 V2：w=24 超出 12 列
     o.layout = Some(r#"{"x":0,"y":0,"w":24,"h":4}"#.into());
-    let r = b.aitable_chart_update(o.clone()).await;
+    let r = b.aitable().update_chart(o.clone()).await;
     assert!(!r.ok);
     assert_eq!(r.error_code.as_deref(), Some("invalid_chart_layout"));
     // 应用模式 48 列
     o.is_app_mode = true;
-    assert!(b.aitable_chart_update(o.clone()).await.ok);
+    assert!(b.aitable().update_chart(o.clone()).await.ok);
     // 只更新 config 不读 dashboard
     let n = c.lock().unwrap().len();
     o.layout = None;
-    assert!(b.aitable_chart_update(o).await.ok);
+    assert!(b.aitable().update_chart(o).await.ok);
     assert_eq!(tools(&c)[n..], ["update_chart"]);
 }
 
@@ -687,7 +687,7 @@ async fn chart_update_component_contract() {
         component_contract_version: Some("v3".into()),
         ..Default::default()
     };
-    assert!(b.aitable_chart_update(o.clone()).await.ok);
+    assert!(b.aitable().update_chart(o.clone()).await.ok);
     assert_eq!(
         call(&c, 0).2,
         json!({"chartTypes":["PIE"],"includeSchema":true})
@@ -698,7 +698,7 @@ async fn chart_update_component_contract() {
         "get_dashboard_widget_templates" => Ok(contracts.clone()),
         _ => Ok(json!({ "status": "success", "data": {} })),
     });
-    let r = b.aitable_chart_update(o).await;
+    let r = b.aitable().update_chart(o).await;
     assert!(!r.ok);
     assert_eq!(
         r.error_code.as_deref(),
@@ -718,7 +718,7 @@ async fn chart_create_composite() {
         ),
     });
     let r = b
-        .aitable_chart_create(ChartCreateOptions {
+        .aitable().create_chart(ChartCreateOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             config: r#"{"name":"分析","chartType":"AI_ANALYZE"}"#.into(),
@@ -740,7 +740,7 @@ async fn chart_create_composite() {
     assert_eq!(r.data.unwrap()["resolved"]["chartId"], "C1");
     // 缺 chartType
     let r = b
-        .aitable_chart_create(ChartCreateOptions {
+        .aitable().create_chart(ChartCreateOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             config: r#"{"name":"x"}"#.into(),
@@ -758,7 +758,7 @@ async fn chart_create_raw_leaf() {
         _ => Ok(json!({ "status": "success", "data": { "chartId": "C1" } })),
     });
     let r = b
-        .aitable_chart_create_raw(ChartCreateRawOptions {
+        .aitable().create_chart_raw(ChartCreateRawOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             config: r#"{"chartType":"PIE"}"#.into(),
@@ -775,7 +775,7 @@ async fn chart_create_raw_leaf() {
             "layout":{"x":0,"y":0,"w":12,"h":12},"isAppMode":false})
     );
     let r = b
-        .aitable_chart_create_raw(ChartCreateRawOptions {
+        .aitable().create_chart_raw(ChartCreateRawOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             config: "{}".into(),
@@ -813,7 +813,7 @@ async fn charts_create_serial_and_server() {
         }
     });
     let r = b
-        .aitable_charts_create(ChartsCreateOptions {
+        .aitable().create_charts(ChartsCreateOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             charts: charts.into(),
@@ -847,7 +847,7 @@ async fn charts_create_serial_and_server() {
         ),
     });
     let r = b
-        .aitable_charts_create(ChartsCreateOptions {
+        .aitable().create_charts(ChartsCreateOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             charts: charts.into(),
@@ -865,7 +865,7 @@ async fn charts_create_serial_and_server() {
 
     // 小写 chartType 被拒绝
     let r = b
-        .aitable_charts_create(ChartsCreateOptions {
+        .aitable().create_charts(ChartsCreateOptions {
             base_id: "B".into(),
             dashboard_id: "D".into(),
             charts: r#"[{"config":{"chartType":"pie"},"layout":{"x":0,"y":0,"w":1,"h":1}}]"#.into(),
@@ -879,7 +879,7 @@ async fn charts_create_serial_and_server() {
 async fn chart_batch_create_leaf() {
     let (b, c) = bot(|_, _| Ok(json!({ "status": "success", "data": { "totalRequested": 1 } })));
     let r = b
-        .aitable_chart_batch_create(ChartBatchCreateOptions {
+        .aitable().batch_create_charts(ChartBatchCreateOptions {
             base_id: " B ".into(),
             dashboard_id: "D".into(),
             charts:
@@ -906,7 +906,7 @@ async fn chart_templates_paths() {
     let jsonc = "{\n  // 折线\n  \"LINE\": {\"chartType\": \"LINE\", \"name\": \"x\",},\n  \"PIE\": {\"chartType\": \"PIE\"}\n}";
     let (b, c) = bot(move |_, _| Ok(json!({ "data": jsonc })));
     let r = b
-        .aitable_chart_templates(ChartTemplatesOptions {
+        .aitable().list_chart_templates(ChartTemplatesOptions {
             chart_types: vec!["LINE".into()],
             ..Default::default()
         })
@@ -925,7 +925,7 @@ async fn chart_templates_paths() {
         json!({ "templates": { "LINE": { "chartType": "LINE", "name": "x" } } })
     );
     let r = b
-        .aitable_chart_templates(ChartTemplatesOptions {
+        .aitable().list_chart_templates(ChartTemplatesOptions {
             chart_types: vec!["LINE".into()],
             include_schema: true,
             ..Default::default()
@@ -940,7 +940,7 @@ async fn chart_templates_paths() {
         )
     });
     let r = b
-        .aitable_chart_templates(ChartTemplatesOptions {
+        .aitable().list_chart_templates(ChartTemplatesOptions {
             chart_types: vec!["PIE".into()],
             server_filter: Some(true),
             include_schema: false,
@@ -960,7 +960,7 @@ async fn chart_templates_paths() {
     assert_eq!(d["documentation"]["byType"]["PIE"], "// pie");
 
     let r = b
-        .aitable_chart_templates_raw(&["PIE".into()], Some(false))
+        .aitable().list_chart_templates_raw(&["PIE".into()], Some(false))
         .await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
@@ -968,7 +968,7 @@ async fn chart_templates_paths() {
         json!({"chartTypes":["PIE"],"includeSchema":false})
     );
     assert!(
-        !b.aitable_chart_templates_raw(&["pie".into()], None)
+        !b.aitable().list_chart_templates_raw(&["pie".into()], None)
             .await
             .ok
     );
@@ -987,14 +987,14 @@ async fn app_get_and_page_list() {
             Ok(json!({ "data": { "pages": [{ "pageId": "P1" }, { "pageId": "P2" }], "total": 2 } }))
         }
     });
-    let r = b.aitable_app_get("B").await;
+    let r = b.aitable().get_app("B").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         call(&c, 0),
         ("aitable".into(), "get_app".into(), json!({"baseId":"B"}))
     );
     assert_eq!(r.data.unwrap()["resolved"]["appId"], "A1");
-    let r = b.aitable_app_page_list("B").await;
+    let r = b.aitable().list_app_pages("B").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         call(&c, 1),
@@ -1008,7 +1008,7 @@ async fn app_get_and_page_list() {
     let (b, c) = bot(|_, _| {
         Ok(json!({ "data": { "created": true, "app": { "appId": "A1", "pages": [] } } }))
     });
-    let r = b.aitable_app_get("B").await;
+    let r = b.aitable().get_app("B").await;
     assert!(!r.ok);
     assert_eq!(tools(&c), ["get_app", "get_app"]);
 }
@@ -1029,7 +1029,7 @@ async fn app_page_crud() {
         "list_app_pages" => Ok(json!({ "data": { "pages": [{ "pageId": "P9" }] } })),
         _ => Ok(json!({})),
     });
-    let r = b.aitable_app_page_create("B", "总览").await;
+    let r = b.aitable().create_app_page("B", "总览").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(call(&c, 0).2, json!({"baseId":"B","name":"总览"}));
     assert_eq!(
@@ -1041,7 +1041,7 @@ async fn app_page_crud() {
         )
     );
     assert_eq!(r.data.unwrap()["result"]["url"], "https://app");
-    let r = b.aitable_app_page_update("B", "P1", "改名").await;
+    let r = b.aitable().update_app_page("B", "P1", "改名").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         call(&c, 2),
@@ -1051,14 +1051,14 @@ async fn app_page_crud() {
             json!({"baseId":"B","pageId":"P1","name":"改名"})
         )
     );
-    let r = b.aitable_app_page_get("B", "P1").await;
+    let r = b.aitable().get_app_page("B", "P1").await;
     assert!(r.ok, "{r:?}");
     let n = c.lock().unwrap().len();
-    let r = b.aitable_app_page_delete("B", "P1").await;
+    let r = b.aitable().delete_app_page("B", "P1").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(tools(&c)[n..], ["delete_app_page", "list_app_pages"]);
     assert_eq!(call(&c, n).2, json!({"baseId":"B","pageId":"P1"}));
-    assert!(!b.aitable_app_page_create("B", "").await.ok);
+    assert!(!b.aitable().create_app_page("B", "").await.ok);
 }
 
 #[tokio::test]
@@ -1077,7 +1077,7 @@ async fn app_block_crud() {
         _ => Ok(json!({})),
     });
     let r = b
-        .aitable_app_block_create(AppBlockCreateOptions {
+        .aitable().create_app_block(AppBlockCreateOptions {
             base_id: "B".into(),
             page_id: "P".into(),
             name: Some("趋势".into()),
@@ -1099,7 +1099,7 @@ async fn app_block_crud() {
         json!({"baseId":"B","widgetId":"W9","pageId":"P"})
     );
     let r = b
-        .aitable_app_block_update(AppBlockUpdateOptions {
+        .aitable().update_app_block(AppBlockUpdateOptions {
             base_id: "B".into(),
             page_id: "P".into(),
             widget_id: "W1".into(),
@@ -1112,10 +1112,10 @@ async fn app_block_crud() {
         call(&c, 2).2,
         json!({"baseId":"B","pageId":"P","widgetId":"W1","name":"趋势"})
     );
-    assert!(b.aitable_app_block_get("B", "P", "W1").await.ok);
-    assert!(b.aitable_app_block_list("B", "P").await.ok);
+    assert!(b.aitable().get_app_block("B", "P", "W1").await.ok);
+    assert!(b.aitable().list_app_blocks("B", "P").await.ok);
     let n = c.lock().unwrap().len();
-    let r = b.aitable_app_block_delete("B", "P", "W1").await;
+    let r = b.aitable().delete_app_block("B", "P", "W1").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         tools(&c)[n..],
@@ -1124,7 +1124,7 @@ async fn app_block_crud() {
     assert_eq!(call(&c, n + 2).2, json!({"baseId":"B","pageId":"P"}));
     // 校验：update 无变更、layout 越过 48 列
     assert!(
-        !b.aitable_app_block_update(AppBlockUpdateOptions {
+        !b.aitable().update_app_block(AppBlockUpdateOptions {
             base_id: "B".into(),
             page_id: "P".into(),
             widget_id: "W1".into(),
@@ -1134,7 +1134,7 @@ async fn app_block_crud() {
         .ok
     );
     assert!(
-        !b.aitable_app_block_create(AppBlockCreateOptions {
+        !b.aitable().create_app_block(AppBlockCreateOptions {
             base_id: "B".into(),
             page_id: "P".into(),
             name: None,
@@ -1151,7 +1151,7 @@ async fn app_leaf_writes() {
     let (b, c) =
         bot(|_, _| Ok(json!({ "status": "success", "data": { "name": "应用", "pages": [] } })));
     let r = b
-        .aitable_app_update(AppUpdateOptions {
+        .aitable().update_app(AppUpdateOptions {
             base_id: "B".into(),
             name: Some(" 销售应用 ".into()),
             icon: Some(r#"{"type":"emoji","value":"📈"}"#.into()),
@@ -1169,7 +1169,7 @@ async fn app_leaf_writes() {
         )
     );
     assert!(
-        b.aitable_app_page_create_raw(AppPageCreateRawOptions {
+        b.aitable().create_app_page_raw(AppPageCreateRawOptions {
             base_id: "B".into(),
             name: "总览".into(),
             before_page_id: Some("P2".into()),
@@ -1184,7 +1184,7 @@ async fn app_leaf_writes() {
         json!({"baseId":"B","name":"总览","beforePageId":"P2","background":{"type":"color","value":"#fff"}})
     );
     assert!(
-        b.aitable_app_page_update_raw(AppPageUpdateRawOptions {
+        b.aitable().update_app_page_raw(AppPageUpdateRawOptions {
             base_id: "B".into(),
             page_id: "P1".into(),
             hidden_menu: Some(false),
@@ -1197,7 +1197,7 @@ async fn app_leaf_writes() {
         call(&c, 2).2,
         json!({"baseId":"B","pageId":"P1","hiddenMenu":false})
     );
-    assert!(b.aitable_app_page_move("B", "P1", Some("")).await.ok);
+    assert!(b.aitable().move_app_page("B", "P1", Some("")).await.ok);
     assert_eq!(
         call(&c, 3),
         (
@@ -1207,7 +1207,7 @@ async fn app_leaf_writes() {
         )
     );
     assert!(
-        b.aitable_app_widget_create(AppWidgetCreateOptions {
+        b.aitable().create_app_widget(AppWidgetCreateOptions {
             base_id: "B".into(),
             page_id: "P1".into(),
             name: None,
@@ -1227,7 +1227,7 @@ async fn app_leaf_writes() {
         )
     );
     assert!(
-        b.aitable_app_widget_update(AppWidgetUpdateOptions {
+        b.aitable().update_app_widget(AppWidgetUpdateOptions {
             base_id: "B".into(),
             page_id: "P1".into(),
             widget_id: "W1".into(),
@@ -1248,7 +1248,7 @@ async fn app_leaf_writes() {
     // 校验失败不发请求
     let n = c.lock().unwrap().len();
     assert!(
-        !b.aitable_app_update(AppUpdateOptions {
+        !b.aitable().update_app(AppUpdateOptions {
             base_id: "B".into(),
             ..Default::default()
         })
@@ -1256,7 +1256,7 @@ async fn app_leaf_writes() {
         .ok
     );
     assert!(
-        !b.aitable_app_page_create_raw(AppPageCreateRawOptions {
+        !b.aitable().create_app_page_raw(AppPageCreateRawOptions {
             base_id: "B".into(),
             name: "x".into(),
             icon: Some(r#"{"id":"1"}"#.into()),
@@ -1266,7 +1266,7 @@ async fn app_leaf_writes() {
         .ok
     );
     assert!(
-        !b.aitable_app_widget_create(AppWidgetCreateOptions {
+        !b.aitable().create_app_widget(AppWidgetCreateOptions {
             base_id: "B".into(),
             page_id: "P".into(),
             name: None,
@@ -1289,14 +1289,14 @@ async fn app_readonly_requires_capability() {
             json!({ "data": { "pages": [{ "pageId": "P1", "pageName": "总览", "type": "page" }], "total": 1 } }),
         ),
     });
-    let r = b.aitable_app_inspect("B", false).await;
+    let r = b.aitable().inspect_app("B", false).await;
     assert!(!r.ok);
     assert_eq!(
         r.error_code.as_deref(),
         Some("app_readonly_capability_unavailable")
     );
     assert!(c.lock().unwrap().is_empty());
-    let r = b.aitable_app_inspect("B", true).await;
+    let r = b.aitable().inspect_app("B", true).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         call(&c, 0),
@@ -1306,7 +1306,7 @@ async fn app_readonly_requires_capability() {
             json!({"baseId":"B","autoCreate":false})
         )
     );
-    let r = b.aitable_app_page_list_readonly("B", true).await;
+    let r = b.aitable().list_app_pages_readonly("B", true).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         call(&c, 1),
@@ -1320,7 +1320,7 @@ async fn app_readonly_requires_capability() {
     let (b, _) = bot(|_, _| {
         Ok(json!({ "data": { "created": true, "app": { "appId": "A1", "pages": [] } } }))
     });
-    let r = b.aitable_app_inspect("B", true).await;
+    let r = b.aitable().inspect_app("B", true).await;
     assert!(!r.ok);
     assert_eq!(
         r.error_code.as_deref(),

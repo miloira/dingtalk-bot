@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::core::{self, non_empty_str, Obj, SERVER};
 use super::shortcuts::set_err;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::files::{safe_filename, safe_input_path};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{done, fail, rerr, verr};
@@ -115,9 +115,9 @@ fn s_of(m: &Obj, k: &str) -> String {
     }
 }
 
-impl DingTalkBot {
-    /// 读取白板原始结果（dws `whiteboard query`，原子命令，透传）。参数语义同 [`Self::whiteboard_query`]。
-    pub async fn whiteboard_query_atomic(
+impl crate::products::WhiteboardApi<'_> {
+    /// 读取白板原始结果（dws `whiteboard query`，原子命令，透传）。参数语义同 [`Self::get_nodes`]。
+    pub async fn get_nodes_atomic(
         &self,
         node: &str,
         part_id: Option<&str>,
@@ -131,7 +131,7 @@ impl DingTalkBot {
     }
 
     /// 更新白板（dws `whiteboard update`，原子命令：本地校验 source 后写入，不读回）。
-    pub async fn whiteboard_update_atomic(
+    pub async fn update_nodes_atomic(
         &self,
         target: core::UpdateTarget,
         source: &str,
@@ -161,7 +161,7 @@ impl DingTalkBot {
     /// `export_format`：`png`（默认）| `pdf`；`output` 为 cwd 内的目录。提交导出任务后轮询
     /// `query_export_job`（最多 30 次），成功后下载并校验文件签名。返回
     /// `{success, jobId, status, exportFormat, fileName, outputPath, size, logId}`。
-    pub async fn whiteboard_export(
+    pub async fn export_board(
         &self,
         node: &str,
         export_format: Option<&str>,
@@ -199,7 +199,7 @@ impl DingTalkBot {
             Ok(v) => ApiResult { data: Some(v), ..r },
             Err(e) => {
                 let hint = format!(
-                    "{}（可用 whiteboard_export_get(jobId={job}) 恢复）",
+                    "{}（可用 whiteboard().get_export(jobId={job}) 恢复）",
                     e.message
                 );
                 set_err(
@@ -212,7 +212,7 @@ impl DingTalkBot {
     }
 
     /// 查询导出任务并下载（dws `whiteboard export-get`，用于恢复）。
-    pub async fn whiteboard_export_get(
+    pub async fn get_export(
         &self,
         job_id: &str,
         export_format: Option<&str>,
@@ -380,7 +380,7 @@ impl DingTalkBot {
     ///
     /// dws 要求先 `whiteboard render` 预览并获用户确认；`expected_source_digest` 锁定确认过的内容。
     /// dry_run 返回 `{name, requestId, sourceBytes, nodeCount, sourceDigest, executed:false, dryRun:true}`。
-    pub async fn whiteboard_create_with_content(&self, o: WhiteboardCreateOptions) -> ApiResult {
+    pub async fn create_board(&self, o: WhiteboardCreateOptions) -> ApiResult {
         let tool = core::STANDALONE_CREATE_TOOL;
         let prep = (|| {
             let name = req_t(&o.name, "name")?;
@@ -540,7 +540,7 @@ impl DingTalkBot {
 
     /// 把独立白板保存为模板（dws `whiteboard template personal|team save`）。
     /// `language` 默认 `zh_CN`；team 可选 `template_workspace`。public 不支持保存。
-    pub async fn whiteboard_template_save(
+    pub async fn save_template(
         &self,
         scope: TemplateScope,
         node: &str,
@@ -634,7 +634,7 @@ impl DingTalkBot {
 
     /// 查询白板模板（dws `whiteboard template personal|team|public list`）。
     /// 返回 `{scope, templates, query?, nextCursor?, hasMore}`；`page_all` 时按 `nextCursor` 翻页直到耗尽。
-    pub async fn whiteboard_template_list(
+    pub async fn list_templates(
         &self,
         scope: TemplateScope,
         o: WhiteboardTemplateListOptions,
@@ -768,7 +768,7 @@ impl DingTalkBot {
     }
 
     /// 从模板创建独立白板（dws `whiteboard template personal|team|public create`）。
-    pub async fn whiteboard_template_create(
+    pub async fn create_board_from_template(
         &self,
         scope: TemplateScope,
         o: WhiteboardTemplateCreateOptions,

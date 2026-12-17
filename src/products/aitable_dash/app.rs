@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 
 use super::common::*;
 use super::protocol::{validate_root_layout, GRID_V2};
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{done, fail, post_write, verr};
 
@@ -420,7 +420,7 @@ fn validate_readonly(tool: &str, data: &Obj) -> Result<(), Box<(DtError, Option<
     Ok(())
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// dws `executeParityApp`：执行一个应用模式快捷命令并按协议独立核对。
     async fn aitable_dash_app(
         &self,
@@ -612,8 +612,8 @@ impl DingTalkBot {
     ///
     /// 调用 `aitable/get_app {baseId}`。**不存在 App 时会初始化默认 App**（按写操作处理，受 dry_run 控制）；
     /// 要求回执有 created 与 app.appId，created=true 时再读一次确认 created=false 且 appId 一致。
-    /// 返回 `aitable.composite.v1` 回执（result 为 App 数据）。只查看请用 [`Self::aitable_app_inspect`]。
-    pub async fn aitable_app_get(&self, base_id: &str) -> ApiResult {
+    /// 返回 `aitable.composite.v1` 回执（result 为 App 数据）。只查看请用 [`Self::inspect_app`]。
+    pub async fn get_app(&self, base_id: &str) -> ApiResult {
         let mut a = Obj::new();
         a.insert("baseId".into(), json!(base_id));
         self.aitable_dash_app(&APP_GET, Ok(a), "").await
@@ -622,8 +622,8 @@ impl DingTalkBot {
     /// 列出 Base 应用页面（dws `aitable +app-page-list` / `aitable app page list`）。
     ///
     /// 调用 `aitable/list_app_pages {baseId}`。**不存在 App 时会初始化默认 App**（按写操作处理）；
-    /// 要求 pages 是数组且每项 pageId 唯一。只查看请用 [`Self::aitable_app_page_list_readonly`]。
-    pub async fn aitable_app_page_list(&self, base_id: &str) -> ApiResult {
+    /// 要求 pages 是数组且每项 pageId 唯一。只查看请用 [`Self::list_app_pages_readonly`]。
+    pub async fn list_app_pages(&self, base_id: &str) -> ApiResult {
         let mut a = Obj::new();
         a.insert("baseId".into(), json!(base_id));
         self.aitable_dash_app(&PAGE_LIST, Ok(a), "").await
@@ -632,7 +632,7 @@ impl DingTalkBot {
     /// 读取准确应用页面及组件摘要（dws `aitable +app-page-get` / `aitable app page get`）。
     ///
     /// 调用 `aitable/get_app_page {baseId, pageId}`，核对返回 pageId 一致。
-    pub async fn aitable_app_page_get(&self, base_id: &str, page_id: &str) -> ApiResult {
+    pub async fn get_app_page(&self, base_id: &str, page_id: &str) -> ApiResult {
         let args = (|| {
             let mut a = Obj::new();
             a.insert("baseId".into(), json!(base_id));
@@ -645,7 +645,7 @@ impl DingTalkBot {
     /// 新建应用仪表盘页面并按返回 ID 读回名称（dws `aitable +app-page-create`）。
     ///
     /// 调用 `aitable/create_app_page {baseId, name}`，再 `get_app_page` 读回核对 pageName。
-    pub async fn aitable_app_page_create(&self, base_id: &str, name: &str) -> ApiResult {
+    pub async fn create_app_page(&self, base_id: &str, name: &str) -> ApiResult {
         let args = (|| {
             let mut a = Obj::new();
             a.insert("baseId".into(), json!(base_id));
@@ -658,7 +658,7 @@ impl DingTalkBot {
     /// 重命名应用页面并按准确 ID 读回（dws `aitable +app-page-update`）。
     ///
     /// 调用 `aitable/update_app_page {baseId, pageId, name}`，再 `get_app_page` 读回核对 pageName。
-    pub async fn aitable_app_page_update(
+    pub async fn update_app_page(
         &self,
         base_id: &str,
         page_id: &str,
@@ -678,7 +678,7 @@ impl DingTalkBot {
     ///
     /// 调用 `aitable/delete_app_page {baseId, pageId}`（级联删除其全部 Widget，不可逆），要求回执 deletedPageId
     /// 一致，再 `list_app_pages` 核对已不存在。
-    pub async fn aitable_app_page_delete(&self, base_id: &str, page_id: &str) -> ApiResult {
+    pub async fn delete_app_page(&self, base_id: &str, page_id: &str) -> ApiResult {
         let args = (|| {
             let mut a = Obj::new();
             a.insert("baseId".into(), json!(base_id));
@@ -692,7 +692,7 @@ impl DingTalkBot {
     ///
     /// 先 `get_app_widget` 核对 widgetId / pageId，再调用 `aitable/delete_app_widget {baseId, pageId, widgetId}`，
     /// 要求回执 deletedWidgetId 一致，最后 `list_page_widgets` 核对已不存在。
-    pub async fn aitable_app_block_delete(
+    pub async fn delete_app_block(
         &self,
         base_id: &str,
         page_id: &str,
@@ -711,7 +711,7 @@ impl DingTalkBot {
     /// 列出准确应用页面中的全部 Widget（dws `aitable +app-block-list` / `aitable app widget list`）。
     ///
     /// 调用 `aitable/list_page_widgets {baseId, pageId}`，要求 widgets 每项 widgetId 唯一且 pageId 一致。
-    pub async fn aitable_app_block_list(&self, base_id: &str, page_id: &str) -> ApiResult {
+    pub async fn list_app_blocks(&self, base_id: &str, page_id: &str) -> ApiResult {
         let args = (|| {
             let mut a = Obj::new();
             a.insert("baseId".into(), json!(base_id));
@@ -724,7 +724,7 @@ impl DingTalkBot {
     /// 读取准确应用 Widget 配置与布局（dws `aitable +app-block-get` / `aitable app widget get`）。
     ///
     /// 调用 `aitable/get_app_widget {baseId, pageId, widgetId}`，核对 widgetId 与 pageId。
-    pub async fn aitable_app_block_get(
+    pub async fn get_app_block(
         &self,
         base_id: &str,
         page_id: &str,
@@ -745,7 +745,7 @@ impl DingTalkBot {
     /// config 含 chartType、无只读 metadata；layout 按 48 列根布局校验。调用
     /// `aitable/create_app_widget {baseId, pageId, name?, config, layout}`，再 `get_app_widget` 读回核对
     /// widgetName / config / layout 与所属页面。
-    pub async fn aitable_app_block_create(&self, o: AppBlockCreateOptions) -> ApiResult {
+    pub async fn create_app_block(&self, o: AppBlockCreateOptions) -> ApiResult {
         let args = (|| {
             let mut a = Obj::new();
             a.insert("baseId".into(), json!(o.base_id));
@@ -764,7 +764,7 @@ impl DingTalkBot {
     ///
     /// name / config / layout 至少一项；config 含 chartType，layout 按 48 列根布局校验。调用
     /// `aitable/update_app_widget {baseId, pageId, widgetId, ...}`，再 `get_app_widget` 读回核对。
-    pub async fn aitable_app_block_update(&self, o: AppBlockUpdateOptions) -> ApiResult {
+    pub async fn update_app_block(&self, o: AppBlockUpdateOptions) -> ApiResult {
         let args = (|| {
             let mut a = Obj::new();
             a.insert("baseId".into(), json!(o.base_id));
@@ -810,7 +810,7 @@ impl DingTalkBot {
     ///
     /// name / appearance / icon / nav_theme_type / navigation_layout / theme_type 至少一项（去空白，空值不下发）；
     /// icon 为完整 JSON 对象且 type 必填。调用 `aitable/update_app`（无 App 时服务端先初始化），返回 data。
-    pub async fn aitable_app_update(&self, o: AppUpdateOptions) -> ApiResult {
+    pub async fn update_app(&self, o: AppUpdateOptions) -> ApiResult {
         let args = (|| {
             if o.name.is_none()
                 && o.appearance.is_none()
@@ -852,7 +852,7 @@ impl DingTalkBot {
     ///
     /// 调用 `aitable/create_app_page {baseId, name, beforePageId?, icon?, background?}`（同时创建同 ID 的
     /// Dashboard；无 App 时服务端先初始化），返回 data。
-    pub async fn aitable_app_page_create_raw(&self, o: AppPageCreateRawOptions) -> ApiResult {
+    pub async fn create_app_page_raw(&self, o: AppPageCreateRawOptions) -> ApiResult {
         let args = (|| {
             let mut a = json!({
                 "baseId": required_trim("base-id", &o.base_id)?,
@@ -877,7 +877,7 @@ impl DingTalkBot {
     ///
     /// name / background / icon / hidden_menu 至少一项；background、icon 是完整 JSON 对象（type 必填）；
     /// hidden_menu=false 会明确发送。调用 `aitable/update_app_page`，返回 data。
-    pub async fn aitable_app_page_update_raw(&self, o: AppPageUpdateRawOptions) -> ApiResult {
+    pub async fn update_app_page_raw(&self, o: AppPageUpdateRawOptions) -> ApiResult {
         let args = (|| {
             if o.name.is_none()
                 && o.background.is_none()
@@ -913,7 +913,7 @@ impl DingTalkBot {
     /// 调整应用页面导航顺序（dws 原子命令 `aitable app page move`）。
     ///
     /// 调用 `aitable/move_app_page {baseId, pageId, beforePageId?}`；before_page_id 省略或空值时移到末尾。返回 data。
-    pub async fn aitable_app_page_move(
+    pub async fn move_app_page(
         &self,
         base_id: &str,
         page_id: &str,
@@ -937,7 +937,7 @@ impl DingTalkBot {
     ///
     /// config 为对象且 chartType 为非空字符串；layout 的 x/y/w/h 为数字、parentId 为字符串（非根容器使用自己的坐标系，
     /// 不做 48 列校验）。调用 `aitable/create_app_widget {baseId, pageId, name?, config, layout}`，返回 data。
-    pub async fn aitable_app_widget_create(&self, o: AppWidgetCreateOptions) -> ApiResult {
+    pub async fn create_app_widget(&self, o: AppWidgetCreateOptions) -> ApiResult {
         let args = (|| {
             let mut a = json!({
                 "baseId": required_trim("base-id", &o.base_id)?,
@@ -958,7 +958,7 @@ impl DingTalkBot {
     ///
     /// name / config / layout 至少一项；config 整体替换且 chartType 必填，layout 必须含 x/y/w/h。
     /// 调用 `aitable/update_app_widget`，返回 data。
-    pub async fn aitable_app_widget_update(&self, o: AppWidgetUpdateOptions) -> ApiResult {
+    pub async fn update_app_widget(&self, o: AppWidgetUpdateOptions) -> ApiResult {
         let args = (|| {
             if o.name.is_none() && o.config.is_none() && o.layout.is_none() {
                 return Err(verr("--name、--config、--layout 至少提供一个"));
@@ -1033,7 +1033,7 @@ impl DingTalkBot {
     /// dws 会先做 MCP 能力发现确认 autoCreate 支持 boolean false；本库的 ToolCaller 不支持能力发现，
     /// 需要调用方确认后传 `capability_confirmed=true`，否则直接失败（`app_readonly_capability_unavailable`）。
     /// 校验 created=false（观测到初始化时报 `app_readonly_initialization_observed`）、appId 非空、pages ≤100 且 pageId 唯一。
-    pub async fn aitable_app_inspect(
+    pub async fn inspect_app(
         &self,
         base_id: &str,
         capability_confirmed: bool,
@@ -1044,9 +1044,9 @@ impl DingTalkBot {
 
     /// 只读列出应用页面（dws 原子命令 `aitable app page list-readonly`）。
     ///
-    /// 固定发送 `aitable/list_app_pages {baseId, autoCreate:false}`；前置条件同 [`Self::aitable_app_inspect`]。
+    /// 固定发送 `aitable/list_app_pages {baseId, autoCreate:false}`；前置条件同 [`Self::inspect_app`]。
     /// 校验 pages ≤100、pageId 唯一、type=page、pageName 非空、total 等于页数。
-    pub async fn aitable_app_page_list_readonly(
+    pub async fn list_app_pages_readonly(
         &self,
         base_id: &str,
         capability_confirmed: bool,

@@ -79,7 +79,7 @@ async fn query_embedded_and_standalone() {
         })
     });
     let r = b
-        .whiteboard_query(WhiteboardQueryOptions {
+        .whiteboard().get_nodes(WhiteboardQueryOptions {
             node: " doc1 ".into(),
             part_id: Some("part1".into()),
             ..Default::default()
@@ -98,7 +98,7 @@ async fn query_embedded_and_standalone() {
     assert_eq!(d["source"]["pages"][0]["nodes"][0]["id"], "n1");
 
     let r = b
-        .whiteboard_query(WhiteboardQueryOptions {
+        .whiteboard().get_nodes(WhiteboardQueryOptions {
             node: "wb1".into(),
             ..Default::default()
         })
@@ -130,7 +130,7 @@ async fn query_embedded_and_standalone() {
             ..Default::default()
         },
     ] {
-        assert!(!b.whiteboard_query(o).await.ok);
+        assert!(!b.whiteboard().get_nodes(o).await.ok);
     }
     assert_eq!(calls(&c).len(), n);
 
@@ -141,7 +141,7 @@ async fn query_embedded_and_standalone() {
         )
     });
     let r = b
-        .whiteboard_query(WhiteboardQueryOptions {
+        .whiteboard().get_nodes(WhiteboardQueryOptions {
             node: "w".into(),
             view: Some("page".into()),
             page_id: Some("p1".into()),
@@ -165,7 +165,7 @@ async fn update_embedded_verifies_readback() {
         })
     });
     let r = b
-        .whiteboard_update(WhiteboardUpdateOptions {
+        .whiteboard().update_nodes(WhiteboardUpdateOptions {
             target: UpdateTarget {
                 node: "doc1".into(),
                 part_id: Some("part1".into()),
@@ -187,7 +187,7 @@ async fn update_embedded_verifies_readback() {
 
     // 内嵌分支禁止独立白板参数
     let r = b
-        .whiteboard_update(WhiteboardUpdateOptions {
+        .whiteboard().update_nodes(WhiteboardUpdateOptions {
             target: UpdateTarget {
                 node: "doc1".into(),
                 part_id: Some("part1".into()),
@@ -222,7 +222,7 @@ async fn update_standalone_and_committed_verification_failure() {
         ..Default::default()
     };
     let r = b
-        .whiteboard_update(WhiteboardUpdateOptions {
+        .whiteboard().update_nodes(WhiteboardUpdateOptions {
             target: target.clone(),
             source: SOURCE.into(),
             expected_source_digest: None,
@@ -248,7 +248,7 @@ async fn update_standalone_and_committed_verification_failure() {
     let mut t2 = target.clone();
     t2.request_id = None;
     assert!(
-        !b.whiteboard_update(WhiteboardUpdateOptions {
+        !b.whiteboard().update_nodes(WhiteboardUpdateOptions {
             target: t2,
             source: SOURCE.into(),
             expected_source_digest: None
@@ -258,7 +258,7 @@ async fn update_standalone_and_committed_verification_failure() {
     );
     let ow = SOURCE.replace("{\"source\"", "{\"overwrite\":true,\"source\"");
     assert!(
-        !b.whiteboard_update(WhiteboardUpdateOptions {
+        !b.whiteboard().update_nodes(WhiteboardUpdateOptions {
             target: target.clone(),
             source: ow,
             expected_source_digest: None
@@ -268,7 +268,7 @@ async fn update_standalone_and_committed_verification_failure() {
     );
     let bad = SOURCE.replace("\"width\":120", "\"width\":-1");
     assert!(
-        !b.whiteboard_update(WhiteboardUpdateOptions {
+        !b.whiteboard().update_nodes(WhiteboardUpdateOptions {
             target: target.clone(),
             source: bad,
             expected_source_digest: None
@@ -277,7 +277,7 @@ async fn update_standalone_and_committed_verification_failure() {
         .ok
     );
     let r = b
-        .whiteboard_update(WhiteboardUpdateOptions {
+        .whiteboard().update_nodes(WhiteboardUpdateOptions {
             target,
             source: SOURCE.into(),
             expected_source_digest: Some(format!("sha256:{}", "0".repeat(64))),
@@ -291,7 +291,7 @@ async fn update_standalone_and_committed_verification_failure() {
 async fn update_dry_run_preview_and_atomic_commands() {
     let (b, c) = bot_with(true, |_, _| Ok(json!({ "success": true })));
     let r = b
-        .whiteboard_update(WhiteboardUpdateOptions {
+        .whiteboard().update_nodes(WhiteboardUpdateOptions {
             target: UpdateTarget {
                 node: "wb1".into(),
                 expected_revision: Some(0),
@@ -312,7 +312,7 @@ async fn update_dry_run_preview_and_atomic_commands() {
     );
 
     let r = b
-        .whiteboard_update_atomic(
+        .whiteboard().update_nodes_atomic(
             UpdateTarget {
                 node: "doc".into(),
                 part_id: Some("pt".into()),
@@ -324,7 +324,7 @@ async fn update_dry_run_preview_and_atomic_commands() {
     assert_eq!(r.tool.as_deref(), Some("whiteboard/update_whiteboard"));
     assert!(calls(&c).is_empty());
 
-    b.whiteboard_query_atomic("wb", None, Some("all"), None)
+    b.whiteboard().get_nodes_atomic("wb", None, Some("all"), None)
         .await;
     assert_eq!(
         last(&c),
@@ -339,16 +339,16 @@ async fn update_dry_run_preview_and_atomic_commands() {
 #[tokio::test]
 async fn export_and_create_with_content() {
     let (b, c) = bot_with(true, |_, _| Ok(json!({})));
-    let r = b.whiteboard_export("wb1", Some("PDF"), "out").await;
+    let r = b.whiteboard().export_board("wb1", Some("PDF"), "out").await;
     assert!(r.dry_run);
     assert_eq!(
         r.arguments.unwrap(),
         json!({ "nodeId": "wb1", "exportFormat": "pdf" })
     );
-    assert!(!b.whiteboard_export("wb1", Some("svg"), "out").await.ok);
-    assert!(b.whiteboard_export_get("j1", None, "out").await.dry_run);
+    assert!(!b.whiteboard().export_board("wb1", Some("svg"), "out").await.ok);
+    assert!(b.whiteboard().get_export("j1", None, "out").await.dry_run);
     let r = b
-        .whiteboard_create_with_content(WhiteboardCreateOptions {
+        .whiteboard().create_board(WhiteboardCreateOptions {
             name: "N".into(),
             source: r#"{"schemaVersion":"1.0","catalogVersion":"dml-v1","nodes":[{"id":"a","type":"text"}]}"#.into(),
             request_id: "req-1".into(),
@@ -374,7 +374,7 @@ async fn export_and_create_with_content() {
             }
         })
     });
-    let r = b.whiteboard_export("wb1", None, "out").await;
+    let r = b.whiteboard().export_board("wb1", None, "out").await;
     assert!(!r.ok);
     assert!(r.error.unwrap().contains("status=FAILED"));
     assert_eq!(
@@ -386,7 +386,7 @@ async fn export_and_create_with_content() {
         )
     );
     let r = b
-        .whiteboard_create_with_content(WhiteboardCreateOptions {
+        .whiteboard().create_board(WhiteboardCreateOptions {
             name: "N".into(),
             source: SOURCE.into(),
             request_id: "req-1".into(),
@@ -403,7 +403,7 @@ async fn export_and_create_with_content() {
         .contains("\"schemaVersion\":\"1.0\""));
     assert_eq!(r.data.unwrap()["revision"], 0);
     assert!(
-        !b.whiteboard_create_with_content(WhiteboardCreateOptions {
+        !b.whiteboard().create_board(WhiteboardCreateOptions {
             name: "N".into(),
             source: SOURCE.into(),
             request_id: "bad id".into(),
@@ -434,7 +434,7 @@ async fn templates() {
         })
     });
     let r = b
-        .whiteboard_template_save(TemplateScope::Team, "wb", "T", None, "req-1", Some("tw"))
+        .whiteboard().save_template(TemplateScope::Team, "wb", "T", None, "req-1", Some("tw"))
         .await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
@@ -446,7 +446,7 @@ async fn templates() {
         )
     );
     let r = b
-        .whiteboard_template_list(
+        .whiteboard().list_templates(
             TemplateScope::Public,
             WhiteboardTemplateListOptions {
                 page_all: true,
@@ -461,12 +461,12 @@ async fn templates() {
     );
     assert_eq!(r.data.unwrap()["templates"].as_array().unwrap().len(), 2);
     assert!(
-        !b.whiteboard_template_list(TemplateScope::Team, Default::default())
+        !b.whiteboard().list_templates(TemplateScope::Team, Default::default())
             .await
             .ok
     );
     let r = b
-        .whiteboard_template_create(
+        .whiteboard().create_board_from_template(
             TemplateScope::Personal,
             WhiteboardTemplateCreateOptions {
                 template_id: "t1".into(),
@@ -530,7 +530,7 @@ async fn diff_standalone_without_identity_map() {
         ))
     });
     let r = b
-        .whiteboard_diff(WhiteboardDiffOptions {
+        .whiteboard().preview_diff(WhiteboardDiffOptions {
             node: " wb1 ".into(),
             page_id: Some("p1".into()),
             source: SOURCE.into(),
@@ -565,7 +565,7 @@ async fn diff_standalone_without_identity_map() {
     // sourceDigest 与 +update 的 expected_source_digest 绑定
     let digest = d["sourceDigest"].as_str().unwrap().to_string();
     let r = b
-        .whiteboard_update(WhiteboardUpdateOptions {
+        .whiteboard().update_nodes(WhiteboardUpdateOptions {
             target: UpdateTarget {
                 node: "wb1".into(),
                 expected_revision: Some(7),
@@ -580,7 +580,7 @@ async fn diff_standalone_without_identity_map() {
 
     // detail_limit 截断
     let r = b
-        .whiteboard_diff(WhiteboardDiffOptions {
+        .whiteboard().preview_diff(WhiteboardDiffOptions {
             node: "wb1".into(),
             page_id: Some("p1".into()),
             source: SOURCE.into(),
@@ -616,7 +616,7 @@ async fn diff_embedded_identity_map_overwrite() {
         identity_map: Some(idm.into()),
         ..Default::default()
     };
-    let r = b.whiteboard_diff(opts.clone()).await;
+    let r = b.whiteboard().preview_diff(opts.clone()).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         last(&c),
@@ -649,7 +649,7 @@ async fn diff_embedded_identity_map_overwrite() {
     assert_eq!(d["target"]["kind"], "embedded");
 
     let r = b
-        .whiteboard_diff(WhiteboardDiffOptions {
+        .whiteboard().preview_diff(WhiteboardDiffOptions {
             comparison: Some("exact".into()),
             ..opts.clone()
         })
@@ -680,7 +680,7 @@ async fn diff_embedded_identity_map_overwrite() {
         ),
     ] {
         let r = b
-            .whiteboard_diff(WhiteboardDiffOptions {
+            .whiteboard().preview_diff(WhiteboardDiffOptions {
                 identity_map: Some(bad.into()),
                 ..opts.clone()
             })
@@ -689,7 +689,7 @@ async fn diff_embedded_identity_map_overwrite() {
     }
     assert_eq!(calls(&c).len(), n);
     let r = b
-        .whiteboard_diff(WhiteboardDiffOptions {
+        .whiteboard().preview_diff(WhiteboardDiffOptions {
             identity_map: Some(
                 r#"{"version":1,"target":{"nodeId":"doc1","partId":"other"},"nodes":{"s1":"r1"}}"#
                     .into(),
@@ -702,7 +702,7 @@ async fn diff_embedded_identity_map_overwrite() {
         Some("identity_map_target_mismatch")
     );
     let r = b
-        .whiteboard_diff(WhiteboardDiffOptions {
+        .whiteboard().preview_diff(WhiteboardDiffOptions {
             identity_map: Some(
                 r#"{"version":1,"target":{"nodeId":"doc1","partId":"part1"},"nodes":{"s1":"gone"}}"#
                     .into(),
@@ -745,10 +745,10 @@ async fn diff_validation_and_download_only() {
             ..base.clone()
         },
     ] {
-        assert!(!b.whiteboard_diff(o).await.ok);
+        assert!(!b.whiteboard().preview_diff(o).await.ok);
     }
     assert!(calls(&c).is_empty());
-    let r = b.whiteboard_diff(base).await;
+    let r = b.whiteboard().preview_diff(base).await;
     assert_eq!(r.error_code.as_deref(), Some("snapshot_download_required"));
 }
 
@@ -768,7 +768,7 @@ async fn text_validation_rejects_bad_rich_text() {
         part_id: Some("pt".into()),
         ..Default::default()
     };
-    let r = b.whiteboard_update_atomic(target.clone(), &make(ok)).await;
+    let r = b.whiteboard().update_nodes_atomic(target.clone(), &make(ok)).await;
     assert!(r.ok && r.dry_run, "{r:?}");
     let cases = [
         (
@@ -799,7 +799,7 @@ async fn text_validation_rejects_bad_rich_text() {
     ];
     for (text, want) in cases {
         let r = b
-            .whiteboard_update_atomic(target.clone(), &make(text))
+            .whiteboard().update_nodes_atomic(target.clone(), &make(text))
             .await;
         assert!(!r.ok);
         let e = r.error.unwrap();
@@ -822,7 +822,7 @@ async fn render_writes_svg_in_cwd() {
     std::fs::write(dir.join("wb.json"), RENDER_SRC).unwrap();
     let (b, c) = bot_in(&dir, false, |_, _| Ok(json!({})));
     let r = b
-        .whiteboard_render(WhiteboardRenderOptions {
+        .whiteboard().render_svg(WhiteboardRenderOptions {
             source: "@wb.json".into(),
             output: "out/preview.svg".into(),
             force: false,
@@ -862,7 +862,7 @@ async fn render_writes_svg_in_cwd() {
     let digest = d["sourceDigest"].as_str().unwrap().to_string();
     let (b2, _) = bot_in(&dir, true, |_, _| Ok(json!({})));
     let r = b2
-        .whiteboard_create_with_content(WhiteboardCreateOptions {
+        .whiteboard().create_board(WhiteboardCreateOptions {
             name: "N".into(),
             source: RENDER_SRC.into(),
             request_id: "req-1".into(),
@@ -879,10 +879,10 @@ async fn render_writes_svg_in_cwd() {
         output: "out/preview.svg".into(),
         force: false,
     };
-    let r = b.whiteboard_render(again.clone()).await;
+    let r = b.whiteboard().render_svg(again.clone()).await;
     assert!(!r.ok && r.error.unwrap().contains("输出文件已存在"));
     let r = b
-        .whiteboard_render(WhiteboardRenderOptions {
+        .whiteboard().render_svg(WhiteboardRenderOptions {
             force: true,
             ..again.clone()
         })
@@ -908,10 +908,10 @@ async fn render_writes_svg_in_cwd() {
             force: false,
         },
     ] {
-        assert!(!b.whiteboard_render(o).await.ok);
+        assert!(!b.whiteboard().render_svg(o).await.ok);
     }
     assert!(!dir.join("x.svg").exists());
-    assert!(!b2.whiteboard_render(again).await.ok, "dry_run 不支持");
+    assert!(!b2.whiteboard().render_svg(again).await.ok, "dry_run 不支持");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1024,7 +1024,7 @@ async fn insert_image_dry_run_and_standalone_commit() {
         height: Some(10),
         ..Default::default()
     };
-    let r = b.whiteboard_insert_image(opts.clone()).await;
+    let r = b.whiteboard().insert_image(opts.clone()).await;
     assert!(r.ok && r.dry_run, "{r:?}");
     let d = r.data.unwrap();
     assert_eq!(d["uploaded"], false);
@@ -1062,7 +1062,7 @@ async fn insert_image_dry_run_and_standalone_commit() {
             ..opts.clone()
         },
     ] {
-        assert!(!b.whiteboard_insert_image(o).await.ok);
+        assert!(!b.whiteboard().insert_image(o).await.ok);
     }
     assert_eq!(calls(&c).len(), 1);
 
@@ -1095,7 +1095,7 @@ async fn insert_image_dry_run_and_standalone_commit() {
             },
         })
     });
-    let r = b.whiteboard_insert_image(opts.clone()).await;
+    let r = b.whiteboard().insert_image(opts.clone()).await;
     assert!(r.ok, "{r:?}");
     let d = r.data.unwrap();
     assert_eq!(d["uploaded"], true);
@@ -1175,7 +1175,7 @@ async fn insert_image_stops_when_target_changes_after_upload() {
         })
     });
     let r = b
-        .whiteboard_insert_image(WhiteboardInsertImageOptions {
+        .whiteboard().insert_image(WhiteboardInsertImageOptions {
             node: "doc1".into(),
             part_id: Some("pt1".into()),
             file: "a.png".into(),

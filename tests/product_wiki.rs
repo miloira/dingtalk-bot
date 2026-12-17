@@ -86,49 +86,49 @@ async fn leaf_space_member_node_commands() {
     let (b, c) = bot(ok_any);
     let cases = vec![
         (
-            b.wiki_space_create("库", Some("描述"), Some("i")).await,
+            b.wiki().create_space("库", Some("描述"), Some("i")).await,
             "wiki",
             "create_wikiSpace",
             json!({ "name": "库", "description": "描述", "icon": "i" }),
         ),
         (
-            b.wiki_space_get("w").await,
+            b.wiki().get_space("w").await,
             "wiki",
             "get_wikiSpace",
             json!({ "workspaceId": "w" }),
         ),
         (
-            b.wiki_space_list(None, Some("10"), Some("c")).await,
+            b.wiki().list_spaces(None, Some("10"), Some("c")).await,
             "wiki",
             "list_wikiSpaces",
             json!({ "wikiSpaceType": "orgWikiSpace", "pageSize": "10", "pageToken": "c" }),
         ),
         (
-            b.wiki_space_list(Some("orgSpace"), Some("10"), None).await,
+            b.wiki().list_spaces(Some("orgSpace"), Some("10"), None).await,
             "drive",
             "list_spaces",
             json!({ "spaceType": "orgSpace", "maxResults": 10 }),
         ),
         (
-            b.wiki_space_search(Some("产品"), None, Some("5")).await,
+            b.wiki().search_spaces(Some("产品"), None, Some("5")).await,
             "wiki",
             "search_wikiSpaces",
             json!({ "keyword": "产品", "pageSize": "5" }),
         ),
         (
-            b.wiki_space_search(None, Some("myWikiSpace"), None).await,
+            b.wiki().search_spaces(None, Some("myWikiSpace"), None).await,
             "wiki",
             "list_wikiSpaces",
             json!({ "wikiSpaceType": "myWikiSpace" }),
         ),
         (
-            b.wiki_space_delete("w").await,
+            b.wiki().delete_space("w").await,
             "wiki",
             "delete_wikiSpace",
             json!({ "workspaceId": "w" }),
         ),
         (
-            b.wiki_member_add(WikiMemberOptions {
+            b.wiki().add_member(WikiMemberOptions {
                 workspace: "w".into(),
                 users: Some("u1,u2".into()),
                 role: Some("reader".into()),
@@ -140,7 +140,7 @@ async fn leaf_space_member_node_commands() {
             json!({ "workspaceId": "w", "roleId": "READER", "userIds": ["u1", "u2"] }),
         ),
         (
-            b.wiki_member_update(WikiMemberOptions {
+            b.wiki().update_member(WikiMemberOptions {
                 workspace: "w".into(),
                 members: Some(
                     r#"[{"type":"DEPT","id":"d","corpId":"c","roleId":"editor"}]"#.into(),
@@ -154,14 +154,14 @@ async fn leaf_space_member_node_commands() {
             json!({ "workspaceId": "w", "members": [{ "type": "DEPT", "id": "d", "corpId": "c", "roleId": "EDITOR" }], "notify": false }),
         ),
         (
-            b.wiki_member_list("w", Some(20), Some("owner,manager"), Some("t"))
+            b.wiki().list_members("w", Some(20), Some("owner,manager"), Some("t"))
                 .await,
             "wiki",
             "list_member",
             json!({ "workspaceId": "w", "pageSize": 20, "nextToken": "t", "filterRoleIds": ["OWNER", "MANAGER"] }),
         ),
         (
-            b.wiki_member_remove(WikiMemberOptions {
+            b.wiki().remove_member(WikiMemberOptions {
                 workspace: "w".into(),
                 users: Some("u1".into()),
                 ..Default::default()
@@ -172,7 +172,7 @@ async fn leaf_space_member_node_commands() {
             json!({ "workspaceId": "w", "userIds": ["u1"] }),
         ),
         (
-            b.wiki_permission_set_share_scope(WikiShareScopeOptions {
+            b.wiki().set_share_scope(WikiShareScopeOptions {
                 workspace: "w".into(),
                 visibility: "ORGANIZATION".into(),
                 role: Some("EDITOR".into()),
@@ -186,37 +186,37 @@ async fn leaf_space_member_node_commands() {
             json!({ "workspaceId": "w", "targetVisibility": "ORGANIZATION", "defaultRole": "EDITOR", "partnerIncluded": true, "canSearch": false }),
         ),
         (
-            b.wiki_node_list("w", Some("f"), Some(30), Some("c")).await,
+            b.wiki().list_nodes("w", Some("f"), Some(30), Some("c")).await,
             "doc",
             "list_nodes",
             json!({ "workspaceId": "w", "folderId": "f", "pageSize": 30, "pageToken": "c" }),
         ),
         (
-            b.wiki_node_create("w", "新文档", None, Some("f")).await,
+            b.wiki().create_node("w", "新文档", None, Some("f")).await,
             "doc",
             "create_file",
             json!({ "workspaceId": "w", "name": "新文档", "type": "adoc", "folderId": "f" }),
         ),
         (
-            b.wiki_node_copy("w", "n", Some("f")).await,
+            b.wiki().copy_node("w", "n", Some("f")).await,
             "doc",
             "copy_document",
             json!({ "nodeId": "n", "workspaceId": "w", "targetFolderId": "f" }),
         ),
         (
-            b.wiki_node_move("w", "n", None).await,
+            b.wiki().move_node("w", "n", None).await,
             "doc",
             "move_document",
             json!({ "nodeId": "n", "workspaceId": "w" }),
         ),
         (
-            b.wiki_node_delete("w", "n").await,
+            b.wiki().delete_node("w", "n").await,
             "doc",
             "delete_document",
             json!({ "nodeId": "n" }),
         ),
         (
-            b.wiki_node_search(WikiNodeSearchOptions {
+            b.wiki().search_nodes(WikiNodeSearchOptions {
                 workspace: "w".into(),
                 query: "方案".into(),
                 extensions: vec!["adoc".into()],
@@ -242,7 +242,7 @@ async fn leaf_validation() {
         ..Default::default()
     };
     assert!(b
-        .wiki_member_add(owner)
+        .wiki().add_member(owner)
         .await
         .error
         .unwrap()
@@ -252,9 +252,9 @@ async fn leaf_validation() {
         members: Some(r#"[{"type":"USER","id":"u","corpId":"c","roleId":"OWNER"}]"#.into()),
         ..Default::default()
     };
-    assert!(!b.wiki_member_add(owner_m).await.ok);
+    assert!(!b.wiki().add_member(owner_m).await.ok);
     assert!(
-        !b.wiki_member_update(WikiMemberOptions {
+        !b.wiki().update_member(WikiMemberOptions {
             workspace: "w".into(),
             users: Some("u".into()),
             ..Default::default()
@@ -263,27 +263,27 @@ async fn leaf_validation() {
         .ok,
         "旧格式需 role"
     );
-    assert!(!b.wiki_member_list("w", Some(0), None, None).await.ok);
+    assert!(!b.wiki().list_members("w", Some(0), None, None).await.ok);
     let pub_editor = WikiShareScopeOptions {
         workspace: "w".into(),
         visibility: "PUBLIC".into(),
         role: Some("EDITOR".into()),
         ..Default::default()
     };
-    assert!(!b.wiki_permission_set_share_scope(pub_editor).await.ok);
+    assert!(!b.wiki().set_share_scope(pub_editor).await.ok);
     let priv_partner = WikiShareScopeOptions {
         workspace: "w".into(),
         visibility: "PRIVATE".into(),
         partner: Some(true),
         ..Default::default()
     };
-    assert!(!b.wiki_permission_set_share_scope(priv_partner).await.ok);
+    assert!(!b.wiki().set_share_scope(priv_partner).await.ok);
     assert!(
-        !b.wiki_node_list("w", Some("123"), None, None).await.ok,
+        !b.wiki().list_nodes("w", Some("123"), None, None).await.ok,
         "纯数字 folder"
     );
-    assert!(!b.wiki_space_search(None, None, None).await.ok);
-    assert!(!b.wiki_node_delete("", "n").await.ok);
+    assert!(!b.wiki().search_spaces(None, None, None).await.ok);
+    assert!(!b.wiki().delete_node("", "n").await.ok);
     assert!(all(&c).is_empty(), "{:?}", all(&c));
 }
 
@@ -292,7 +292,7 @@ async fn feed_list_formats_time() {
     let (b, c) = bot(|_, _, _| {
         Ok(json!({ "feeds": [{ "time": 1773100800000.0, "type": 0 }, { "time": 0 }] }))
     });
-    let r = b.wiki_feed_list("w", Some(5), Some("c"), Some(true)).await;
+    let r = b.wiki().list_feeds("w", Some(5), Some("c"), Some(true)).await;
     assert_eq!(
         only(&c),
         (
@@ -330,7 +330,7 @@ async fn strict_space_reads() {
         })
     });
     let r = b
-        .wiki_space_list_strict(
+        .wiki().list_spaces_strict(
             None,
             Some("10"),
             WikiPageOptions {
@@ -362,7 +362,7 @@ async fn strict_space_reads() {
         (Some(2), Some(true), Some(2))
     );
     c.lock().unwrap().clear();
-    let r = b.wiki_space_search_strict("C", None).await;
+    let r = b.wiki().search_spaces_strict("C", None).await;
     assert_eq!(
         only(&c),
         (
@@ -376,12 +376,12 @@ async fn strict_space_reads() {
         json!({ "workspaceId": "w3", "name": "C", "url": "u" })
     );
     c.lock().unwrap().clear();
-    let r = b.wiki_space_get_strict("w9").await;
+    let r = b.wiki().get_space_strict("w9").await;
     assert_eq!(only(&c).2, json!({ "workspaceId": "w9" }));
     assert_eq!(r.data.unwrap()["name"], "D");
     c.lock().unwrap().clear();
     let r = b
-        .wiki_member_list_strict("w", None, &["READER".into()])
+        .wiki().list_members_strict("w", None, &["READER".into()])
         .await;
     assert_eq!(
         only(&c),
@@ -396,12 +396,12 @@ async fn strict_space_reads() {
         json!({ "id": "u", "name": "张三", "role": "READER" })
     );
     assert!(
-        !b.wiki_space_list_strict(None, Some("99"), WikiPageOptions::default())
+        !b.wiki().list_spaces_strict(None, Some("99"), WikiPageOptions::default())
             .await
             .ok
     );
     assert!(
-        !b.wiki_space_list_strict(
+        !b.wiki().list_spaces_strict(
             None,
             None,
             WikiPageOptions {
@@ -412,11 +412,11 @@ async fn strict_space_reads() {
         .await
         .ok
     );
-    assert!(!b.wiki_member_list_strict("w", Some(60), &[]).await.ok);
+    assert!(!b.wiki().list_members_strict("w", Some(60), &[]).await.ok);
     // 缺数组不是空结果
     let (b, _) = bot(|_, _, _| Ok(json!({ "result": { "x": 1 } })));
     assert_eq!(
-        b.wiki_space_search_strict("q", None)
+        b.wiki().search_spaces_strict("q", None)
             .await
             .error_code
             .as_deref(),
@@ -438,7 +438,7 @@ async fn strict_page_limit_and_max_items() {
         )
     });
     let r = b
-        .wiki_node_list_strict(WikiNodeListOptions {
+        .wiki().list_nodes_strict(WikiNodeListOptions {
             workspace: "w".into(),
             folder: Some("f".into()),
             limit: Some(2),
@@ -461,7 +461,7 @@ async fn strict_page_limit_and_max_items() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .wiki_node_list_strict(WikiNodeListOptions {
+        .wiki().list_nodes_strict(WikiNodeListOptions {
             workspace: "w".into(),
             folder: None,
             limit: Some(2),
@@ -499,7 +499,7 @@ async fn node_get_search_feed_strict() {
             _ => json!({}),
         })
     });
-    let r = b.wiki_node_get("n").await;
+    let r = b.wiki().get_node("n").await;
     assert_eq!(
         only(&c),
         (
@@ -520,7 +520,7 @@ async fn node_get_search_feed_strict() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .wiki_node_search_strict(WikiNodeSearchStrictOptions {
+        .wiki().search_nodes_strict(WikiNodeSearchStrictOptions {
             workspace: "w".into(),
             query: "q".into(),
             extensions: Some(vec!["pdf".into()]),
@@ -534,7 +534,7 @@ async fn node_get_search_feed_strict() {
     assert_eq!(r.data.unwrap()["nodes"][0]["nodeId"], "d");
     c.lock().unwrap().clear();
     let r = b
-        .wiki_feed_list_strict(WikiFeedListStrictOptions {
+        .wiki().list_feeds_strict(WikiFeedListStrictOptions {
             workspace: "w".into(),
             exclude_file: Some(false),
             ..Default::default()
@@ -558,7 +558,7 @@ async fn node_get_search_feed_strict() {
         (Some("1"), Some(2), Some("x"))
     );
     assert!(
-        !b.wiki_node_search_strict(WikiNodeSearchStrictOptions {
+        !b.wiki().search_nodes_strict(WikiNodeSearchStrictOptions {
             workspace: "w".into(),
             query: "q".into(),
             limit: Some(31),
@@ -585,7 +585,7 @@ async fn space_create_verifies_type_and_delete_preflights() {
             _ => json!({}),
         })
     });
-    let r = b.wiki_space_create_verified("库", Some("d"), None).await;
+    let r = b.wiki().create_space_verified("库", Some("d"), None).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         arg(&c, "wiki", "create_wikiSpace"),
@@ -608,12 +608,12 @@ async fn space_create_verifies_type_and_delete_preflights() {
         )
     );
     assert!(
-        !b.wiki_space_create_verified(&"长".repeat(33), None, None)
+        !b.wiki().create_space_verified(&"长".repeat(33), None, None)
             .await
             .ok
     );
     c.lock().unwrap().clear();
-    let r = b.wiki_delete_space_verified("w1").await;
+    let r = b.wiki().delete_space_verified("w1").await;
     assert!(r.ok);
     let calls = all(&c);
     assert_eq!(calls[0].1, "get_wikiSpace");
@@ -630,7 +630,7 @@ async fn space_create_verifies_type_and_delete_preflights() {
     let (b, c) = mk(true, |_, _, a| {
         Ok(json!({ "result": { "workspaceId": a["workspaceId"], "name": "x" } }))
     });
-    let r = b.wiki_delete_space_verified("w1").await;
+    let r = b.wiki().delete_space_verified("w1").await;
     assert!(r.dry_run);
     assert_eq!(r.data.unwrap()["target"]["name"], "x");
     assert_eq!(only(&c).1, "get_wikiSpace");
@@ -640,15 +640,15 @@ async fn space_create_verifies_type_and_delete_preflights() {
 async fn member_shortcuts() {
     let (b, c) = bot(|_, _, _| Ok(json!({ "success": true })));
     let users = vec!["u1".to_string(), " u2 ".to_string()];
-    let r = b.wiki_member_add_verified("w", &users, "reader").await;
+    let r = b.wiki().add_member_verified("w", &users, "reader").await;
     assert!(r.ok);
     assert_eq!(r.data.unwrap()["verifiedBy"], "write_terminal_success");
     assert!(
-        b.wiki_member_update_verified("w", &users, "EDITOR")
+        b.wiki().update_member_verified("w", &users, "EDITOR")
             .await
             .ok
     );
-    assert!(b.wiki_member_remove_verified("w", &users).await.ok);
+    assert!(b.wiki().remove_member_verified("w", &users).await.ok);
     let calls = all(&c);
     assert_eq!(
         calls[0],
@@ -674,11 +674,11 @@ async fn member_shortcuts() {
             json!({ "workspaceId": "w", "userIds": ["u1", "u2"] })
         )
     );
-    assert!(!b.wiki_member_add_verified("w", &[], "READER").await.ok);
-    assert!(!b.wiki_member_add_verified("w", &users, "OWNER").await.ok);
+    assert!(!b.wiki().add_member_verified("w", &[], "READER").await.ok);
+    assert!(!b.wiki().add_member_verified("w", &users, "OWNER").await.ok);
     let (b, _) = bot(|_, _, _| Ok(json!({ "result": {} })));
     assert_eq!(
-        b.wiki_member_remove_verified("w", &users)
+        b.wiki().remove_member_verified("w", &users)
             .await
             .error_code
             .as_deref(),
@@ -700,7 +700,7 @@ async fn node_create_copy_delete_verified() {
         })
     });
     let r = b
-        .wiki_node_create_verified("w", "新文档", None, Some("f"))
+        .wiki().create_node_verified("w", "新文档", None, Some("f"))
         .await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
@@ -713,12 +713,12 @@ async fn node_create_copy_delete_verified() {
     );
     assert_eq!(r.data.unwrap()["requestedType"], "adoc");
     let r = b
-        .wiki_node_create_verified("w", "新文档", Some("axls"), None)
+        .wiki().create_node_verified("w", "新文档", Some("axls"), None)
         .await;
     assert_eq!(r.error_code.as_deref(), Some("readback_type_mismatch"));
     assert!(r.data.unwrap()["writeReceipt"]["returnedNodeId"] == "new");
     c.lock().unwrap().clear();
-    let r = b.wiki_node_copy_verified("w", "src", Some("f")).await;
+    let r = b.wiki().copy_node_verified("w", "src", Some("f")).await;
     assert!(r.ok, "{r:?}");
     let calls = all(&c);
     assert_eq!(calls[0].2, json!({ "nodeId": "src" }));
@@ -736,16 +736,16 @@ async fn node_create_copy_delete_verified() {
         (Some("copy"), Some("f"))
     );
     assert!(
-        !b.wiki_node_copy_verified("w", "https://alidocs.dingtalk.com/i/nodes/x", None)
+        !b.wiki().copy_node_verified("w", "https://alidocs.dingtalk.com/i/nodes/x", None)
             .await
             .ok
     );
     c.lock().unwrap().clear();
-    let r = b.wiki_node_delete_verified("w", "n").await;
+    let r = b.wiki().delete_node_verified("w", "n").await;
     assert!(r.ok);
     assert_eq!(arg(&c, "doc", "delete_document"), json!({ "nodeId": "n" }));
     assert_eq!(
-        b.wiki_node_delete_verified("other", "n")
+        b.wiki().delete_node_verified("other", "n")
             .await
             .error_code
             .as_deref(),
@@ -773,7 +773,7 @@ async fn move_and_move_to_drive() {
             _ => json!({}),
         })
     });
-    let r = b.wiki_move_to_drive("n", Some("w0"), Some("f")).await;
+    let r = b.wiki().move_node_to_drive("n", Some("w0"), Some("f")).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         arg(&c, "doc", "move_document"),
@@ -791,17 +791,17 @@ async fn move_and_move_to_drive() {
     assert_eq!(d["targetSpace"]["name"], "我的文档");
     *moved.lock().unwrap() = false;
     c.lock().unwrap().clear();
-    let r = b.wiki_move_verified("my", "n", None).await;
+    let r = b.wiki().move_node_verified("my", "n", None).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         arg(&c, "doc", "move_document"),
         json!({ "nodeId": "n", "workspaceId": "my" })
     );
     *moved.lock().unwrap() = false;
-    let r = b.wiki_move_verified("elsewhere", "n", None).await;
+    let r = b.wiki().move_node_verified("elsewhere", "n", None).await;
     assert_eq!(r.error_code.as_deref(), Some("workspace_readback_mismatch"));
     *moved.lock().unwrap() = false;
-    let r = b.wiki_move_to_drive("n", Some("wrong"), None).await;
+    let r = b.wiki().move_node_to_drive("n", Some("wrong"), None).await;
     assert_eq!(r.error_code.as_deref(), Some("source_workspace_mismatch"));
 }
 
@@ -823,7 +823,7 @@ async fn resolve_space_and_new_doc() {
             _ => json!({}),
         })
     });
-    let r = b.wiki_resolve_space("产品").await;
+    let r = b.wiki().resolve_space("产品").await;
     assert_eq!(
         only(&c),
         (
@@ -836,11 +836,11 @@ async fn resolve_space_and_new_doc() {
         r.data.unwrap(),
         json!({ "resolved": true, "spaceId": "w1", "name": "产品库" })
     );
-    let r = b.wiki_resolve_space("多").await;
+    let r = b.wiki().resolve_space("多").await;
     assert_eq!(r.data.unwrap()["count"], 2);
-    assert!(!b.wiki_resolve_space("无").await.ok);
+    assert!(!b.wiki().resolve_space("无").await.ok);
     c.lock().unwrap().clear();
-    let r = b.wiki_new_doc("产品库", " 周报 ").await;
+    let r = b.wiki().create_doc("产品库", " 周报 ").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         arg(&c, "doc", "create_file"),
@@ -851,13 +851,13 @@ async fn resolve_space_and_new_doc() {
         json!({ "nodeId": "d1" })
     );
     assert_eq!(r.data.unwrap()["nodeId"], "d1");
-    let r = b.wiki_new_doc("产品", "x").await;
+    let r = b.wiki().create_doc("产品", "x").await;
     assert!(r.error.unwrap().contains("精确同名"));
     // dry_run
     let (b, c) = mk(true, |_, _, _| {
         Ok(json!({ "result": { "wikiSpaces": [{ "workspaceId": "w1", "name": "产品库" }] } }))
     });
-    let r = b.wiki_new_doc("产品库", "t").await;
+    let r = b.wiki().create_doc("产品库", "t").await;
     assert!(r.dry_run);
     assert_eq!(r.data.unwrap()["wouldCreateIn"], "w1");
     assert_eq!(only(&c).1, "search_wikiSpaces");

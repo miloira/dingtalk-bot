@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::{json, Value};
 
 use super::core::{self, non_empty_str, non_neg_int, Call, Kind, Obj, ParsedUpdate, SERVER};
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{done, fail, rerr, verr};
 
@@ -1160,16 +1160,16 @@ pub(crate) fn build_diff(
     Ok(result)
 }
 
-impl DingTalkBot {
+impl crate::products::WhiteboardApi<'_> {
     /// 读取当前白板并预览 proposed OpenNodes 更新的节点、媒体与风险变化（dws `whiteboard +diff`）。
     ///
     /// 只读，不受 dry_run 影响。返回 `{comparison, mode, complete, identityStrategy, target, comparisonPolicy,
     /// summary, executionDiff, logicalDiff, media, preflight, blockers, warnings, blockerSummary, warningSummary,
     /// detailTotal, detailReturned, detailLimit, detailsTruncated, summaryComplete, truncationReasons,
     /// detailCounts, sourceDigest, snapshotDigest}`；`sourceDigest` 可传给
-    /// [`Self::whiteboard_update`] 的 `expected_source_digest`。
+    /// [`Self::update_nodes`] 的 `expected_source_digest`。
     /// 结果只有 `resultDownloadUrl`（快照过大）时失败关闭（`snapshot_download_required`）。
-    pub async fn whiteboard_diff(&self, o: WhiteboardDiffOptions) -> ApiResult {
+    pub async fn preview_diff(&self, o: WhiteboardDiffOptions) -> ApiResult {
         let prep = (|| {
             let text = self.wb_source_text(&o.source)?;
             let parsed = core::parse_source(&text)?;

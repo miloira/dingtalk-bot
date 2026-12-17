@@ -321,7 +321,7 @@ async fn record_query_strict_pages_and_exact_ids() {
     let e = env(five());
     let r = e
         .bot
-        .aitable_record_query_strict(AitableRecordQueryStrictOptions {
+        .aitable().query_records_strict(AitableRecordQueryStrictOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             limit: Some(2),
@@ -344,7 +344,7 @@ async fn record_query_strict_pages_and_exact_ids() {
 
     let r = e
         .bot
-        .aitable_record_query_strict(AitableRecordQueryStrictOptions {
+        .aitable().query_records_strict(AitableRecordQueryStrictOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             record_ids: Some(vec!["r3".into(), "r1".into(), "r3".into(), "zz".into()]),
@@ -364,7 +364,7 @@ async fn record_query_strict_pages_and_exact_ids() {
     // 互斥与范围校验
     let bad = e
         .bot
-        .aitable_record_query_strict(AitableRecordQueryStrictOptions {
+        .aitable().query_records_strict(AitableRecordQueryStrictOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             all: true,
@@ -375,7 +375,7 @@ async fn record_query_strict_pages_and_exact_ids() {
     assert!(!bad.ok);
     let bad = e
         .bot
-        .aitable_record_query_strict(AitableRecordQueryStrictOptions {
+        .aitable().query_records_strict(AitableRecordQueryStrictOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             limit: Some(101),
@@ -390,7 +390,7 @@ async fn record_query_strict_all_exports_ndjson() {
     let e = env(five());
     let r = e
         .bot
-        .aitable_record_query_strict(AitableRecordQueryStrictOptions {
+        .aitable().query_records_strict(AitableRecordQueryStrictOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             all: true,
@@ -419,7 +419,7 @@ async fn record_query_strict_all_exports_ndjson() {
     // 已存在的文件不覆盖
     let again = e
         .bot
-        .aitable_record_query_strict(AitableRecordQueryStrictOptions {
+        .aitable().query_records_strict(AitableRecordQueryStrictOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             all: true,
@@ -442,7 +442,7 @@ async fn record_query_strict_view_and_small_page_fallback() {
     });
     let r = e
         .bot
-        .aitable_record_query_strict(AitableRecordQueryStrictOptions {
+        .aitable().query_records_strict(AitableRecordQueryStrictOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: Some("V".into()),
@@ -468,7 +468,7 @@ async fn record_query_atomic_and_fetch_all() {
     let e = env(five());
     let r = e
         .bot
-        .aitable_record_query(AitableRecordQueryOptions {
+        .aitable().query_records(AitableRecordQueryOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             sort: Some(json!([{"fieldId":"fN","order":"desc"}])),
@@ -488,7 +488,7 @@ async fn record_query_atomic_and_fetch_all() {
     );
     let r = e
         .bot
-        .aitable_record_query(AitableRecordQueryOptions {
+        .aitable().query_records(AitableRecordQueryOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             limit: Some(2),
@@ -503,7 +503,7 @@ async fn record_query_atomic_and_fetch_all() {
     assert_eq!(d["complete"], true);
     let r = e
         .bot
-        .aitable_record_query(AitableRecordQueryOptions {
+        .aitable().query_records(AitableRecordQueryOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             limit: Some(2),
@@ -525,7 +525,7 @@ async fn record_ids_stats_and_group_stats() {
         )),
         _ => None,
     });
-    let r = e.bot.aitable_record_ids("B", "T", Some(50), None).await;
+    let r = e.bot.aitable().list_record_ids("B", "T", Some(50), None).await;
     assert!(r.ok, "{:?}", r.error);
     let d = r.data.unwrap();
     assert_eq!(d["pagination"]["nextToken"], "n2");
@@ -534,10 +534,10 @@ async fn record_ids_stats_and_group_stats() {
         arg(&e.calls, "query_record_ids", 0),
         json!({"baseId":"B","tableId":"T","limit":50})
     );
-    assert!(!e.bot.aitable_record_ids("B", "T", Some(101), None).await.ok);
+    assert!(!e.bot.aitable().list_record_ids("B", "T", Some(101), None).await.ok);
     assert!(
         !e.bot
-            .aitable_record_ids("B", "T", None, Some("n2"))
+            .aitable().list_record_ids("B", "T", None, Some("n2"))
             .await
             .ok,
         "未前进游标"
@@ -545,7 +545,7 @@ async fn record_ids_stats_and_group_stats() {
 
     let r = e
         .bot
-        .aitable_record_stats(AitableRecordStatsOptions {
+        .aitable().get_record_stats(AitableRecordStatsOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             stats: json!([{"fieldId":"fN","statsType":"SUM"}]),
@@ -565,7 +565,7 @@ async fn record_ids_stats_and_group_stats() {
     );
     let bad = e
         .bot
-        .aitable_record_stats(AitableRecordStatsOptions {
+        .aitable().get_record_stats(AitableRecordStatsOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             stats: json!([{"fieldId":"fN","statsType":"sum"}]),
@@ -576,7 +576,7 @@ async fn record_ids_stats_and_group_stats() {
 
     let r = e
         .bot
-        .aitable_record_group_stats(AitableRecordGroupStatsOptions {
+        .aitable().get_record_group_stats(AitableRecordGroupStatsOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             stats: json!([{"fieldId":"fN","statsType":"SUM"}]),
@@ -595,7 +595,7 @@ async fn record_ids_stats_and_group_stats() {
     );
     let bad = e
         .bot
-        .aitable_record_group_stats(AitableRecordGroupStatsOptions {
+        .aitable().get_record_group_stats(AitableRecordGroupStatsOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             stats: json!([{"fieldId":"fN","statsType":"SUM"}]),
@@ -619,7 +619,7 @@ async fn data_query_scalar_and_grouped() {
     });
     let r = e
         .bot
-        .aitable_data_query(
+        .aitable().query_data(
             "B",
             "T",
             &json!({"stats":[{"fieldId":"fN","statsType":"SUM"}],"keyword":"x"}),
@@ -630,7 +630,7 @@ async fn data_query_scalar_and_grouped() {
     assert_eq!(arg(&e.calls, "query_records_stats", 0)["keyword"], "x");
     let r = e
         .bot
-        .aitable_data_query("B", "T", &json!({"stats":[{"fieldId":"fN","statsType":"SUM"}],"group":[{"fieldId":"fT"}],"sort":[{"fieldId":"fT","direction":"asc"}]}))
+        .aitable().query_data("B", "T", &json!({"stats":[{"fieldId":"fN","statsType":"SUM"}],"group":[{"fieldId":"fT"}],"sort":[{"fieldId":"fT","direction":"asc"}]}))
         .await;
     assert!(r.ok, "{:?}", r.error);
     let d = r.data.unwrap();
@@ -641,7 +641,7 @@ async fn data_query_scalar_and_grouped() {
     assert!(a["sortDsl"].is_string());
     assert!(
         !e.bot
-            .aitable_data_query("B", "T", &json!({"stats":[],"limit":1}))
+            .aitable().query_data("B", "T", &json!({"stats":[],"limit":1}))
             .await
             .ok
     );
@@ -663,7 +663,7 @@ async fn read_batch_and_psql() {
         {"tool":"get_tables","arguments":{"baseId":"B","tableIds":["T1"]}},
         {"tool":"get_fields","arguments":{"baseId":"B","tableId":"T1"}}
     ]);
-    let r = e.bot.aitable_read_batch("B", &reqs, Some(2)).await;
+    let r = e.bot.aitable().batch_read("B", &reqs, Some(2)).await;
     assert!(r.ok, "{:?}", r.error);
     let d = r.data.unwrap();
     assert_eq!(d["items"][0]["tool"], "get_tables");
@@ -671,7 +671,7 @@ async fn read_batch_and_psql() {
     assert_eq!(d["requests"], 2);
     assert!(
         !e.bot
-            .aitable_read_batch(
+            .aitable().batch_read(
                 "B",
                 &json!([{"tool":"update_records","arguments":{"baseId":"B"}}]),
                 None
@@ -681,7 +681,7 @@ async fn read_batch_and_psql() {
     );
     assert!(
         !e.bot
-            .aitable_read_batch(
+            .aitable().batch_read(
                 "B",
                 &json!([{"tool":"get_base","arguments":{"baseId":"X"}}]),
                 None
@@ -692,7 +692,7 @@ async fn read_batch_and_psql() {
 
     let r = e
         .bot
-        .aitable_psql(AitablePsqlOptions {
+        .aitable().query_psql(AitablePsqlOptions {
             database: "B".into(),
             list: true,
             ..Default::default()
@@ -702,7 +702,7 @@ async fn read_batch_and_psql() {
     assert_eq!(r.data.unwrap()[0]["tableName"], "项目");
     let r = e
         .bot
-        .aitable_psql(AitablePsqlOptions {
+        .aitable().query_psql(AitablePsqlOptions {
             database: "B".into(),
             command: Some("SELECT 1".into()),
             ..Default::default()
@@ -715,7 +715,7 @@ async fn read_batch_and_psql() {
     );
     let bad = e
         .bot
-        .aitable_psql(AitablePsqlOptions {
+        .aitable().query_psql(AitablePsqlOptions {
             database: "B".into(),
             ..Default::default()
         })
@@ -731,7 +731,7 @@ async fn helper_reads_route_to_aitable_helper() {
     });
     let r = e
         .bot
-        .aitable_record_query_empty("B", "T", Some(50), Some("c1"))
+        .aitable().query_empty_records("B", "T", Some(50), Some("c1"))
         .await;
     assert!(r.ok);
     assert_eq!(
@@ -743,14 +743,14 @@ async fn helper_reads_route_to_aitable_helper() {
     );
     assert!(
         !e.bot
-            .aitable_record_query_empty("B", "T", Some(0), None)
+            .aitable().query_empty_records("B", "T", Some(0), None)
             .await
             .ok
     );
 
     let r = e
         .bot
-        .aitable_record_history_list("B", "T", "R", Some(0), Some(50))
+        .aitable().list_record_history("B", "T", "R", Some(0), Some(50))
         .await;
     assert!(r.ok);
     assert_eq!(
@@ -759,7 +759,7 @@ async fn helper_reads_route_to_aitable_helper() {
     );
     assert!(
         !e.bot
-            .aitable_record_history_list("B", "T", "R", None, Some(51))
+            .aitable().list_record_history("B", "T", "R", None, Some(51))
             .await
             .ok
     );
@@ -767,7 +767,7 @@ async fn helper_reads_route_to_aitable_helper() {
     // helper 上工具不存在时回退到 aitable（同一个假调用器两次都返回不存在）
     let r = e
         .bot
-        .aitable_record_share_url("B", "T", &["r1,r2".into()], Some("V"))
+        .aitable().get_record_share_urls("B", "T", &["r1,r2".into()], Some("V"))
         .await;
     assert!(!r.ok);
     assert_eq!(
@@ -781,7 +781,7 @@ async fn helper_reads_route_to_aitable_helper() {
     let many: Vec<String> = (0..21).map(|i| format!("r{i}")).collect();
     assert!(
         !e.bot
-            .aitable_record_share_url("B", "T", &many, None)
+            .aitable().get_record_share_urls("B", "T", &many, None)
             .await
             .ok
     );
@@ -796,7 +796,7 @@ async fn record_update_verified_and_mismatch() {
     let e = env(five());
     let r = e
         .bot
-        .aitable_record_update_verified("B", "T", &json!([{"recordId":"r1","cells":{"fT":"x","fN":null}},{"recordId":"r2","cells":{"fN":"20"}}]))
+        .aitable().update_records_verified("B", "T", &json!([{"recordId":"r1","cells":{"fT":"x","fN":null}},{"recordId":"r2","cells":{"fN":"20"}}]))
         .await;
     assert!(r.ok, "{:?} {:?}", r.error, r.data);
     let d = r.data.unwrap();
@@ -814,7 +814,7 @@ async fn record_update_verified_and_mismatch() {
     });
     let r = e
         .bot
-        .aitable_record_update_verified("B", "T", &json!([{"recordId":"r1","cells":{"fT":"zzz"}}]))
+        .aitable().update_records_verified("B", "T", &json!([{"recordId":"r1","cells":{"fT":"zzz"}}]))
         .await;
     assert!(!r.ok);
     let d = r.data.unwrap();
@@ -828,7 +828,7 @@ async fn record_update_verified_and_mismatch() {
     // 缺 recordId 时本地拒绝
     assert!(
         !e.bot
-            .aitable_record_update_verified("B", "T", &json!([{"cells":{"fT":"a"}}]))
+            .aitable().update_records_verified("B", "T", &json!([{"cells":{"fT":"a"}}]))
             .await
             .ok
     );
@@ -839,7 +839,7 @@ async fn record_upsert_and_batch_create_verified() {
     let e = env(five());
     let r = e
         .bot
-        .aitable_record_upsert_verified(
+        .aitable().upsert_records_verified(
             "B",
             "T",
             &json!([{"recordId":"r1","cells":{"fT":"u"}},{"cells":{"fT":"new"}}]),
@@ -857,14 +857,14 @@ async fn record_upsert_and_batch_create_verified() {
     assert_eq!(r.data.unwrap()["verification"]["verifiedCount"], 2);
     assert!(
         !e.bot
-            .aitable_record_upsert_verified("B", "T", &json!([{"cells":{"fT":"x"}}]), Some("bad"))
+            .aitable().upsert_records_verified("B", "T", &json!([{"cells":{"fT":"x"}}]), Some("bad"))
             .await
             .ok
     );
 
     let r = e
         .bot
-        .aitable_record_batch_create(
+        .aitable().batch_create_records(
             "B",
             "T",
             &json!([{"cells":{"fT":"c1"}},{"cells":{"fT":"c2"}}]),
@@ -885,7 +885,7 @@ async fn record_upsert_and_batch_create_verified() {
     );
     assert!(
         !e.bot
-            .aitable_record_batch_create("B", "T", &json!([{"recordId":"r1","cells":{"fT":"c"}}]))
+            .aitable().batch_create_records("B", "T", &json!([{"recordId":"r1","cells":{"fT":"c"}}]))
             .await
             .ok
     );
@@ -902,7 +902,7 @@ async fn batch_create_unknown_receipt_reconciles_without_rewrite() {
     });
     let r = e
         .bot
-        .aitable_record_batch_create("B", "T", &json!([{"cells":{"fT":"c1"}}]))
+        .aitable().batch_create_records("B", "T", &json!([{"cells":{"fT":"c1"}}]))
         .await;
     assert!(!r.ok);
     assert_eq!(
@@ -926,7 +926,7 @@ async fn record_delete_verified_and_dry_run() {
     let e = env(five());
     let r = e
         .bot
-        .aitable_record_delete_verified("B", "T", &["r2".into(), "r9".into()])
+        .aitable().delete_records_verified("B", "T", &["r2".into(), "r9".into()])
         .await;
     assert!(r.ok, "{:?} {:?}", r.error, r.data);
     assert_eq!(
@@ -941,7 +941,7 @@ async fn record_delete_verified_and_dry_run() {
     let e = env_with(true, five(), |_, _| None);
     let r = e
         .bot
-        .aitable_record_delete_verified("B", "T", &["r1".into()])
+        .aitable().delete_records_verified("B", "T", &["r1".into()])
         .await;
     assert!(r.ok && r.dry_run);
     assert_eq!(r.data.unwrap()["status"], "planned");
@@ -953,7 +953,7 @@ async fn record_bulk_patch_selects_then_updates() {
     let e = env(five());
     let r = e
         .bot
-        .aitable_record_bulk_patch(AitableRecordBulkPatchOptions {
+        .aitable().bulk_patch_records(AitableRecordBulkPatchOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             patch: json!({"fN":9}),
@@ -971,7 +971,7 @@ async fn record_bulk_patch_selects_then_updates() {
     assert_eq!(r.data.unwrap()["operation"], "record_bulk_patch");
     let none = e
         .bot
-        .aitable_record_bulk_patch(AitableRecordBulkPatchOptions {
+        .aitable().bulk_patch_records(AitableRecordBulkPatchOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             patch: json!({"fN":1}),
@@ -981,7 +981,7 @@ async fn record_bulk_patch_selects_then_updates() {
     assert!(none.error.unwrap().contains("必须显式提供"));
     let over = e
         .bot
-        .aitable_record_bulk_patch(AitableRecordBulkPatchOptions {
+        .aitable().bulk_patch_records(AitableRecordBulkPatchOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             patch: json!({"fN":1}),
@@ -998,7 +998,7 @@ async fn record_upsert_by_key_create_and_update() {
     let e = env(five());
     let r = e
         .bot
-        .aitable_record_upsert_by_key(AitableRecordUpsertByKeyOptions {
+        .aitable().upsert_records_by_key(AitableRecordUpsertByKeyOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             key_field_id: "fT".into(),
@@ -1021,7 +1021,7 @@ async fn record_upsert_by_key_create_and_update() {
 
     let r = e
         .bot
-        .aitable_record_upsert_by_key(AitableRecordUpsertByKeyOptions {
+        .aitable().upsert_records_by_key(AitableRecordUpsertByKeyOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             key_field_id: "fT".into(),
@@ -1037,7 +1037,7 @@ async fn record_upsert_by_key_create_and_update() {
     assert_eq!(r.data.unwrap()["verification"]["status"], "verified");
     let conflict = e
         .bot
-        .aitable_record_upsert_by_key(AitableRecordUpsertByKeyOptions {
+        .aitable().upsert_records_by_key(AitableRecordUpsertByKeyOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             key_field_id: "fT".into(),
@@ -1063,18 +1063,18 @@ async fn record_write_result_states() {
         )),
         _ => None,
     });
-    let r = e.bot.aitable_record_write_result("B", "T", tok).await;
+    let r = e.bot.aitable().get_write_result("B", "T", tok).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         arg(&e.calls, "get_record_write_result", 0),
         json!({"baseId":"B","tableId":"T","clientToken":tok})
     );
-    let r = e.bot.aitable_record_write_result("U", "T", tok).await;
+    let r = e.bot.aitable().get_write_result("U", "T", tok).await;
     assert!(r.ok);
     assert_eq!(r.error_code.as_deref(), Some("pending"));
-    let r = e.bot.aitable_record_write_result("X", "T", tok).await;
+    let r = e.bot.aitable().get_write_result("X", "T", tok).await;
     assert_eq!(r.error_code.as_deref(), Some("invalid_record_write_result"));
-    assert!(!e.bot.aitable_record_write_result("B", "T", "nope").await.ok);
+    assert!(!e.bot.aitable().get_write_result("B", "T", "nope").await.ok);
 }
 
 #[tokio::test]
@@ -1089,14 +1089,14 @@ async fn primary_doc_commands() {
     });
     let r = e
         .bot
-        .aitable_record_primary_doc_get_strict("B", "T", "r1")
+        .aitable().get_record_primary_doc_strict("B", "T", "r1")
         .await;
     assert!(r.ok, "{:?}", r.error);
     let d = r.data.unwrap();
     assert_eq!(d["status"], "associated");
     assert_eq!(d["nodeId"], "node1");
     assert_eq!(arg(&e.calls, "query_records", 0)["fieldIds"], json!(["fP"]));
-    let r = e.bot.aitable_record_primary_doc_get("B", "T", "r1").await;
+    let r = e.bot.aitable().get_record_primary_doc("B", "T", "r1").await;
     assert!(r.ok);
     assert_eq!(
         arg(&e.calls, "get_base_primary_doc_id", 1),
@@ -1104,13 +1104,13 @@ async fn primary_doc_commands() {
     );
     let missing = e
         .bot
-        .aitable_record_primary_doc_get_strict("B", "T", "nope")
+        .aitable().get_record_primary_doc_strict("B", "T", "nope")
         .await;
     assert_eq!(missing.error_code.as_deref(), Some("RESOURCE_NOT_FOUND"));
 
     let r = e
         .bot
-        .aitable_record_primary_doc_create("B", "T", "fP", "r1", Some("名"), None)
+        .aitable().create_record_primary_doc("B", "T", "fP", "r1", Some("名"), None)
         .await;
     assert!(r.ok);
     assert_eq!(
@@ -1124,7 +1124,7 @@ async fn atomic_record_writes() {
     let e = env(five());
     let r = e
         .bot
-        .aitable_record_create(
+        .aitable().create_record(
             "B",
             "T",
             &json!([{"cells":{"fT":"a"}}]),
@@ -1139,14 +1139,14 @@ async fn atomic_record_writes() {
     assert_eq!(r.data.unwrap()["data"]["createdRecordIds"], json!(["new1"]));
     assert!(
         !e.bot
-            .aitable_record_create("B", "T", &json!({"cells":{}}), None)
+            .aitable().create_record("B", "T", &json!({"cells":{}}), None)
             .await
             .ok
     );
 
     let r = e
         .bot
-        .aitable_record_create_sub(AitableRecordCreateSubOptions {
+        .aitable().create_sub_record(AitableRecordCreateSubOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             parent_record_id: "r1".into(),
@@ -1163,7 +1163,7 @@ async fn atomic_record_writes() {
 
     assert!(
         e.bot
-            .aitable_record_update("B", "T", &json!([{"recordId":"r1","cells":{"fT":"z"}}]))
+            .aitable().update_record("B", "T", &json!([{"recordId":"r1","cells":{"fT":"z"}}]))
             .await
             .ok
     );
@@ -1174,7 +1174,7 @@ async fn atomic_record_writes() {
 
     assert!(
         e.bot
-            .aitable_record_delete("B", "T", &["r1, r2".into()])
+            .aitable().delete_record("B", "T", &["r1, r2".into()])
             .await
             .ok
     );
@@ -1185,7 +1185,7 @@ async fn atomic_record_writes() {
 
     assert!(
         e.bot
-            .aitable_record_batch_update("B", "T", &["r3".into(), "r4".into()], &json!({"fN":0}))
+            .aitable().batch_update_records("B", "T", &["r3".into(), "r4".into()], &json!({"fN":0}))
             .await
             .ok
     );
@@ -1195,21 +1195,21 @@ async fn atomic_record_writes() {
     );
     assert!(
         !e.bot
-            .aitable_record_batch_update("B", "T", &["r3".into()], &json!({}))
+            .aitable().batch_update_records("B", "T", &["r3".into()], &json!({}))
             .await
             .ok
     );
 
     let r = e
         .bot
-        .aitable_record_upsert("B", "T", &json!([{"cells":{"fT":"u"}}]), None)
+        .aitable().upsert_records("B", "T", &json!([{"cells":{"fT":"u"}}]), None)
         .await;
     assert!(r.ok);
     assert_eq!(nth(&e.calls, "record_upsert", 0).0, "aitable-helper");
 
     // dry_run：不调用，返回参数
     let e = env_with(true, vec![], |_, _| None);
-    let r = e.bot.aitable_record_delete("B", "T", &["r1".into()]).await;
+    let r = e.bot.aitable().delete_record("B", "T", &["r1".into()]).await;
     assert!(r.dry_run);
     assert_eq!(r.arguments.unwrap()["confirm"], true);
     assert!(tools(&e.calls).is_empty());
@@ -1224,7 +1224,7 @@ async fn attachment_atomic_commands() {
     let e = env(vec![]);
     let r = e
         .bot
-        .aitable_attachment_upload("B", "a.png", 1024, Some("image/png"))
+        .aitable().upload_attachment("B", "a.png", 1024, Some("image/png"))
         .await;
     assert!(r.ok);
     assert_eq!(
@@ -1233,14 +1233,14 @@ async fn attachment_atomic_commands() {
     );
     assert!(
         !e.bot
-            .aitable_attachment_upload("B", "a.png", 0, None)
+            .aitable().upload_attachment("B", "a.png", 0, None)
             .await
             .ok
     );
 
     let r = e
         .bot
-        .aitable_attachment_remove("B", "T", "R", None, Some(&["res1".into()]))
+        .aitable().remove_attachment("B", "T", "R", None, Some(&["res1".into()]))
         .await;
     assert!(r.ok);
     assert_eq!(
@@ -1249,7 +1249,7 @@ async fn attachment_atomic_commands() {
     );
     assert!(
         !e.bot
-            .aitable_attachment_remove("B", "T", "R", None, None)
+            .aitable().remove_attachment("B", "T", "R", None, None)
             .await
             .ok
     );
@@ -1273,7 +1273,7 @@ async fn attachment_put_uploads_and_verifies() {
     std::fs::write(e.dir.join("a.txt"), b"hello").unwrap();
     let r = e
         .bot
-        .aitable_attachment_put(AitableAttachmentPutOptions {
+        .aitable().put_attachment(AitableAttachmentPutOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             record_id: "r1".into(),
@@ -1301,7 +1301,7 @@ async fn attachment_put_uploads_and_verifies() {
     // 工作目录外的文件被拒绝
     let bad = e
         .bot
-        .aitable_attachment_put(AitableAttachmentPutOptions {
+        .aitable().put_attachment(AitableAttachmentPutOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             record_id: "r1".into(),
@@ -1321,7 +1321,7 @@ async fn attachment_remove_verified_by_name() {
     )]);
     let r = e
         .bot
-        .aitable_attachment_remove_verified(AitableAttachmentRemoveOptions {
+        .aitable().remove_attachment_verified(AitableAttachmentRemoveOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             record_id: "r1".into(),
@@ -1338,7 +1338,7 @@ async fn attachment_remove_verified_by_name() {
     assert_eq!(r.data.unwrap()["result"]["attachmentCount"], 1);
     let two = e
         .bot
-        .aitable_attachment_remove_verified(AitableAttachmentRemoveOptions {
+        .aitable().remove_attachment_verified(AitableAttachmentRemoveOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             record_id: "r1".into(),
@@ -1360,7 +1360,7 @@ async fn record_download_attachment_checks_size_and_hash() {
     )]);
     let r = e
         .bot
-        .aitable_record_download_attachment("B", "T", "r1", "fA", "res1", "dl/f.bin")
+        .aitable().download_record_attachment("B", "T", "r1", "fA", "res1", "dl/f.bin")
         .await;
     assert!(r.ok, "{:?}", r.error);
     let d = r.data.unwrap();
@@ -1379,7 +1379,7 @@ async fn record_download_attachment_checks_size_and_hash() {
     );
     let missing = e
         .bot
-        .aitable_record_download_attachment("B", "T", "r1", "fA", "nope", "x.bin")
+        .aitable().download_record_attachment("B", "T", "r1", "fA", "nope", "x.bin")
         .await;
     assert_eq!(missing.error_code.as_deref(), Some("attachment_not_found"));
 }
@@ -1401,7 +1401,7 @@ async fn export_data_continues_pending_task() {
     });
     let r = e
         .bot
-        .aitable_export_data(AitableExportDataOptions {
+        .aitable().export_data(AitableExportDataOptions {
             base_id: "B".into(),
             scope: Some("table".into()),
             format: Some("excel".into()),
@@ -1421,7 +1421,7 @@ async fn export_data_continues_pending_task() {
     );
     let bad = e
         .bot
-        .aitable_export_data(AitableExportDataOptions {
+        .aitable().export_data(AitableExportDataOptions {
             base_id: "B".into(),
             scope: Some("table".into()),
             format: Some("excel".into()),
@@ -1431,7 +1431,7 @@ async fn export_data_continues_pending_task() {
     assert!(!bad.ok);
     let bad = e
         .bot
-        .aitable_export_data(AitableExportDataOptions {
+        .aitable().export_data(AitableExportDataOptions {
             base_id: "B".into(),
             task_id: Some("t".into()),
             scope: Some("all".into()),
@@ -1457,18 +1457,18 @@ async fn import_upload_and_import_data_status() {
     });
     let r = e
         .bot
-        .aitable_import_upload("B", "d.xlsx", 2048, Some(&["表1".into()]))
+        .aitable().create_import_upload("B", "d.xlsx", 2048, Some(&["表1".into()]))
         .await;
     assert!(r.ok);
     assert_eq!(
         arg(&e.calls, "prepare_import_upload", 0),
         json!({"baseId":"B","fileName":"d.xlsx","fileSize":2048,"tableNames":["表1"]})
     );
-    assert!(!e.bot.aitable_import_upload("B", "d.xlsx", 0, None).await.ok);
+    assert!(!e.bot.aitable().create_import_upload("B", "d.xlsx", 0, None).await.ok);
 
     let r = e
         .bot
-        .aitable_import_data(AitableImportDataOptions {
+        .aitable().import_data(AitableImportDataOptions {
             import_id: "OK".into(),
             table_id: Some("T".into()),
             header_row: Some(2),
@@ -1484,7 +1484,7 @@ async fn import_upload_and_import_data_status() {
     assert_eq!(r.data.unwrap()["tableIds"], json!(["t1"]));
     let p = e
         .bot
-        .aitable_import_data(AitableImportDataOptions {
+        .aitable().import_data(AitableImportDataOptions {
             import_id: "P".into(),
             ..Default::default()
         })
@@ -1493,7 +1493,7 @@ async fn import_upload_and_import_data_status() {
     assert_eq!(p.error_code.as_deref(), Some("pending"));
     let f = e
         .bot
-        .aitable_import_data(AitableImportDataOptions {
+        .aitable().import_data(AitableImportDataOptions {
             import_id: "F".into(),
             ..Default::default()
         })
@@ -1515,7 +1515,7 @@ async fn import_file_resume_and_untrusted_upload() {
     });
     let r = e
         .bot
-        .aitable_import_file(AitableImportFileOptions {
+        .aitable().import_file(AitableImportFileOptions {
             resume_import_id: Some("I0".into()),
             timeout: Some(60),
             ..Default::default()
@@ -1533,7 +1533,7 @@ async fn import_file_resume_and_untrusted_upload() {
     std::fs::write(e.dir.join("d.csv"), b"a,b\n1,2\n").unwrap();
     let r = e
         .bot
-        .aitable_import_file(AitableImportFileOptions {
+        .aitable().import_file(AitableImportFileOptions {
             base_id: Some("B".into()),
             file: Some("d.csv".into()),
             ..Default::default()
@@ -1555,7 +1555,7 @@ async fn import_file_resume_and_untrusted_upload() {
     );
     let bad = e
         .bot
-        .aitable_import_file(AitableImportFileOptions {
+        .aitable().import_file(AitableImportFileOptions {
             base_id: Some("B".into()),
             file: Some("d.csv".into()),
             header_row: Some(2),
@@ -1565,7 +1565,7 @@ async fn import_file_resume_and_untrusted_upload() {
     assert!(bad.error.unwrap().contains("CSV"));
     let bad = e
         .bot
-        .aitable_import_file(AitableImportFileOptions {
+        .aitable().import_file(AitableImportFileOptions {
             resume_import_id: Some("I".into()),
             table_id: Some("T".into()),
             ..Default::default()
@@ -1591,7 +1591,7 @@ async fn comment_commands() {
         }
         _ => None,
     });
-    let r = e.bot.aitable_comment_list("B", "T", "R", None, None).await;
+    let r = e.bot.aitable().list_comments("B", "T", "R", None, None).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         arg(&e.calls, "list_comments", 0),
@@ -1600,13 +1600,13 @@ async fn comment_commands() {
     assert_eq!(r.data.unwrap()["pagination"]["nextToken"], "n2");
     assert!(
         !e.bot
-            .aitable_comment_list("B", "T", "R", Some(0), None)
+            .aitable().list_comments("B", "T", "R", Some(0), None)
             .await
             .ok
     );
     assert!(
         !e.bot
-            .aitable_comment_list("B", "T", "R", None, Some("n2"))
+            .aitable().list_comments("B", "T", "R", None, Some("n2"))
             .await
             .ok,
         "未前进的 nextToken"
@@ -1620,7 +1620,7 @@ async fn comment_commands() {
     };
     let r = e
         .bot
-        .aitable_comment_create(AitableCommentWriteOptions {
+        .aitable().create_comment(AitableCommentWriteOptions {
             content: Some("请确认".into()),
             ..base.clone()
         })
@@ -1634,7 +1634,7 @@ async fn comment_commands() {
 
     let r = e
         .bot
-        .aitable_comment_reply(AitableCommentWriteOptions {
+        .aitable().reply_comment(AitableCommentWriteOptions {
             topic_id: Some("tp".into()),
             comment_key: Some("ck".into()),
             rich_content: Some(
@@ -1650,7 +1650,7 @@ async fn comment_commands() {
 
     let r = e
         .bot
-        .aitable_comment_update(AitableCommentWriteOptions {
+        .aitable().update_comment(AitableCommentWriteOptions {
             topic_id: Some("tp".into()),
             comment_key: Some("ck".into()),
             content: Some("改".into()),
@@ -1662,7 +1662,7 @@ async fn comment_commands() {
 
     let both = e
         .bot
-        .aitable_comment_create(AitableCommentWriteOptions {
+        .aitable().create_comment(AitableCommentWriteOptions {
             content: Some("a".into()),
             rich_content: Some(json!([{"type":"text","text":"b"}])),
             ..base.clone()
@@ -1672,7 +1672,7 @@ async fn comment_commands() {
 
     let r = e
         .bot
-        .aitable_comment_delete("B", "T", "R", "tp", "ck")
+        .aitable().delete_comment("B", "T", "R", "tp", "ck")
         .await;
     assert!(r.ok);
     assert_eq!(

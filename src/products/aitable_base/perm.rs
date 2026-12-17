@@ -4,10 +4,10 @@ use std::collections::HashSet;
 use serde_json::{json, Value};
 
 use super::util::*;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::DtResult;
 
-/// `aitable_role_create` / `aitable_role_update` 的参数。
+/// `create_role` / `update_role` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableRoleOptions {
     /// Base ID（必填）
@@ -25,7 +25,7 @@ pub struct AitableRoleOptions {
     pub sub_roles: Option<Value>,
 }
 
-/// `aitable_role_members_update` 的参数。
+/// `update_role_members` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableRoleMembersUpdateOptions {
     /// Base ID（必填）
@@ -35,13 +35,13 @@ pub struct AitableRoleMembersUpdateOptions {
     /// 完整目标成员数组（非空全替换，`[]` 清空，不接受 null），最多 200 项；
     /// 每项 `{id, memberType, memberIdBelongOrgId?}`，用户 id 填 uid，memberType 是字符串编码（"2"=用户）
     pub members: Value,
-    /// 从 `aitable_role_list` 回读的 defaultRole.mode：0=无兜底、1=指定自定义角色、2=继承文档权限（必填）
+    /// 从 `list_roles` 回读的 defaultRole.mode：0=无兜底、1=指定自定义角色、2=继承文档权限（必填）
     pub default_role_mode: i64,
     /// `default_role_mode=1` 时必填：当前默认自定义角色 ID
     pub default_role_id: Option<String>,
 }
 
-/// `aitable_section_create` 的参数。
+/// `create_section` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableSectionCreateOptions {
     /// Base ID（必填）
@@ -54,7 +54,7 @@ pub struct AitableSectionCreateOptions {
     pub index: Option<i64>,
 }
 
-/// `aitable_section_list_nodes` 的参数。
+/// `list_nodes` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableSectionListNodesOptions {
     /// Base ID（必填）
@@ -65,7 +65,7 @@ pub struct AitableSectionListNodesOptions {
     pub parent_id: Option<String>,
 }
 
-/// `aitable_section_move_node` 的参数。
+/// `move_node` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableSectionMoveNodeOptions {
     /// Base ID（必填）
@@ -132,9 +132,9 @@ fn sub_roles(v: &Option<Value>) -> DtResult<Option<Value>> {
     }
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 开启 Base 高级权限总开关（dws `aitable +advperm-enable` / `aitable advperm enable`）。
-    pub async fn aitable_advperm_enable(&self, base_id: &str) -> ApiResult {
+    pub async fn enable_advperm(&self, base_id: &str) -> ApiResult {
         let args = req(base_id, "base-id").map(|b| json!({"baseId": b, "enabled": true}));
         write_helper(
             self,
@@ -146,7 +146,7 @@ impl DingTalkBot {
     }
 
     /// 关闭 Base 高级权限总开关，所有自定义角色失效（dws `aitable +advperm-disable` / `aitable advperm disable`）。
-    pub async fn aitable_advperm_disable(&self, base_id: &str) -> ApiResult {
+    pub async fn disable_advperm(&self, base_id: &str) -> ApiResult {
         let args = req(base_id, "base-id").map(|b| json!({"baseId": b, "enabled": false}));
         write_helper(
             self,
@@ -158,7 +158,7 @@ impl DingTalkBot {
     }
 
     /// 列出 Base 下全部角色（含系统角色，`system` 区分）（dws `aitable +role-list` / `aitable advperm role-list`）。
-    pub async fn aitable_role_list(&self, base_id: &str) -> ApiResult {
+    pub async fn list_roles(&self, base_id: &str) -> ApiResult {
         match req(base_id, "base-id") {
             Ok(b) => read_helper(self, "list_roles", json!({"baseId": b})).await,
             Err(e) => err_result(HELPER, "list_roles", &e),
@@ -166,7 +166,7 @@ impl DingTalkBot {
     }
 
     /// 获取单个角色配置（dws `aitable +role-get` / `aitable advperm role-get`）。
-    pub async fn aitable_role_get(&self, base_id: &str, role_id: &str) -> ApiResult {
+    pub async fn get_role(&self, base_id: &str, role_id: &str) -> ApiResult {
         match (req(base_id, "base-id"), req(role_id, "role-id")) {
             (Ok(b), Ok(r)) => {
                 read_helper(self, "get_role", json!({"baseId": b, "roleId": r})).await
@@ -176,7 +176,7 @@ impl DingTalkBot {
     }
 
     /// 创建自定义角色（dws `aitable +role-create` / `aitable advperm role-create`）。`name` 必填。
-    pub async fn aitable_role_create(&self, o: AitableRoleOptions) -> ApiResult {
+    pub async fn create_role(&self, o: AitableRoleOptions) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             let mut a = json!({
                 "baseId": req(&o.base_id, "base-id")?,
@@ -203,7 +203,7 @@ impl DingTalkBot {
     }
 
     /// 增量更新自定义角色，未传字段保持不变（dws `aitable +role-update` / `aitable advperm role-update`，工具 `patch_role`）。
-    pub async fn aitable_role_update(&self, o: AitableRoleOptions) -> ApiResult {
+    pub async fn update_role(&self, o: AitableRoleOptions) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             let mut a = json!({"baseId": req(&o.base_id, "base-id")?, "roleId": req(&o.role_id, "role-id")?});
             for (k, v) in [
@@ -231,7 +231,7 @@ impl DingTalkBot {
     }
 
     /// 删除自定义角色（不可逆）（dws `aitable +role-delete` / `aitable advperm role-delete`）。
-    pub async fn aitable_role_delete(&self, base_id: &str, role_id: &str) -> ApiResult {
+    pub async fn delete_role(&self, base_id: &str, role_id: &str) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             Ok(json!({"baseId": req(base_id, "base-id")?, "roleId": req(role_id, "role-id")?}))
         })();
@@ -247,7 +247,7 @@ impl DingTalkBot {
     /// 向自定义角色增量追加成员，不移除现有成员（dws `aitable +role-members-add` / `aitable advperm role-members-add`）。
     ///
     /// `members` 规则见 [`AitableRoleMembersUpdateOptions::members`]；返回 MCP `data`（写后最新 `{roleId, members}`）。
-    pub async fn aitable_role_members_add(
+    pub async fn add_role_members(
         &self,
         base_id: &str,
         role_id: &str,
@@ -272,7 +272,7 @@ impl DingTalkBot {
 
     /// 以完整成员列表替换自定义角色成员，并显式保留默认角色（dws `aitable +role-members-update` /
     /// `aitable advperm role-members-update`）。返回 MCP `data`。
-    pub async fn aitable_role_members_update(
+    pub async fn update_role_members(
         &self,
         o: AitableRoleMembersUpdateOptions,
     ) -> ApiResult {
@@ -313,7 +313,7 @@ impl DingTalkBot {
     /// 复制自定义角色配置（不复制成员）（dws `aitable +role-copy` / `aitable advperm role-copy`）。
     ///
     /// `name` 省略或空字符串时服务端使用「源角色名 副本」；返回 MCP `data`（新角色完整配置）。
-    pub async fn aitable_role_copy(
+    pub async fn copy_role(
         &self,
         base_id: &str,
         source_role_id: &str,
@@ -339,7 +339,7 @@ impl DingTalkBot {
     /// 查询用户在 Base 中实际命中的高级权限角色（dws `aitable +role-query-user` / `aitable advperm role-query-user`）。
     ///
     /// `target_uid` 是 uid（不是 userId）；省略查询当前调用人。返回 MCP `data`（`enabled` 与 `roles`）。
-    pub async fn aitable_role_query_user(
+    pub async fn query_user_role(
         &self,
         base_id: &str,
         target_uid: Option<&str>,
@@ -357,7 +357,7 @@ impl DingTalkBot {
     }
 
     /// 创建文件夹（分区）（dws `aitable +section-create` / `aitable section create`）。
-    pub async fn aitable_section_create(&self, o: AitableSectionCreateOptions) -> ApiResult {
+    pub async fn create_section(&self, o: AitableSectionCreateOptions) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             let mut a =
                 json!({"baseId": req(&o.base_id, "base-id")?, "name": req(&o.name, "name")?});
@@ -379,7 +379,7 @@ impl DingTalkBot {
     }
 
     /// 重命名文件夹（dws `aitable +section-rename` / `aitable section rename`）。
-    pub async fn aitable_section_rename(
+    pub async fn rename_section(
         &self,
         base_id: &str,
         section_id: &str,
@@ -403,7 +403,7 @@ impl DingTalkBot {
     }
 
     /// 删除文件夹（dws `aitable +section-delete` / `aitable section delete`）。
-    pub async fn aitable_section_delete(&self, base_id: &str, section_id: &str) -> ApiResult {
+    pub async fn delete_section(&self, base_id: &str, section_id: &str) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             Ok(
                 json!({"baseId": req(base_id, "base-id")?, "sectionId": req(section_id, "section-id")?}),
@@ -420,7 +420,7 @@ impl DingTalkBot {
     }
 
     /// 调整文件夹顺序（dws `aitable +section-reorder` / `aitable section reorder`）。`target_index` 为 0-based。
-    pub async fn aitable_section_reorder(
+    pub async fn reorder_sections(
         &self,
         base_id: &str,
         section_id: &str,
@@ -444,7 +444,7 @@ impl DingTalkBot {
     }
 
     /// 列出空文件夹（dws `aitable +section-list-empty` / `aitable section list-empty`）。
-    pub async fn aitable_section_list_empty(&self, base_id: &str) -> ApiResult {
+    pub async fn list_empty_sections(&self, base_id: &str) -> ApiResult {
         match req(base_id, "base-id") {
             Ok(b) => read_helper(self, "list_empty_sections", json!({"baseId": b})).await,
             Err(e) => err_result(HELPER, "list_empty_sections", &e),
@@ -455,7 +455,7 @@ impl DingTalkBot {
     ///
     /// 不筛选时返回原始目录；给了 `node_type` / `parent_id` 时严格校验每项 nodeId / nodeType / parentSectionId
     /// 后过滤，返回 `{baseId, count, nodes}`。
-    pub async fn aitable_section_list_nodes(&self, o: AitableSectionListNodesOptions) -> ApiResult {
+    pub async fn list_nodes(&self, o: AitableSectionListNodesOptions) -> ApiResult {
         let tool = "list_nsheet_nodes";
         let base = match req(&o.base_id, "base-id") {
             Ok(b) => b,
@@ -504,7 +504,7 @@ impl DingTalkBot {
     }
 
     /// 移动节点到其他文件夹 / 位置（dws `aitable +section-move-node` / `aitable section move-node`）。
-    pub async fn aitable_section_move_node(&self, o: AitableSectionMoveNodeOptions) -> ApiResult {
+    pub async fn move_node(&self, o: AitableSectionMoveNodeOptions) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             let mut a = json!({
                 "baseId": req(&o.base_id, "base-id")?,

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Map, Value};
 
 use super::common::{self, fail_at, need, ok_at, HELPER, MAIN};
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::{files, DtError, DtResult};
 use crate::products::oa::common::verr;
 
@@ -23,7 +23,7 @@ use crate::products::oa::common::verr;
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `aitable_form_share_update` 选项（`aitable +form-share-update` / `aitable form share update`）。
+/// `update_form_share` 选项（`aitable +form-share-update` / `aitable form share update`）。
 ///
 /// 除三个 ID 外至少传一项；`Some("")` 表示显式传入空字符串（如清除 authData / shareUidList）。
 #[derive(Debug, Clone, Default)]
@@ -74,7 +74,7 @@ pub struct AitableFormShareUpdateOptions {
     pub form_cover_resource_id: Option<String>,
 }
 
-/// `aitable_form_share_notify` 选项（`aitable form share notify`）。
+/// `notify_form_fillers` 选项（`aitable form share notify`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFormShareNotifyOptions {
     /// Base ID（必填）
@@ -976,11 +976,11 @@ fn notify_params(o: &AitableFormShareNotifyOptions) -> DtResult<Value> {
 /* 命令                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 读取表单分享配置（dws `aitable +form-share-get` / `aitable form share get`）。
     ///
     /// 调 `aitable-helper/get_share_form_config`；`data` 为服务端 data 原样，另附 `warnings`（meta.suggestions）。
-    pub async fn aitable_form_share_get(
+    pub async fn get_form_share(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1005,7 +1005,7 @@ impl DingTalkBot {
     /// 取上传凭证并 PUT，再以 `formCoverResourceId` 写入。成功时 `data` 含 `verified` / `unverified`；
     /// 终态校验不通过时 ok=false、`error_code=form_share_state_unverified`，`data` 为
     /// `{total, succeeded, failed, unknown}`。不自动重放写入。
-    pub async fn aitable_form_share_update(&self, o: AitableFormShareUpdateOptions) -> ApiResult {
+    pub async fn update_form_share(&self, o: AitableFormShareUpdateOptions) -> ApiResult {
         const LABEL: &str = "aitable 表单分享更新";
         let mut params = match share_update_params(&o) {
             Ok(p) => p,
@@ -1069,7 +1069,7 @@ impl DingTalkBot {
     ///
     /// 调 `aitable-helper/get_share_form_config`；分享未开启、被处罚或缺少 UUID 时失败。
     /// `data`：`{shareFormUuid, shareUrl, copyableUrl}`。dws 的 `--qr-file` 二维码未移植（无二维码库）。
-    pub async fn aitable_form_share_url(
+    pub async fn get_form_share_url(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1091,7 +1091,7 @@ impl DingTalkBot {
     /// 通知表单填写人（dws `aitable form share notify`）。会真实触达用户，超时或结果不明时不要重发。
     ///
     /// 调主服务 `aitable/notify_share_form_recipients`；`data` 为服务端原始响应。
-    pub async fn aitable_form_share_notify(&self, o: AitableFormShareNotifyOptions) -> ApiResult {
+    pub async fn notify_form_fillers(&self, o: AitableFormShareNotifyOptions) -> ApiResult {
         common::write(
             self,
             "aitable 表单催填通知",

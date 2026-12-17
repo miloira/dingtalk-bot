@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 use super::common::*;
 use super::protocol::*;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{done, fail, verr};
 
@@ -224,11 +224,11 @@ fn contract_unavailable(msg: &str) -> DtError {
     DtError::api(msg).with_code("component_contract_unavailable")
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 获取所有图表类型的 widget config 示例（dws `aitable +chart-widgets-example` / `aitable chart widgets-example`）。
     ///
     /// 调用 `aitable/get_dashboard_widgets_example`（参数 `{}`），原样返回（JSONC 文本在 data 中）。
-    pub async fn aitable_chart_widgets_example(&self) -> ApiResult {
+    pub async fn get_chart_widgets_example(&self) -> ApiResult {
         self.read(P_MAIN, "get_dashboard_widgets_example", json!({}))
             .await
     }
@@ -236,7 +236,7 @@ impl DingTalkBot {
     /// 获取图表详情（dws `aitable +chart-get` / `aitable chart get`）。
     ///
     /// 调用 `aitable/get_chart {baseId, dashboardId, chartId}`。
-    pub async fn aitable_chart_get(
+    pub async fn get_chart(
         &self,
         base_id: &str,
         dashboard_id: &str,
@@ -371,7 +371,7 @@ impl DingTalkBot {
     /// `config` 必须是 JSON 对象（整体替换），拒绝只读 metadata；可选 `component_contract_version`
     /// 先读取契约确认；提供 `layout` 时先 `get_dashboard` 解析 12/48 列并校验根布局，再下发 layout 与 isAppMode。
     /// 调用 `aitable/update_chart {baseId, dashboardId, chartId, config, layout?, isAppMode?, componentContractVersion?}`。
-    pub async fn aitable_chart_update(&self, o: ChartUpdateOptions) -> ApiResult {
+    pub async fn update_chart(&self, o: ChartUpdateOptions) -> ApiResult {
         const T: &str = "update_chart";
         let cfg = match parse_obj("config", &o.config).and_then(|c| {
             check_metadata("config", &c)?;
@@ -412,7 +412,7 @@ impl DingTalkBot {
     /// 删除图表及其布局项（不可逆）（dws `aitable +chart-delete` / `aitable chart delete`）。
     ///
     /// 调用 `aitable/delete_chart {baseId, dashboardId, chartId, confirm:true, reason?}`。
-    pub async fn aitable_chart_delete(
+    pub async fn delete_chart(
         &self,
         base_id: &str,
         dashboard_id: &str,
@@ -436,7 +436,7 @@ impl DingTalkBot {
     /// 查询图表分享配置（dws `aitable +chart-share-get` / `aitable chart share get`）。
     ///
     /// 调用 `aitable/get_chart_share {baseId, dashboardId, chartId}`。
-    pub async fn aitable_chart_share_get(
+    pub async fn get_chart_share(
         &self,
         base_id: &str,
         dashboard_id: &str,
@@ -454,7 +454,7 @@ impl DingTalkBot {
     ///
     /// 调用 `aitable/update_chart_share {baseId, dashboardId, chartId, enabled, shareType?, allowBackToDoc?}`；
     /// `share_type` 只能是 PUBLIC / ORG。
-    pub async fn aitable_chart_share_update(&self, o: ChartShareUpdateOptions) -> ApiResult {
+    pub async fn update_chart_share(&self, o: ChartShareUpdateOptions) -> ApiResult {
         let args = match o.share_type.as_deref() {
             None | Some("PUBLIC") | Some("ORG") => {
                 let mut a = json!({ "baseId": o.base_id, "dashboardId": o.dashboard_id, "chartId": o.chart_id, "enabled": o.enabled });
@@ -487,7 +487,7 @@ impl DingTalkBot {
     /// 执行时先 `get_dashboard` 解析真实 12/48 列再校验，调用 `aitable/create_chart {baseId, dashboardId,
     /// config, layout, isAppMode}`，按回执 chartId `get_chart` 读回并核对父仪表盘、配置与布局。
     /// 返回 `aitable.composite.v1` 回执。
-    pub async fn aitable_chart_create(&self, o: ChartCreateOptions) -> ApiResult {
+    pub async fn create_chart(&self, o: ChartCreateOptions) -> ApiResult {
         const T: &str = "create_chart";
         let prep = (|| {
             let cfg = parse_obj("config", &o.config)?;
@@ -594,7 +594,7 @@ impl DingTalkBot {
     ///
     /// config / layout 必须是非空 JSON 对象且不含只读 metadata；可选组件契约版本写前确认；写前读取 Dashboard
     /// 校验根布局。调用 `aitable/create_chart {baseId, dashboardId, config, layout, isAppMode, componentContractVersion?}`。
-    pub async fn aitable_chart_create_raw(&self, o: ChartCreateRawOptions) -> ApiResult {
+    pub async fn create_chart_raw(&self, o: ChartCreateRawOptions) -> ApiResult {
         const T: &str = "create_chart";
         let prep = (|| {
             let cfg = parse_obj_strict("config", &o.config, true)?;
@@ -634,7 +634,7 @@ impl DingTalkBot {
     /// `aitable/create_chart`；之后按每个 chartId `get_chart` 独立读回核对。返回 `{baseId, dashboardId, items,
     /// verifiedCount, writeSubmissions, componentContractVersion?, receipt?}`；未完整核实时 ok=false，
     /// 逐项进度保留在 data，不要重放创建。
-    pub async fn aitable_charts_create(&self, o: ChartsCreateOptions) -> ApiResult {
+    pub async fn create_charts(&self, o: ChartsCreateOptions) -> ApiResult {
         const T: &str = "create_charts";
         let charts = match parse_chart_batch(&o.charts) {
             Ok(c) => c,
@@ -937,7 +937,7 @@ impl DingTalkBot {
     ///
     /// `charts` 为 1～20 项对象数组，每项 config.chartType 大写、config / layout 不含只读 metadata、layout 按 48 列预检。
     /// 调用 `aitable/create_charts {baseId, dashboardId, charts, isAppMode?}`，返回响应 data（必须非空）。
-    pub async fn aitable_chart_batch_create(&self, o: ChartBatchCreateOptions) -> ApiResult {
+    pub async fn batch_create_charts(&self, o: ChartBatchCreateOptions) -> ApiResult {
         const T: &str = "create_charts";
         let args = (|| {
             let arr = match serde_json::from_str::<Value>(&o.charts) {
@@ -997,7 +997,7 @@ impl DingTalkBot {
     /// `{templates, contracts?, documentation?}`；`include_schema` 时要求完整的可绑定组件契约。
     /// 否则调用 `aitable/get_dashboard_widgets_example {}`，解析 data 中的 JSONC 文本并只保留请求类型，返回 `{templates}`。
     /// documentation 异常时整体丢弃并写一条 `dir=warn` 日志（dws 写 stderr）。
-    pub async fn aitable_chart_templates(&self, o: ChartTemplatesOptions) -> ApiResult {
+    pub async fn list_chart_templates(&self, o: ChartTemplatesOptions) -> ApiResult {
         let types = o.chart_types.clone();
         if o.server_filter.unwrap_or(false) {
             const T: &str = "get_dashboard_widget_templates";
@@ -1057,7 +1057,7 @@ impl DingTalkBot {
     /// `chart_types` 为 1～20 个不同的非空大写类型（每项去空白）；调用
     /// `aitable/get_dashboard_widget_templates {chartTypes, includeSchema?}`，响应 data 必须是对象，
     /// 投影 `{templates, contracts?, documentation?}`。
-    pub async fn aitable_chart_templates_raw(
+    pub async fn list_chart_templates_raw(
         &self,
         chart_types: &[String],
         include_schema: Option<bool>,

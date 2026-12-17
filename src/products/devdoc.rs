@@ -2,7 +2,7 @@
 //!
 //! 移植自 dws `internal/shortcut/devdoc/devdoc.go`（`devdoc +search-docs`）与
 //! `internal/helpers/devdoc.go`（`devdoc article search`，以及同一实现的兼容入口 `dev doc search`）。
-//! 两边调用同一个 MCP 工具 `devdoc/search_open_platform_docs`，合并成 [`DingTalkBot::devdoc_search`]，
+//! 两边调用同一个 MCP 工具 `devdoc/search_open_platform_docs`，合并成 [`crate::products::DevdocApi::search_docs`]，
 //! 按快捷命令的严格校验实现（参数校验、分页证据校验、文档投影）。
 //!
 //! `rc` 模块是 dws `internal/shortcut/responsecheck` 的移植，devdoc / live / hrbrain / pat / sheet /
@@ -11,7 +11,7 @@ use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{done, fail, verr};
 
@@ -248,7 +248,7 @@ const P: &str = "devdoc";
 const TOOL: &str = "search_open_platform_docs";
 const OP: &str = "devdoc/search_open_platform_docs";
 
-/// `devdoc_search` 选项（`devdoc +search-docs` / `devdoc article search` / `dev doc search`）。
+/// `search_docs` 选项（`devdoc +search-docs` / `devdoc article search` / `dev doc search`）。
 #[derive(Debug, Clone, Default)]
 pub struct DevdocSearchOptions {
     /// 搜索关键词（必填，去空白后不能为空）
@@ -390,14 +390,14 @@ fn project_search(data: &Value, page: i64, size: i64) -> DtResult<Value> {
     }))
 }
 
-impl DingTalkBot {
+impl crate::products::DevdocApi<'_> {
     /// 搜索钉钉开放平台开发文档（dws `devdoc +search-docs` / `devdoc article search` / `dev doc search`）。
     ///
     /// 参数 `{keyword, page, size}`；严格校验分页证据（currentPage / pageSize 与请求一致、totalCount、
     /// hasMore 自洽），文档投影为 `{title, url, description?}` 并按 URL 去重校验。
     /// 返回 `{count, documents, currentPage, pageSize, totalCount, complete, matchSemantics:"semantic",
     /// zeroMatchProven:false, nextCursor}`（`nextCursor` = 下一页页码字符串，末页为 null）。
-    pub async fn devdoc_search(&self, o: DevdocSearchOptions) -> ApiResult {
+    pub async fn search_docs(&self, o: DevdocSearchOptions) -> ApiResult {
         let query = o.query.trim().to_string();
         if query.is_empty() {
             return ApiResult::err(&verr("--query 不能为空"));

@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::app::split_list;
 use super::shortcuts::Obj;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::files::safe_input_path;
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{fail, verr};
@@ -421,7 +421,7 @@ fn put_timeout_ook(a: &mut Obj, timeout: Option<i64>, ook: Option<bool>) -> DtRe
     Ok(())
 }
 
-impl DingTalkBot {
+impl crate::products::DevappApi<'_> {
     async fn mc_read(&self, tool: &str, args: DtResult<Obj>) -> ApiResult {
         match args {
             Ok(a) => self.read(P, tool, Value::Object(a)).await,
@@ -455,7 +455,7 @@ impl DingTalkBot {
     /* ---------------- url / service ---------------- */
 
     /// 获取 MCP 实例接入地址（dws `dev mcp url get`）。`source`：`MARKET`（默认）| `PUBLISHED`。
-    pub async fn dev_mcp_url_get(&self, mcp_id: i64, source: Option<&str>) -> ApiResult {
+    pub async fn get_mcp_url(&self, mcp_id: i64, source: Option<&str>) -> ApiResult {
         let args = mcp_only(mcp_id).and_then(|mut a| {
             let s = source.unwrap_or("MARKET").trim().to_uppercase();
             if s.is_empty() {
@@ -471,7 +471,7 @@ impl DingTalkBot {
     }
 
     /// 查询有开发权限的 MCP 服务（dws `dev mcp service list`）。`cursor` 从 1 开始，`page_size` ≤ 100。
-    pub async fn dev_mcp_service_list(
+    pub async fn list_mcp_services(
         &self,
         keyword: Option<&str>,
         creator_user_id: Option<&str>,
@@ -487,12 +487,12 @@ impl DingTalkBot {
     }
 
     /// 查询 MCP 服务开发配置（dws `dev mcp service get`）。
-    pub async fn dev_mcp_service_get(&self, mcp_id: i64) -> ApiResult {
+    pub async fn get_mcp_service(&self, mcp_id: i64) -> ApiResult {
         self.mc_read("mcp_service_get", mcp_only(mcp_id)).await
     }
 
     /// 创建 MCP 服务（dws `dev mcp service create`）。`server_name` 为 kebab-case 英文标识（建议传）。
-    pub async fn dev_mcp_service_create(
+    pub async fn create_mcp_service(
         &self,
         name: &str,
         description: &str,
@@ -518,7 +518,7 @@ impl DingTalkBot {
     }
 
     /// 更新 MCP 服务（dws `dev mcp service update`），至少一项。
-    pub async fn dev_mcp_service_update(
+    pub async fn update_mcp_service(
         &self,
         mcp_id: i64,
         name: Option<&str>,
@@ -545,7 +545,7 @@ impl DingTalkBot {
     }
 
     /// 删除 MCP 服务（dws `dev mcp service delete`）。
-    pub async fn dev_mcp_service_delete(&self, mcp_id: i64) -> ApiResult {
+    pub async fn delete_mcp_service(&self, mcp_id: i64) -> ApiResult {
         self.mc_write("删除 MCP 服务", "mcp_service_delete", mcp_only(mcp_id))
             .await
     }
@@ -553,7 +553,7 @@ impl DingTalkBot {
     /* ---------------- tool ---------------- */
 
     /// 查询服务下的工具（dws `dev mcp tool list`）。
-    pub async fn dev_mcp_tool_list(
+    pub async fn list_mcp_tools(
         &self,
         mcp_id: i64,
         keyword: Option<&str>,
@@ -570,7 +570,7 @@ impl DingTalkBot {
     }
 
     /// 查询工具详情（dws `dev mcp tool get`）。
-    pub async fn dev_mcp_tool_get(
+    pub async fn get_mcp_tool(
         &self,
         mcp_id: i64,
         tool_id: &str,
@@ -648,7 +648,7 @@ impl DingTalkBot {
     }
 
     /// 创建 HTTP 型 MCP 工具（dws `dev mcp tool create`，远端 `mcp_tool_create_http`）。
-    pub async fn dev_mcp_tool_create(&self, o: McpToolUpsertOptions) -> ApiResult {
+    pub async fn create_mcp_tool(&self, o: McpToolUpsertOptions) -> ApiResult {
         self.mc_write(
             "创建 MCP 工具",
             "mcp_tool_create_http",
@@ -658,7 +658,7 @@ impl DingTalkBot {
     }
 
     /// 更新 HTTP 型 MCP 工具（dws `dev mcp tool update`，远端 `mcp_tool_update_http`，全量提交）。
-    pub async fn dev_mcp_tool_update(&self, o: McpToolUpsertOptions) -> ApiResult {
+    pub async fn update_mcp_tool(&self, o: McpToolUpsertOptions) -> ApiResult {
         self.mc_write(
             "更新 MCP 工具",
             "mcp_tool_update_http",
@@ -668,7 +668,7 @@ impl DingTalkBot {
     }
 
     /// 调试 MCP 工具（dws `dev mcp tool debug`）。必须给 `credential_id` 或 `no_credential=true`。
-    pub async fn dev_mcp_tool_debug(&self, o: McpToolDebugOptions) -> ApiResult {
+    pub async fn debug_mcp_tool(&self, o: McpToolDebugOptions) -> ApiResult {
         let args = locator(o.mcp_id, &o.tool_id).and_then(|mut a| {
             let v = req_s(&o.value, "value")?;
             a.insert("value".into(), json_obj(&v, "value")?);
@@ -684,7 +684,7 @@ impl DingTalkBot {
     }
 
     /// 发布 MCP 工具（dws `dev mcp tool publish`）。
-    pub async fn dev_mcp_tool_publish(&self, mcp_id: i64, tool_id: &str) -> ApiResult {
+    pub async fn publish_mcp_tool(&self, mcp_id: i64, tool_id: &str) -> ApiResult {
         self.mc_write(
             "发布 MCP 工具",
             "mcp_tool_publish",
@@ -694,13 +694,13 @@ impl DingTalkBot {
     }
 
     /// 删除 MCP 工具（dws `dev mcp tool delete`）。
-    pub async fn dev_mcp_tool_delete(&self, mcp_id: i64, tool_id: &str) -> ApiResult {
+    pub async fn delete_mcp_tool(&self, mcp_id: i64, tool_id: &str) -> ApiResult {
         self.mc_write("删除 MCP 工具", "mcp_tool_delete", locator(mcp_id, tool_id))
             .await
     }
 
     /// 查询工具版本（dws `dev mcp tool versions`）。
-    pub async fn dev_mcp_tool_versions(
+    pub async fn list_mcp_tool_versions(
         &self,
         mcp_id: i64,
         tool_id: &str,
@@ -768,7 +768,7 @@ impl DingTalkBot {
     }
 
     /// 创建 HSF 型 MCP 工具（dws `dev mcp tool create-hsf`）。
-    pub async fn dev_mcp_tool_create_hsf(&self, o: McpHsfToolOptions) -> ApiResult {
+    pub async fn create_hsf_mcp_tool(&self, o: McpHsfToolOptions) -> ApiResult {
         self.mc_write(
             "创建 HSF MCP 工具",
             "mcp_tool_create_hsf",
@@ -778,7 +778,7 @@ impl DingTalkBot {
     }
 
     /// 更新 HSF 型 MCP 工具（dws `dev mcp tool update-hsf`，部分更新）。
-    pub async fn dev_mcp_tool_update_hsf(&self, o: McpHsfToolOptions) -> ApiResult {
+    pub async fn update_hsf_mcp_tool(&self, o: McpHsfToolOptions) -> ApiResult {
         self.mc_write(
             "更新 HSF MCP 工具",
             "mcp_tool_update_hsf",
@@ -788,7 +788,7 @@ impl DingTalkBot {
     }
 
     /// 查询 HSF 接口方法与 DTO 字段（dws `dev mcp hsf method-list`）。
-    pub async fn dev_mcp_hsf_method_list(
+    pub async fn list_hsf_methods(
         &self,
         interface_name: &str,
         version: Option<&str>,
@@ -805,12 +805,12 @@ impl DingTalkBot {
     /* ---------------- auth ---------------- */
 
     /// 查询下游鉴权配置（dws `dev mcp auth get`）。
-    pub async fn dev_mcp_auth_get(&self, mcp_id: i64) -> ApiResult {
+    pub async fn get_mcp_auth(&self, mcp_id: i64) -> ApiResult {
         self.mc_read("mcp_auth_config_get", mcp_only(mcp_id)).await
     }
 
     /// 保存下游鉴权配置（dws `dev mcp auth save`）。
-    pub async fn dev_mcp_auth_save(&self, o: McpAuthSaveOptions) -> ApiResult {
+    pub async fn save_mcp_auth(&self, o: McpAuthSaveOptions) -> ApiResult {
         let args = mcp_only(o.mcp_id).and_then(|mut a| {
             let t = req_s(&o.auth_type, "auth-type")?.to_uppercase();
             if !["NO_AUTH", "BASIC", "API_SECRET", "TOKEN", "SIGNATURE"].contains(&t.as_str()) {
@@ -840,7 +840,7 @@ impl DingTalkBot {
     /* ---------------- credential ---------------- */
 
     /// 查询凭证账号（dws `dev mcp credential list`）。
-    pub async fn dev_mcp_credential_list(
+    pub async fn list_mcp_credentials(
         &self,
         mcp_id: i64,
         cursor: Option<i64>,
@@ -864,7 +864,7 @@ impl DingTalkBot {
     }
 
     /// 查询凭证账号详情（dws `dev mcp credential get`）。
-    pub async fn dev_mcp_credential_get(&self, mcp_id: i64, credential_id: i64) -> ApiResult {
+    pub async fn get_mcp_credential(&self, mcp_id: i64, credential_id: i64) -> ApiResult {
         self.mc_read(
             "mcp_credential_get",
             Self::cred_locator(mcp_id, credential_id),
@@ -873,7 +873,7 @@ impl DingTalkBot {
     }
 
     /// 保存凭证账号（dws `dev mcp credential save`）。dry_run 时 content 以 `{"redacted":true}` 代替。
-    pub async fn dev_mcp_credential_save(&self, o: McpCredentialSaveOptions) -> ApiResult {
+    pub async fn save_mcp_credential(&self, o: McpCredentialSaveOptions) -> ApiResult {
         let args = mcp_only(o.mcp_id).and_then(|mut a| {
             a.insert("name".into(), json!(req_s(&o.name, "name")?));
             let raw = o.content.as_deref().unwrap_or("").trim().to_string();
@@ -913,7 +913,7 @@ impl DingTalkBot {
     }
 
     /// 调试凭证账号（dws `dev mcp credential debug`）。
-    pub async fn dev_mcp_credential_debug(&self, mcp_id: i64, credential_id: i64) -> ApiResult {
+    pub async fn debug_mcp_credential(&self, mcp_id: i64, credential_id: i64) -> ApiResult {
         self.mc_write(
             "调试 MCP 凭证",
             "mcp_credential_debug",
@@ -923,7 +923,7 @@ impl DingTalkBot {
     }
 
     /// 绑定凭证到服务（dws `dev mcp credential bind`；带鉴权服务须在发布工具前绑定）。
-    pub async fn dev_mcp_credential_bind(&self, mcp_id: i64, credential_id: i64) -> ApiResult {
+    pub async fn bind_mcp_credential(&self, mcp_id: i64, credential_id: i64) -> ApiResult {
         self.mc_write(
             "绑定 MCP 凭证",
             "mcp_credential_bind",
@@ -933,13 +933,13 @@ impl DingTalkBot {
     }
 
     /// 解绑服务凭证（dws `dev mcp credential unbind`）。
-    pub async fn dev_mcp_credential_unbind(&self, mcp_id: i64) -> ApiResult {
+    pub async fn unbind_mcp_credential(&self, mcp_id: i64) -> ApiResult {
         self.mc_write("解绑 MCP 凭证", "mcp_credential_unbind", mcp_only(mcp_id))
             .await
     }
 
     /// 删除凭证账号（dws `dev mcp credential delete`）。
-    pub async fn dev_mcp_credential_delete(&self, mcp_id: i64, credential_id: i64) -> ApiResult {
+    pub async fn delete_mcp_credential(&self, mcp_id: i64, credential_id: i64) -> ApiResult {
         self.mc_write(
             "删除 MCP 凭证",
             "mcp_credential_delete",
@@ -951,7 +951,7 @@ impl DingTalkBot {
     /* ---------------- member ---------------- */
 
     /// 查询开发协作者（dws `dev mcp member list`）。
-    pub async fn dev_mcp_member_list(&self, mcp_id: i64) -> ApiResult {
+    pub async fn list_mcp_members(&self, mcp_id: i64) -> ApiResult {
         self.mc_read("mcp_member_list", mcp_only(mcp_id)).await
     }
 
@@ -966,7 +966,7 @@ impl DingTalkBot {
     }
 
     /// 添加开发协作者（dws `dev mcp member add`）。`user_ids` 逗号 / 分号分隔的 staffId。
-    pub async fn dev_mcp_member_add(&self, mcp_id: i64, user_ids: &str) -> ApiResult {
+    pub async fn add_mcp_member(&self, mcp_id: i64, user_ids: &str) -> ApiResult {
         self.mc_write(
             "添加 MCP 协作者",
             "mcp_member_add",
@@ -976,7 +976,7 @@ impl DingTalkBot {
     }
 
     /// 移除开发协作者（dws `dev mcp member remove`）。
-    pub async fn dev_mcp_member_remove(&self, mcp_id: i64, user_ids: &str) -> ApiResult {
+    pub async fn remove_mcp_member(&self, mcp_id: i64, user_ids: &str) -> ApiResult {
         self.mc_write(
             "移除 MCP 协作者",
             "mcp_member_remove",

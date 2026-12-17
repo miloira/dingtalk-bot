@@ -11,7 +11,7 @@ use crate::dingtalk::{DtError, DtResult};
 use crate::products::aitable_record::AitableRecordQueryOptions;
 use crate::products::oa::common::{rerr, verr};
 
-/// `aitable_record_get` 的参数（dws `aitable record get`）。
+/// `get_record` 的参数（dws `aitable record get`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableRecordGetOptions {
     /// Base ID（必填）
@@ -129,13 +129,13 @@ fn split_list(v: &[String]) -> Vec<String> {
         .collect()
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 按精确名称唯一定位字段（dws `aitable +resolve-field`）。
     ///
     /// 读取完整 `get_fields` 目录，名称大小写不敏感地精确匹配；零命中（`target_not_found`）、多命中
     /// （`target_ambiguous`）、目录有续页（`target_incomplete`）或结构异常（`target_invalid_response`）都失败，
     /// 不做模糊选择。成功 `data = {status:"resolved", entityType:"field", query, matchType:"exact", selected:{id, name}}`。
-    pub async fn aitable_resolve_field(
+    pub async fn resolve_field(
         &self,
         base_id: &str,
         table_id: &str,
@@ -147,8 +147,8 @@ impl DingTalkBot {
         }
     }
 
-    /// 按精确名称唯一定位视图（dws `aitable +resolve-view`）。规则同 [`Self::aitable_resolve_field`]，读取 `get_views`。
-    pub async fn aitable_resolve_view(
+    /// 按精确名称唯一定位视图（dws `aitable +resolve-view`）。规则同 [`Self::resolve_field`]，读取 `get_views`。
+    pub async fn resolve_view(
         &self,
         base_id: &str,
         table_id: &str,
@@ -162,9 +162,9 @@ impl DingTalkBot {
 
     /// 按 recordId 精确获取记录（dws `aitable record get`，`record query --record-ids` 的窄别名，单次最多 100 条）。
     ///
-    /// `table_id` 与 `record_ids` 必填；不提供筛选 / 排序 / 关键词 / 翻页参数（需要时用 `aitable_record_query`）。
-    /// 实际调用与 [`Self::aitable_record_query`] 相同（`aitable/query_records`）。
-    pub async fn aitable_record_get(&self, o: AitableRecordGetOptions) -> ApiResult {
+    /// `table_id` 与 `record_ids` 必填；不提供筛选 / 排序 / 关键词 / 翻页参数（需要时用 `query_records`）。
+    /// 实际调用与 [`Self::query_records`] 相同（`aitable/query_records`）。
+    pub async fn get_record(&self, o: AitableRecordGetOptions) -> ApiResult {
         let ids = split_list(&o.record_ids);
         let missing = if o.table_id.trim().is_empty() {
             Some("table-id")
@@ -178,7 +178,7 @@ impl DingTalkBot {
             return fail_at(MAIN, "query_records", &e);
         }
         let fields = split_list(&o.field_ids);
-        self.aitable_record_query(AitableRecordQueryOptions {
+        self.query_records(AitableRecordQueryOptions {
             base_id: o.base_id,
             table_id: o.table_id,
             record_ids: Some(ids),

@@ -11,7 +11,7 @@ use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::DtResult;
 use crate::products::devdoc::rc::{self, Obj};
 use crate::products::oa::common::{done, fail, verr};
@@ -22,7 +22,7 @@ const P: &str = "hrbrain";
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `hrbrain_list_pools` 选项（`hrbrain +list-pools` / `hrbrain talent-pool list`）。
+/// `list_pools` 选项（`hrbrain +list-pools` / `hrbrain talent-pool list`）。
 #[derive(Debug, Clone, Default)]
 pub struct HrbrainListPoolsOptions {
     /// 人才池名称关键词
@@ -39,7 +39,7 @@ pub struct HrbrainListPoolsOptions {
     pub page_size: Option<i64>,
 }
 
-/// `hrbrain_search_employees` 选项（`hrbrain +search-employees` / `hrbrain search employees`）。
+/// `search_employees` 选项（`hrbrain +search-employees` / `hrbrain search employees`）。
 /// keyword / dept_name / position_name / job_level / pool_code 至少提供一个。
 #[derive(Debug, Clone, Default)]
 pub struct HrbrainSearchEmployeesOptions {
@@ -59,7 +59,7 @@ pub struct HrbrainSearchEmployeesOptions {
     pub page_size: Option<i64>,
 }
 
-/// `hrbrain_search_employees_structured` 选项
+/// `search_employees_structured` 选项
 /// （`hrbrain +search-employees-structured` / `hrbrain search employees-structured`）。
 #[derive(Debug, Clone, Default)]
 pub struct HrbrainSearchStructuredOptions {
@@ -75,7 +75,7 @@ pub struct HrbrainSearchStructuredOptions {
     pub page_size: Option<i64>,
 }
 
-/// `hrbrain_pool_save` 选项（`hrbrain talent-pool save`）。
+/// `save_pool` 选项（`hrbrain talent-pool save`）。
 #[derive(Debug, Clone, Default)]
 pub struct HrbrainPoolSaveOptions {
     /// 人才池名称（必填）
@@ -90,7 +90,7 @@ pub struct HrbrainPoolSaveOptions {
     pub pool_tags: Option<String>,
 }
 
-/// `hrbrain_pool_move_members` 选项（`hrbrain talent-pool move-members`）。
+/// `move_pool_members` 选项（`hrbrain talent-pool move-members`）。
 #[derive(Debug, Clone, Default)]
 pub struct HrbrainPoolMoveMembersOptions {
     /// 人才池编码（必填）
@@ -416,7 +416,7 @@ fn csv_values(v: &[String]) -> Vec<String> {
         .collect()
 }
 
-impl DingTalkBot {
+impl crate::products::HrbrainApi<'_> {
     async fn hrbrain_object(
         &self,
         tool: &str,
@@ -497,7 +497,7 @@ impl DingTalkBot {
     /// 参数 `{currentPage, pageSize, keyword?, poolType?, creator?, labels?}`；接受 `result.items` 或
     /// `content.pools` 两种业务页，严格校验分页与 poolCode 唯一。
     /// 返回 `{count, items, currentPage, pageSize, totalCount, complete, nextCursor}`。
-    pub async fn hrbrain_list_pools(&self, o: HrbrainListPoolsOptions) -> ApiResult {
+    pub async fn list_pools(&self, o: HrbrainListPoolsOptions) -> ApiResult {
         let (page, size) = match validate_page(o.page, o.page_size) {
             Ok(v) => v,
             Err(e) => return ApiResult::err(&e),
@@ -530,7 +530,7 @@ impl DingTalkBot {
     /// 根据 poolCode 查询人才池详情（dws `hrbrain +get-pool` / `hrbrain talent-pool detail`）。
     ///
     /// 返回 `{value}`；详情对象的 poolCode 必须与请求一致。
-    pub async fn hrbrain_get_pool(&self, pool_code: &str) -> ApiResult {
+    pub async fn get_pool(&self, pool_code: &str) -> ApiResult {
         if pool_code.trim().is_empty() {
             return ApiResult::err(&verr("--pool-code 不能为空"));
         }
@@ -546,7 +546,7 @@ impl DingTalkBot {
     /// 查询人才池内员工列表（dws `hrbrain +list-pool-employees` / `hrbrain talent-pool employees`）。
     ///
     /// 参数 `{poolCode, currentPage, pageSize}`；每项需有唯一 workNo / staffId / userId。
-    pub async fn hrbrain_list_pool_employees(
+    pub async fn list_pool_employees(
         &self,
         pool_code: &str,
         page: Option<i64>,
@@ -572,7 +572,7 @@ impl DingTalkBot {
     /// 创建或更新人才池（dws `hrbrain talent-pool save`）。写操作。
     ///
     /// 参数 `{poolName, poolCode?, poolDesc?, ruleJson?（字符串）, poolTags?（数组）}`。
-    pub async fn hrbrain_pool_save(&self, o: HrbrainPoolSaveOptions) -> ApiResult {
+    pub async fn save_pool(&self, o: HrbrainPoolSaveOptions) -> ApiResult {
         let args = (|| {
             if o.pool_name.trim().is_empty() {
                 return Err(verr("--pool-name 不能为空"));
@@ -613,7 +613,7 @@ impl DingTalkBot {
     /// 人才池人员出入池（dws `hrbrain talent-pool move-members`）。写操作。
     ///
     /// 参数 `{poolCode, optType: ENTERING|LEAVING, staffIds, remark?}`。
-    pub async fn hrbrain_pool_move_members(&self, o: HrbrainPoolMoveMembersOptions) -> ApiResult {
+    pub async fn move_pool_members(&self, o: HrbrainPoolMoveMembersOptions) -> ApiResult {
         let staff = csv_values(&o.staff_ids);
         let args = (|| {
             if o.pool_code.trim().is_empty() {
@@ -653,7 +653,7 @@ impl DingTalkBot {
     /// 查询员工档案元数据结构（dws `hrbrain +profile-metadata` / `hrbrain profile metadata`）。
     ///
     /// 参数 `{workNo}`；`result` 必须是数组，每项有唯一 modelCode / fieldCode / code。返回 `{count, items}`。
-    pub async fn hrbrain_profile_metadata(&self, work_no: &str) -> ApiResult {
+    pub async fn get_profile_metadata(&self, work_no: &str) -> ApiResult {
         if work_no.trim().is_empty() {
             return ApiResult::err(&verr("--work-no 不能为空"));
         }
@@ -669,7 +669,7 @@ impl DingTalkBot {
     ///
     /// `data_queries` 为非空 JSON 对象数组字符串（如 `[{"modelCode":"basic","fields":["name"]}]`）。
     /// 参数 `{workNo, dataQueries}`；每项需有唯一 modelCode / moduleCode。返回 `{count, items}`。
-    pub async fn hrbrain_query_profile(&self, work_no: &str, data_queries: &str) -> ApiResult {
+    pub async fn query_profiles(&self, work_no: &str, data_queries: &str) -> ApiResult {
         if work_no.trim().is_empty() {
             return ApiResult::err(&verr("--work-no 不能为空"));
         }
@@ -688,7 +688,7 @@ impl DingTalkBot {
     /// 批量查询员工档案标签（dws `hrbrain +profile-labels` / `hrbrain profile labels`）。
     ///
     /// 参数 `{staffIds, allLabel?}`（`all_label` 为 `Some` 时发送）；每项需有唯一 workNo / staffId / userId。
-    pub async fn hrbrain_profile_labels(
+    pub async fn list_profile_labels(
         &self,
         staff_ids: &[String],
         all_label: Option<bool>,
@@ -708,7 +708,7 @@ impl DingTalkBot {
     /// 查询员工公司内职业历程（dws `hrbrain +profile-career` / `hrbrain profile career`）。
     ///
     /// 参数 `{workNo}`；每项需有唯一 careerId / id / workNo。返回 `{count, items}`。
-    pub async fn hrbrain_profile_career(&self, work_no: &str) -> ApiResult {
+    pub async fn get_profile_career(&self, work_no: &str) -> ApiResult {
         if work_no.trim().is_empty() {
             return ApiResult::err(&verr("--work-no 不能为空"));
         }
@@ -723,7 +723,7 @@ impl DingTalkBot {
     /// 查询员工历史绩效记录（dws `hrbrain +profile-performance` / `hrbrain profile performance`）。
     ///
     /// 参数 `{workNo}`；每项需有唯一 performanceId / id / workNo。返回 `{count, items}`。
-    pub async fn hrbrain_profile_performance(&self, work_no: &str) -> ApiResult {
+    pub async fn list_profile_performance(&self, work_no: &str) -> ApiResult {
         if work_no.trim().is_empty() {
             return ApiResult::err(&verr("--work-no 不能为空"));
         }
@@ -739,7 +739,7 @@ impl DingTalkBot {
     ///
     /// 至少提供一个过滤条件（禁止无条件枚举组织人员）。参数
     /// `{currentPage, pageSize, keyword?, deptName?, positionName?, jobLevel?, poolCode?}`。
-    pub async fn hrbrain_search_employees(&self, o: HrbrainSearchEmployeesOptions) -> ApiResult {
+    pub async fn search_employees(&self, o: HrbrainSearchEmployeesOptions) -> ApiResult {
         let any = [
             &o.keyword,
             &o.dept_name,
@@ -780,7 +780,7 @@ impl DingTalkBot {
     /// （dws `hrbrain +search-employees-structured` / `hrbrain search employees-structured`）。
     ///
     /// 参数 `{originJson（规范化后的 JSON 字符串）, fields, currentPage, pageSize, orderByClauses?}`。
-    pub async fn hrbrain_search_employees_structured(
+    pub async fn search_employees_structured(
         &self,
         o: HrbrainSearchStructuredOptions,
     ) -> ApiResult {
@@ -820,7 +820,7 @@ impl DingTalkBot {
     /// 获取当前身份可用的高级人才搜索字段（dws `hrbrain +search-fields` / `hrbrain search fields`）。
     ///
     /// 参数 `{}`；每项需有唯一 fieldCode / code / value。返回 `{count, items}`。
-    pub async fn hrbrain_search_fields(&self) -> ApiResult {
+    pub async fn search_fields(&self) -> ApiResult {
         self.hrbrain_collection(
             "get_search_fields",
             json!({}),

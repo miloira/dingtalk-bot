@@ -102,7 +102,7 @@ async fn base_list_projects_and_paginates() {
         )
     });
     let r = b
-        .aitable_base_list(AitableBaseListOptions {
+        .aitable().list_bases(AitableBaseListOptions {
             limit: Some(5),
             cursor: Some(s("c1")),
         })
@@ -123,7 +123,7 @@ async fn base_list_projects_and_paginates() {
     // 游标未前进 → 错误
     let (b, _) = bot(|_, _, _| Ok(json!({"bases": [], "nextCursor": "c1"})));
     let r = b
-        .aitable_base_list(AitableBaseListOptions {
+        .aitable().list_bases(AitableBaseListOptions {
             limit: None,
             cursor: Some(s("c1")),
         })
@@ -133,33 +133,33 @@ async fn base_list_projects_and_paginates() {
 
     // 缺少列表 → 协议错误
     let (b, _) = bot(|_, _, _| Ok(json!({"success": true})));
-    assert!(!b.aitable_base_list(Default::default()).await.ok);
+    assert!(!b.aitable().list_bases(Default::default()).await.ok);
 }
 
 #[tokio::test]
 async fn base_search_get_update_delete() {
     let (b, c) =
         bot(|_, _, _| Ok(json!({"result": {"list": [{"baseId": "b2", "baseName": "搜到"}]}})));
-    assert!(!b.aitable_base_search(" ", None).await.ok);
+    assert!(!b.aitable().search_bases(" ", None).await.ok);
     assert!(c.lock().unwrap().is_empty());
-    let r = b.aitable_base_search("项目", Some("cur")).await;
+    let r = b.aitable().search_bases("项目", Some("cur")).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(last(&c).2, json!({"query": "项目", "cursor": "cur"}));
     assert_eq!(r.data.unwrap()["bases"][0]["baseId"], "b2");
 
     let (b, c) = ok_any();
-    b.aitable_base_get("B").await;
+    b.aitable().get_base("B").await;
     assert_eq!(
         last(&c),
         (s("aitable"), s("get_base"), json!({"baseId": "B"}))
     );
-    b.aitable_base_update("B", "新名", Some("备注")).await;
+    b.aitable().update_base("B", "新名", Some("备注")).await;
     assert_eq!(last(&c).1, "update_base");
     assert_eq!(
         last(&c).2,
         json!({"baseId": "B", "newBaseName": "新名", "description": "备注"})
     );
-    b.aitable_base_delete("B", Some("不用了")).await;
+    b.aitable().delete_base("B", Some("不用了")).await;
     assert_eq!(
         last(&c).2,
         json!({"baseId": "B", "confirm": true, "reason": "不用了"})
@@ -176,7 +176,7 @@ async fn base_primary_doc_falls_back_when_tool_missing() {
             Ok(json!({"data": {"exists": true, "nodeId": "n1"}}))
         }
     });
-    let r = b.aitable_base_get_primary_doc_id("B", "T", "R").await;
+    let r = b.aitable().get_base_primary_doc_id("B", "T", "R").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(tools(&c), vec!["get_cell_doc", "get_base_primary_doc_id"]);
     assert_eq!(
@@ -191,7 +191,7 @@ async fn base_create_checks_navigation_status() {
         Ok(json!({"data": {"baseId": "nb", "url": "https://alidocs.dingtalk.com/i/nodes/nb"}}))
     });
     let r = b
-        .aitable_base_create(AitableBaseCreateOptions {
+        .aitable().create_base(AitableBaseCreateOptions {
             name: s("项目"),
             folder_id: Some(s("F")),
             template_id: Some(s("")),
@@ -206,7 +206,7 @@ async fn base_create_checks_navigation_status() {
     let (b, _) =
         bot(|_, _, _| Ok(json!({"data": {"baseId": "nb", "verificationStatus": "weird"}})));
     let r = b
-        .aitable_base_create(AitableBaseCreateOptions {
+        .aitable().create_base(AitableBaseCreateOptions {
             name: s("x"),
             ..Default::default()
         })
@@ -226,7 +226,7 @@ async fn base_copy_renames_and_verifies() {
         _ => unreachable!(),
     });
     let r = b
-        .aitable_base_copy(AitableBaseCopyOptions {
+        .aitable().copy_base(AitableBaseCopyOptions {
             base_id: s("src"),
             only_struct: true,
             new_name: Some(s("副本")),
@@ -259,7 +259,7 @@ async fn base_copy_renames_and_verifies() {
         _ => Ok(json!({"data": {"baseId": "nb", "baseName": "旧"}})),
     });
     let r = b
-        .aitable_base_copy(AitableBaseCopyOptions {
+        .aitable().copy_base(AitableBaseCopyOptions {
             base_id: s("src"),
             new_name: Some(s("副本")),
             ..Default::default()
@@ -274,7 +274,7 @@ async fn base_copy_renames_and_verifies() {
     // URL 源 + dry_run：只给计划
     let (b, c) = bot_in(std::env::temp_dir(), true, |_, _, _| Ok(json!({})));
     let r = b
-        .aitable_base_copy(AitableBaseCopyOptions {
+        .aitable().copy_base(AitableBaseCopyOptions {
             base_id: s("https://alidocs.dingtalk.com/i/nodes/src"),
             ..Default::default()
         })
@@ -283,7 +283,7 @@ async fn base_copy_renames_and_verifies() {
     assert_eq!(r.data.unwrap()["status"], "planned");
     assert!(c.lock().unwrap().is_empty());
     let r = b
-        .aitable_base_copy(AitableBaseCopyOptions {
+        .aitable().copy_base(AitableBaseCopyOptions {
             base_id: s("src"),
             new_name: Some(s("")),
             ..Default::default()
@@ -305,7 +305,7 @@ async fn base_schema_snapshot_reads_every_layer() {
         "get_views" => Ok(json!({"data": {"views": []}})),
         _ => unreachable!(),
     });
-    let r = b.aitable_base_schema_snapshot("B").await;
+    let r = b.aitable().snapshot_base_schema("B").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         tools(&c),
@@ -340,7 +340,7 @@ async fn base_bootstrap_splits_fields_and_verifies() {
         _ => unreachable!(),
     });
     let r = b
-        .aitable_base_bootstrap(AitableBaseBootstrapOptions {
+        .aitable().bootstrap_base(AitableBaseBootstrapOptions {
             name: s("项目"),
             tables: json!([{"name": "任务", "fields": decl}]),
             ..Default::default()
@@ -380,7 +380,7 @@ async fn base_bootstrap_splits_fields_and_verifies() {
     // 校验：未知字段属性、重复表名
     let (b, c) = ok_any();
     let r = b
-        .aitable_base_bootstrap(AitableBaseBootstrapOptions {
+        .aitable().bootstrap_base(AitableBaseBootstrapOptions {
             name: s("x"),
             tables: json!(
                 "[{\"name\":\"a\",\"fields\":[{\"fieldName\":\"x\",\"type\":\"text\",\"bad\":1}]}]"
@@ -390,7 +390,7 @@ async fn base_bootstrap_splits_fields_and_verifies() {
         .await;
     assert!(!r.ok && r.error.unwrap().contains("未知属性"));
     let r = b
-        .aitable_base_bootstrap(AitableBaseBootstrapOptions {
+        .aitable().bootstrap_base(AitableBaseBootstrapOptions {
             name: s("x"),
             tables: json!([{"name": "a"}, {"name": "a"}]),
             ..Default::default()
@@ -405,7 +405,7 @@ async fn template_search_projects() {
     let (b, c) =
         bot(|_, _, _| Ok(json!({"data": {"templates": [{"id": "tp1", "title": "项目管理"}]}})));
     let r = b
-        .aitable_template_search(AitableTemplateSearchOptions {
+        .aitable().search_templates(AitableTemplateSearchOptions {
             query: Some(s("项目")),
             limit: Some(3),
             cursor: None,
@@ -435,7 +435,7 @@ async fn url_resolve_parses_and_verifies() {
     let (b, c) =
         bot(|_, _, _| Ok(json!({"data": {"tables": [{"tableId": "T1", "tableName": "任务"}]}})));
     let r = b
-        .aitable_url_resolve(
+        .aitable().resolve_url(
             "https://alidocs.dingtalk.com/i/nodes/BASE?iframeQuery=sheetId%3DT1%26viewId%3DV1",
             false,
         )
@@ -449,7 +449,7 @@ async fn url_resolve_parses_and_verifies() {
     assert!(c.lock().unwrap().is_empty());
 
     let r = b
-        .aitable_url_resolve(
+        .aitable().resolve_url(
             "https://docs.dingtalk.com/notable/record?dentryUuid=B&record=T1_V1_R9",
             false,
         )
@@ -461,12 +461,12 @@ async fn url_resolve_parses_and_verifies() {
     );
 
     assert!(
-        !b.aitable_url_resolve("https://evil.com/i/nodes/B", false)
+        !b.aitable().resolve_url("https://evil.com/i/nodes/B", false)
             .await
             .ok
     );
     let r = b
-        .aitable_url_resolve(
+        .aitable().resolve_url(
             "https://alidocs.dingtalk.com/i/nodes/B?sheetId=a&tableId=b",
             false,
         )
@@ -474,7 +474,7 @@ async fn url_resolve_parses_and_verifies() {
     assert_eq!(r.error_code.as_deref(), Some("invalid_aitable_url"));
 
     let r = b
-        .aitable_url_resolve(
+        .aitable().resolve_url(
             "https://alidocs.dingtalk.com/i/nodes/BASE?iframeQuery=sheetId%3DT1",
             true,
         )
@@ -501,7 +501,7 @@ async fn table_get_create_update_delete() {
         "update_table" => Ok(json!({"data": {"tableId": "T", "verificationStatus": "pending"}})),
         _ => Ok(json!({"data": {"tableId": "T"}})),
     });
-    b.aitable_table_get("B", &[s("t1, t2")]).await;
+    b.aitable().get_tables("B", &[s("t1, t2")]).await;
     assert_eq!(
         last(&c),
         (
@@ -512,7 +512,7 @@ async fn table_get_create_update_delete() {
     );
 
     let r = b
-        .aitable_table_create(AitableTableCreateOptions {
+        .aitable().create_table(AitableTableCreateOptions {
             base_id: s("B"),
             name: s("任务"),
             fields: json!({"fields": [{"fieldName": "标题", "type": "text"}]}),
@@ -526,7 +526,7 @@ async fn table_get_create_update_delete() {
         json!({"baseId": "B", "tableName": "任务", "fields": [{"fieldName": "标题", "type": "text"}], "description": "说明"})
     );
     let r = b
-        .aitable_table_create(AitableTableCreateOptions {
+        .aitable().create_table(AitableTableCreateOptions {
             base_id: s("B"),
             name: s("x"),
             fields: json!([]),
@@ -537,7 +537,7 @@ async fn table_get_create_update_delete() {
     assert!(!r.ok && r.error.unwrap().contains("requires --wait"));
 
     assert!(
-        !b.aitable_table_update(AitableTableUpdateOptions {
+        !b.aitable().update_table(AitableTableUpdateOptions {
             base_id: s("B"),
             table_id: s("T"),
             ..Default::default()
@@ -546,7 +546,7 @@ async fn table_get_create_update_delete() {
         .ok
     );
     let r = b
-        .aitable_table_update(AitableTableUpdateOptions {
+        .aitable().update_table(AitableTableUpdateOptions {
             base_id: s("B"),
             table_id: s("T"),
             name: Some(s("新")),
@@ -563,7 +563,7 @@ async fn table_get_create_update_delete() {
         )
     );
 
-    b.aitable_table_delete("B", "T", None).await;
+    b.aitable().delete_table("B", "T", None).await;
     assert_eq!(
         last(&c),
         (
@@ -583,7 +583,7 @@ async fn table_create_wait_reads_twice() {
         ),
     });
     let r = b
-        .aitable_table_create(AitableTableCreateOptions {
+        .aitable().create_table(AitableTableCreateOptions {
             base_id: s("B"),
             name: s("任务"),
             fields: json!([{"fieldName": "标题", "type": "text"}]),
@@ -612,7 +612,7 @@ async fn table_bootstrap_verifies_fields() {
         _ => unreachable!(),
     });
     let r = b
-        .aitable_table_bootstrap("B", "任务", &json!([{"fieldName": "标题", "type": "text"}]))
+        .aitable().bootstrap_table("B", "任务", &json!([{"fieldName": "标题", "type": "text"}]))
         .await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
@@ -632,7 +632,7 @@ async fn table_bootstrap_verifies_fields() {
         ),
     });
     let r = b
-        .aitable_table_bootstrap("B", "任务", &json!([{"fieldName": "标题", "type": "text"}]))
+        .aitable().bootstrap_table("B", "任务", &json!([{"fieldName": "标题", "type": "text"}]))
         .await;
     assert_eq!(
         r.error_code.as_deref(),
@@ -661,7 +661,7 @@ async fn table_copy_with_records() {
         _ => unreachable!("{t}"),
     });
     let r = b
-        .aitable_table_copy(AitableTableCopyOptions {
+        .aitable().copy_table(AitableTableCopyOptions {
             source_base_id: s("SB"),
             source_table_id: s("ST"),
             target_base_id: s("TB"),
@@ -687,7 +687,7 @@ async fn table_copy_with_records() {
         Ok(json!({"data": {"fields": [{"fieldId": "f", "fieldName": "x", "type": "lookup"}]}}))
     });
     let r = b
-        .aitable_table_copy(AitableTableCopyOptions {
+        .aitable().copy_table(AitableTableCopyOptions {
             source_base_id: s("SB"),
             source_table_id: s("ST"),
             target_base_id: s("TB"),
@@ -710,7 +710,7 @@ async fn table_copy_with_records() {
 #[tokio::test]
 async fn field_get_update_delete_search() {
     let (b, c) = ok_any();
-    b.aitable_field_get("B", "T", &[s("f1,f2")]).await;
+    b.aitable().get_fields("B", "T", &[s("f1,f2")]).await;
     assert_eq!(
         last(&c),
         (
@@ -726,9 +726,9 @@ async fn field_get_update_delete_search() {
         field_id: s("F"),
         ..Default::default()
     };
-    assert!(!b.aitable_field_update(o.clone()).await.ok);
+    assert!(!b.aitable().update_field(o.clone()).await.ok);
     let r = b
-        .aitable_field_update(AitableFieldUpdateOptions {
+        .aitable().update_field(AitableFieldUpdateOptions {
             description: Some(s("")),
             config: Some(json!("{\"options\":[]}")),
             ..o.clone()
@@ -745,7 +745,7 @@ async fn field_get_update_delete_search() {
     );
     let long = "字".repeat(151);
     assert!(
-        !b.aitable_field_update(AitableFieldUpdateOptions {
+        !b.aitable().update_field(AitableFieldUpdateOptions {
             name: Some(long),
             ..o
         })
@@ -753,7 +753,7 @@ async fn field_get_update_delete_search() {
         .ok
     );
 
-    b.aitable_field_delete("B", "T", "F").await;
+    b.aitable().delete_field("B", "T", "F").await;
     assert_eq!(
         last(&c),
         (
@@ -763,7 +763,7 @@ async fn field_get_update_delete_search() {
         )
     );
 
-    b.aitable_field_search_options(AitableFieldSearchOptionsOptions {
+    b.aitable().search_field_options(AitableFieldSearchOptionsOptions {
         base_id: s("B"),
         table_id: s("T"),
         field_id: s("F"),
@@ -796,7 +796,7 @@ async fn field_create_composite_verifies_new_ids() {
         _ => unreachable!(),
     });
     let r = b
-        .aitable_field_create(AitableFieldCreateOptions {
+        .aitable().create_field(AitableFieldCreateOptions {
             base_id: s("B"),
             table_id: s("T"),
             fields: json!([{"fieldName": "状态", "type": "singleSelect", "config": {"options": [{"name": "开"}]}}]),
@@ -821,7 +821,7 @@ async fn field_create_composite_verifies_new_ids() {
         Ok(json!({"data": {"fields": [{"fieldId": "f0", "fieldName": "状态", "type": "text"}]}}))
     });
     let r = b
-        .aitable_field_create(AitableFieldCreateOptions {
+        .aitable().create_field(AitableFieldCreateOptions {
             base_id: s("B"),
             table_id: s("T"),
             fields: json!([{"fieldName": "状态", "type": "text"}]),
@@ -836,7 +836,7 @@ async fn field_create_composite_verifies_new_ids() {
 async fn field_create_atomic_single_field() {
     let (b, c) = ok_any();
     let r = b
-        .aitable_field_create_atomic(AitableFieldCreateAtomicOptions {
+        .aitable().create_field_atomic(AitableFieldCreateAtomicOptions {
             base_id: s("B"),
             table_id: s("T"),
             name: Some(s("优先级")),
@@ -855,7 +855,7 @@ async fn field_create_atomic_single_field() {
         )
     );
     let r = b
-        .aitable_field_create_atomic(AitableFieldCreateAtomicOptions {
+        .aitable().create_field_atomic(AitableFieldCreateAtomicOptions {
             base_id: s("B"),
             table_id: s("T"),
             ..Default::default()
@@ -876,7 +876,7 @@ async fn field_run_ai_preflight_and_receipt() {
         _ => unreachable!(),
     });
     let r = b
-        .aitable_field_run_ai(AitableFieldRunAiOptions {
+        .aitable().run_field_ai(AitableFieldRunAiOptions {
             base_id: s("B"),
             table_id: s("T"),
             field_ids: vec![s("F1")],
@@ -899,7 +899,7 @@ async fn field_run_ai_preflight_and_receipt() {
         _ => Ok(json!({"data": {"tasks": []}})),
     });
     let r = b
-        .aitable_field_run_ai(AitableFieldRunAiOptions {
+        .aitable().run_field_ai(AitableFieldRunAiOptions {
             base_id: s("B"),
             table_id: s("T"),
             field_ids: vec![s("F1")],
@@ -912,7 +912,7 @@ async fn field_run_ai_preflight_and_receipt() {
     );
     let (b, c) = bot(|_, _, _| Ok(json!({"data": {"fields": [{"fieldId": "F1"}]}})));
     let r = b
-        .aitable_field_run_ai(AitableFieldRunAiOptions {
+        .aitable().run_field_ai(AitableFieldRunAiOptions {
             base_id: s("B"),
             table_id: s("T"),
             field_ids: vec![s("F1")],
@@ -926,7 +926,7 @@ async fn field_run_ai_preflight_and_receipt() {
 #[tokio::test]
 async fn field_ai_plugins_and_task_status_unwrap_data() {
     let (b, c) = bot(|_, _, _| Ok(json!({"data": {"plugins": []}})));
-    let r = b.aitable_field_ai_plugins("B", "T").await;
+    let r = b.aitable().list_field_ai_plugins("B", "T").await;
     assert_eq!(r.data.unwrap(), json!({"plugins": []}));
     assert_eq!(
         last(&c),
@@ -938,7 +938,7 @@ async fn field_ai_plugins_and_task_status_unwrap_data() {
     );
 
     let tasks = json!([{"taskId": "K", "fieldId": "F", "recordIds": ["r1"]}]);
-    let r = b.aitable_field_task_status("B", "T", &tasks).await;
+    let r = b.aitable().get_field_task_status("B", "T", &tasks).await;
     assert!(r.ok);
     assert_eq!(
         last(&c),
@@ -949,7 +949,7 @@ async fn field_ai_plugins_and_task_status_unwrap_data() {
         )
     );
     assert!(
-        !b.aitable_field_task_status(
+        !b.aitable().get_field_task_status(
             "B",
             "T",
             &json!([{"taskId": "K", "fieldId": "F", "recordIds": []}])
@@ -959,7 +959,7 @@ async fn field_ai_plugins_and_task_status_unwrap_data() {
     );
 
     let (b, _) = bot(|_, _, _| Ok(json!({"success": true})));
-    assert!(!b.aitable_field_ai_plugins("B", "T").await.ok);
+    assert!(!b.aitable().list_field_ai_plugins("B", "T").await.ok);
 }
 
 fn status_body(state: &str, terminal: bool) -> Value {
@@ -990,7 +990,7 @@ async fn field_wait_ai_polls_until_terminal() {
     });
     let tasks = json!([{"taskId": "K", "fieldId": "F", "recordIds": ["r1"]}]);
     let r = b
-        .aitable_field_wait_ai(AitableFieldWaitAiOptions {
+        .aitable().wait_field_ai_task(AitableFieldWaitAiOptions {
             base_id: s("B"),
             table_id: s("T"),
             tasks: tasks.clone(),
@@ -1016,7 +1016,7 @@ async fn field_wait_ai_polls_until_terminal() {
     // 失败行 → terminal failure
     let (b, _) = bot(|_, _, _| Ok(status_body("failed", true)));
     let r = b
-        .aitable_field_wait_ai(AitableFieldWaitAiOptions {
+        .aitable().wait_field_ai_task(AitableFieldWaitAiOptions {
             base_id: s("B"),
             table_id: s("T"),
             tasks: tasks.clone(),
@@ -1032,7 +1032,7 @@ async fn field_wait_ai_polls_until_terminal() {
     // timeout=0：只查一批，返回 pending
     let (b, c) = bot(|_, _, _| Ok(status_body("running", false)));
     let r = b
-        .aitable_field_wait_ai(AitableFieldWaitAiOptions {
+        .aitable().wait_field_ai_task(AitableFieldWaitAiOptions {
             base_id: s("B"),
             table_id: s("T"),
             tasks: tasks.clone(),
@@ -1047,7 +1047,7 @@ async fn field_wait_ai_polls_until_terminal() {
     // dry_run / checkpoint 无登录身份 → 拒绝
     let (b, _) = bot_in(std::env::temp_dir(), true, |_, _, _| Ok(json!({})));
     assert!(
-        !b.aitable_field_wait_ai(AitableFieldWaitAiOptions {
+        !b.aitable().wait_field_ai_task(AitableFieldWaitAiOptions {
             base_id: s("B"),
             table_id: s("T"),
             tasks: tasks.clone(),
@@ -1058,7 +1058,7 @@ async fn field_wait_ai_polls_until_terminal() {
     );
     let (b, c) = bot_in(tmpdir(), false, |_, _, _| Ok(json!({})));
     let r = b
-        .aitable_field_wait_ai(AitableFieldWaitAiOptions {
+        .aitable().wait_field_ai_task(AitableFieldWaitAiOptions {
             base_id: s("B"),
             table_id: s("T"),
             tasks,
@@ -1077,7 +1077,7 @@ async fn field_group_commands() {
         "ungroup_field_group" => Ok(json!({"data": {"verificationStatus": "bogus"}})),
         _ => Ok(json!({"data": {"verificationStatus": "verified"}})),
     });
-    assert!(b.aitable_field_group_list("B", "T").await.ok);
+    assert!(b.aitable().list_field_groups("B", "T").await.ok);
     assert_eq!(
         last(&c),
         (
@@ -1088,7 +1088,7 @@ async fn field_group_commands() {
     );
 
     let r = b
-        .aitable_field_group_create(AitableFieldGroupCreateOptions {
+        .aitable().create_field_group(AitableFieldGroupCreateOptions {
             base_id: s("B"),
             table_id: s("T"),
             name: s("地址"),
@@ -1103,7 +1103,7 @@ async fn field_group_commands() {
         json!({"baseId": "B", "tableId": "T", "name": "地址", "fieldIds": ["F1", "F2"], "confirmEmptyGroup": true})
     );
     assert!(
-        !b.aitable_field_group_create(AitableFieldGroupCreateOptions {
+        !b.aitable().create_field_group(AitableFieldGroupCreateOptions {
             base_id: s("B"),
             table_id: s("T"),
             name: s("x"),
@@ -1120,9 +1120,9 @@ async fn field_group_commands() {
         group_id: s("G"),
         ..Default::default()
     };
-    assert!(!b.aitable_field_group_update(up.clone()).await.ok);
+    assert!(!b.aitable().update_field_group(up.clone()).await.ok);
     assert!(
-        b.aitable_field_group_update(AitableFieldGroupUpdateOptions {
+        b.aitable().update_field_group(AitableFieldGroupUpdateOptions {
             description: Some(s("")),
             ..up
         })
@@ -1138,7 +1138,7 @@ async fn field_group_commands() {
         )
     );
 
-    let r = b.aitable_field_group_ungroup("B", "T", "G").await;
+    let r = b.aitable().ungroup_fields("B", "T", "G").await;
     assert_eq!(r.error_code.as_deref(), Some("invalid_field_group_receipt"));
     assert_eq!(
         last(&c).2,
@@ -1146,7 +1146,7 @@ async fn field_group_commands() {
     );
 
     assert!(
-        b.aitable_field_group_move_fields(AitableFieldGroupMoveOptions {
+        b.aitable().move_fields_to_group(AitableFieldGroupMoveOptions {
             base_id: s("B"),
             table_id: s("T"),
             field_ids: vec![s("F1")],
@@ -1164,7 +1164,7 @@ async fn field_group_commands() {
         )
     );
     assert!(
-        !b.aitable_field_group_move_fields(AitableFieldGroupMoveOptions {
+        !b.aitable().move_fields_to_group(AitableFieldGroupMoveOptions {
             base_id: s("B"),
             table_id: s("T"),
             field_ids: vec![s("F1")],
@@ -1189,7 +1189,7 @@ async fn advperm_and_roles_route_through_helper() {
             Ok(json!({"data": {"roleId": "1"}}))
         }
     });
-    b.aitable_advperm_enable("B").await;
+    b.aitable().enable_advperm("B").await;
     assert_eq!(
         last(&c),
         (
@@ -1198,14 +1198,14 @@ async fn advperm_and_roles_route_through_helper() {
             json!({"baseId": "B", "enabled": true})
         )
     );
-    b.aitable_advperm_disable("B").await;
+    b.aitable().disable_advperm("B").await;
     assert_eq!(last(&c).2, json!({"baseId": "B", "enabled": false}));
-    b.aitable_role_list("B").await;
+    b.aitable().list_roles("B").await;
     assert_eq!(
         last(&c),
         (s("aitable-helper"), s("list_roles"), json!({"baseId": "B"}))
     );
-    b.aitable_role_get("B", "1").await;
+    b.aitable().get_role("B", "1").await;
     assert_eq!(
         last(&c),
         (
@@ -1216,7 +1216,7 @@ async fn advperm_and_roles_route_through_helper() {
     );
 
     let r = b
-        .aitable_role_create(AitableRoleOptions {
+        .aitable().create_role(AitableRoleOptions {
             base_id: s("B"),
             name: Some(s("编辑")),
             sub_roles: Some(json!(
@@ -1237,7 +1237,7 @@ async fn advperm_and_roles_route_through_helper() {
         json!({"baseId": "B", "name": "编辑", "subRoles": [{"targetId": "T", "targetType": "sheet", "authLevel": "read"}]})
     );
     assert!(
-        !b.aitable_role_create(AitableRoleOptions {
+        !b.aitable().create_role(AitableRoleOptions {
             base_id: s("B"),
             name: Some(s("x")),
             sub_roles: Some(json!({})),
@@ -1247,7 +1247,7 @@ async fn advperm_and_roles_route_through_helper() {
         .ok
     );
 
-    b.aitable_role_update(AitableRoleOptions {
+    b.aitable().update_role(AitableRoleOptions {
         base_id: s("B"),
         role_id: s("1"),
         flow_type: Some(s("f")),
@@ -1262,7 +1262,7 @@ async fn advperm_and_roles_route_through_helper() {
             json!({"baseId": "B", "roleId": "1", "flowType": "f"})
         )
     );
-    b.aitable_role_delete("B", "1").await;
+    b.aitable().delete_role("B", "1").await;
     assert_eq!(
         last(&c),
         (
@@ -1277,7 +1277,7 @@ async fn advperm_and_roles_route_through_helper() {
 async fn role_members_copy_query() {
     let (b, c) = bot(|_, _, _| Ok(json!({"data": {"roleId": "1", "members": []}})));
     let r = b
-        .aitable_role_members_add("B", "1", &json!([{"id": " u1 ", "memberType": "2"}]))
+        .aitable().add_role_members("B", "1", &json!([{"id": " u1 ", "memberType": "2"}]))
         .await;
     assert!(r.ok, "{r:?}");
     assert_eq!(r.data.unwrap(), json!({"roleId": "1", "members": []}));
@@ -1290,7 +1290,7 @@ async fn role_members_copy_query() {
         )
     );
     assert!(
-        !b.aitable_role_members_add("B", "1", &json!([{"id": "u1", "memberType": 2}]))
+        !b.aitable().add_role_members("B", "1", &json!([{"id": "u1", "memberType": 2}]))
             .await
             .ok
     );
@@ -1302,9 +1302,9 @@ async fn role_members_copy_query() {
         default_role_mode: 1,
         default_role_id: None,
     };
-    assert!(!b.aitable_role_members_update(o.clone()).await.ok);
+    assert!(!b.aitable().update_role_members(o.clone()).await.ok);
     assert!(
-        b.aitable_role_members_update(AitableRoleMembersUpdateOptions {
+        b.aitable().update_role_members(AitableRoleMembersUpdateOptions {
             default_role_id: Some(s("9")),
             ..o.clone()
         })
@@ -1320,7 +1320,7 @@ async fn role_members_copy_query() {
         )
     );
     assert!(
-        !b.aitable_role_members_update(AitableRoleMembersUpdateOptions {
+        !b.aitable().update_role_members(AitableRoleMembersUpdateOptions {
             default_role_mode: 3,
             ..o
         })
@@ -1328,7 +1328,7 @@ async fn role_members_copy_query() {
         .ok
     );
 
-    b.aitable_role_copy("B", "1", Some("副本")).await;
+    b.aitable().copy_role("B", "1", Some("副本")).await;
     assert_eq!(
         last(&c),
         (
@@ -1337,7 +1337,7 @@ async fn role_members_copy_query() {
             json!({"baseId": "B", "sourceRoleId": "1", "name": "副本"})
         )
     );
-    b.aitable_role_query_user("B", Some("123")).await;
+    b.aitable().query_user_role("B", Some("123")).await;
     assert_eq!(
         last(&c),
         (
@@ -1358,7 +1358,7 @@ async fn sections() {
         ]}})),
         _ => Ok(json!({"data": {}})),
     });
-    b.aitable_section_create(AitableSectionCreateOptions {
+    b.aitable().create_section(AitableSectionCreateOptions {
         base_id: s("B"),
         name: s("资料"),
         parent_section_id: Some(s("")),
@@ -1373,7 +1373,7 @@ async fn sections() {
             json!({"baseId": "B", "name": "资料", "parentSectionId": ""})
         )
     );
-    b.aitable_section_rename("B", "S", "新").await;
+    b.aitable().rename_section("B", "S", "新").await;
     assert_eq!(
         last(&c),
         (
@@ -1382,14 +1382,14 @@ async fn sections() {
             json!({"baseId": "B", "sectionId": "S", "newName": "新"})
         )
     );
-    b.aitable_section_delete("B", "S").await;
+    b.aitable().delete_section("B", "S").await;
     assert_eq!(last(&c).1, "delete_section");
-    b.aitable_section_reorder("B", "S", 0).await;
+    b.aitable().reorder_sections("B", "S", 0).await;
     assert_eq!(
         last(&c).2,
         json!({"baseId": "B", "sectionId": "S", "targetIndex": 0})
     );
-    b.aitable_section_list_empty("B").await;
+    b.aitable().list_empty_sections("B").await;
     assert_eq!(
         last(&c),
         (
@@ -1398,7 +1398,7 @@ async fn sections() {
             json!({"baseId": "B"})
         )
     );
-    b.aitable_section_move_node(AitableSectionMoveNodeOptions {
+    b.aitable().move_node(AitableSectionMoveNodeOptions {
         base_id: s("B"),
         node_id: s("n1"),
         new_parent_section_id: s("n2"),
@@ -1415,14 +1415,14 @@ async fn sections() {
     );
 
     let r = b
-        .aitable_section_list_nodes(AitableSectionListNodesOptions {
+        .aitable().list_nodes(AitableSectionListNodesOptions {
             base_id: s("B"),
             ..Default::default()
         })
         .await;
     assert!(r.data.unwrap()["data"]["items"].is_array());
     let r = b
-        .aitable_section_list_nodes(AitableSectionListNodesOptions {
+        .aitable().list_nodes(AitableSectionListNodesOptions {
             base_id: s("B"),
             node_type: Some(s("sheet")),
             parent_id: Some(s("")),
@@ -1445,13 +1445,13 @@ async fn sections() {
 #[tokio::test]
 async fn dry_run_writes_are_previewed() {
     let (b, c) = bot_in(std::env::temp_dir(), true, |_, _, _| Ok(json!({})));
-    let r = b.aitable_base_delete("B", None).await;
+    let r = b.aitable().delete_base("B", None).await;
     assert!(r.ok && r.dry_run);
     assert_eq!(
         r.arguments.unwrap(),
         json!({"baseId": "B", "confirm": true})
     );
-    let r = b.aitable_table_bootstrap("B", "x", &json!([])).await;
+    let r = b.aitable().bootstrap_table("B", "x", &json!([])).await;
     assert!(r.dry_run);
     assert!(c.lock().unwrap().is_empty());
 }
@@ -1479,7 +1479,7 @@ async fn task_report_reads_ai_wait_checkpoint() {
     std::fs::write(dir.join("cp.json"), cp.to_string()).unwrap();
     let (b, c) = bot_in(dir.clone(), false, |_, _, _| Ok(json!({})));
     let r = b
-        .aitable_task_report(AitableTaskReportOptions {
+        .aitable().summarize_task_report(AitableTaskReportOptions {
             checkpoint: s("cp.json"),
             ..Default::default()
         })
@@ -1494,7 +1494,7 @@ async fn task_report_reads_ai_wait_checkpoint() {
     assert!(c.lock().unwrap().is_empty());
 
     let r = b
-        .aitable_task_report(AitableTaskReportOptions {
+        .aitable().summarize_task_report(AitableTaskReportOptions {
             checkpoint: s("cp.json"),
             baseline_model_metrics: Some(s("m.json")),
             ..Default::default()
@@ -1502,7 +1502,7 @@ async fn task_report_reads_ai_wait_checkpoint() {
         .await;
     assert!(!r.ok);
     assert!(
-        !b.aitable_task_report(AitableTaskReportOptions {
+        !b.aitable().summarize_task_report(AitableTaskReportOptions {
             checkpoint: s("missing.json"),
             ..Default::default()
         })

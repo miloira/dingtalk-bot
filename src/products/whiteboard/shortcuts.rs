@@ -7,7 +7,7 @@
 use serde_json::{json, Value};
 
 use super::core::{self, Kind, Obj, ParsedUpdate, Receipt, UpdateTarget, SERVER};
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::files::safe_input_path;
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{done, fail, rerr, verr};
@@ -36,7 +36,7 @@ pub struct WhiteboardUpdateOptions {
     pub expected_source_digest: Option<String>,
 }
 
-impl DingTalkBot {
+impl crate::products::WhiteboardApi<'_> {
     /// `--source` 字面量或 `@相对文件`。
     pub(crate) fn wb_source_text(&self, raw: &str) -> DtResult<String> {
         match raw.trim().strip_prefix('@') {
@@ -53,7 +53,7 @@ impl DingTalkBot {
     ///
     /// 内嵌返回 `{nodeId, partId, source, summary, message?}`；
     /// 独立返回 `{nodeId, revision, view, summary, source? | resultDownloadUrl?, message?}`。
-    pub async fn whiteboard_query(&self, o: WhiteboardQueryOptions) -> ApiResult {
+    pub async fn get_nodes(&self, o: WhiteboardQueryOptions) -> ApiResult {
         let call = match core::build_query_call(
             &o.node,
             o.part_id.as_deref(),
@@ -86,7 +86,7 @@ impl DingTalkBot {
     ///
     /// dws 要求 Agent 先 `+diff` 展示差异并获用户确认再执行；`expected_source_digest` 可锁定确认过的 source。
     /// dry_run 返回请求预览（`verified=false`，`receipt={dryRun:true,executed:false}`）。
-    pub async fn whiteboard_update(&self, o: WhiteboardUpdateOptions) -> ApiResult {
+    pub async fn update_nodes(&self, o: WhiteboardUpdateOptions) -> ApiResult {
         let prep = (|| {
             let text = self.wb_source_text(&o.source)?;
             let parsed = core::parse_source(&text)?;

@@ -1,4 +1,4 @@
-//! `aitable_build_plan` / `aitable_build_plan_verify`（dws `aitable +build-plan` / `+build-plan-verify`）
+//! `aitable().run_build_plan` / `aitable().verify_build_plan`（dws `aitable +build-plan` / `+build-plan-verify`）
 //! 的离线测试：假 ToolCaller，计划和检查点写在临时目录里。
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -111,7 +111,7 @@ async fn full_run_binds_refs_and_verifies_every_step() {
     let dir = workdir();
     let plan = write_plan(&dir, &two_step_plan());
     let (b, calls) = bot(&dir, false, backend(Arc::new(Mutex::new(true))));
-    let r = b.aitable_build_plan(opts(&plan)).await;
+    let r = b.aitable().run_build_plan(opts(&plan)).await;
     assert!(r.ok, "{:?} {:?}", r.error, r.data);
     assert_eq!(r.data.as_ref().unwrap()["status"], "verified");
     assert_eq!(tools(&calls), ["create_table", "get_tables", "get_fields", "create_records", "query_records"]);
@@ -123,12 +123,12 @@ async fn full_run_binds_refs_and_verifies_every_step() {
     assert!(!dir.join("cp.json.lock").exists(), "结束后释放锁");
 
     // 检查点能被离线报告读取
-    let rep = b.aitable_task_report(dingtalk_bot::products::aitable_base::AitableTaskReportOptions { checkpoint: "cp.json".into(), ..Default::default() }).await;
+    let rep = b.aitable().summarize_task_report(dingtalk_bot::products::aitable_base::AitableTaskReportOptions { checkpoint: "cp.json".into(), ..Default::default() }).await;
     assert!(rep.ok, "{:?}", rep.error);
     assert_eq!(rep.data.unwrap()["kind"], "build_plan");
 
     // 新任务拒绝覆盖已有检查点
-    let again = b.aitable_build_plan(opts(&plan)).await;
+    let again = b.aitable().run_build_plan(opts(&plan)).await;
     assert!(!again.ok && again.error.unwrap().contains("拒绝覆盖"));
 }
 
@@ -138,7 +138,7 @@ async fn mismatch_marks_unknown_then_verify_only_rechecks_without_writing() {
     let plan = write_plan(&dir, &two_step_plan());
     let good = Arc::new(Mutex::new(false));
     let (b, calls) = bot(&dir, false, backend(good.clone()));
-    let r = b.aitable_build_plan(opts(&plan)).await;
+    let r = b.aitable().run_build_plan(opts(&plan)).await;
     assert!(!r.ok);
     let d = r.data.unwrap();
     assert_eq!(d["result"]["status"], "unknown");
@@ -149,7 +149,7 @@ async fn mismatch_marks_unknown_then_verify_only_rechecks_without_writing() {
     // 远端数据其实已经正确：只读续验通过，且不发任何写入
     *good.lock().unwrap() = true;
     let n = calls.lock().unwrap().len();
-    let v = b.aitable_build_plan_verify(opts(&plan)).await;
+    let v = b.aitable().verify_build_plan(opts(&plan)).await;
     assert!(v.ok, "{:?} {:?}", v.error, v.data);
     assert_eq!(v.data.unwrap()["status"], "verified");
     let after: Vec<String> = tools(&calls)[n..].to_vec();
@@ -169,7 +169,7 @@ async fn resume_skips_verified_and_writes_remaining() {
         }
         backend(Arc::new(Mutex::new(true)))(tool, args)
     });
-    let r = b.aitable_build_plan(opts(&plan)).await;
+    let r = b.aitable().run_build_plan(opts(&plan)).await;
     assert!(!r.ok);
     assert_eq!(checkpoint(&dir)["steps"][1]["status"], "unknown");
 
@@ -187,14 +187,14 @@ async fn resume_skips_verified_and_writes_remaining() {
         }
         backend(Arc::new(Mutex::new(true)))(tool, args)
     });
-    let r = b2.aitable_build_plan(AitableBuildPlanOptions { resume: true, ..opts(&plan) }).await;
+    let r = b2.aitable().run_build_plan(AitableBuildPlanOptions { resume: true, ..opts(&plan) }).await;
     assert!(!r.ok);
     assert!(!tools(&calls2).contains(&"create_records".to_string()), "{:?}", tools(&calls2));
     assert_eq!(tools(&calls2).last().map(String::as_str), Some("get_record_write_result"));
 
     // 对账确认了原 token 写入的全部 ID：用它们回读核验，整份计划 verified
     *applied.lock().unwrap() = true;
-    let r = b2.aitable_build_plan(AitableBuildPlanOptions { resume: true, ..opts(&plan) }).await;
+    let r = b2.aitable().run_build_plan(AitableBuildPlanOptions { resume: true, ..opts(&plan) }).await;
     assert!(r.ok, "{:?} {:?}", r.error, r.data);
     assert_eq!(r.data.unwrap()["status"], "verified");
     assert!(!tools(&calls2).contains(&"create_records".to_string()));
@@ -204,7 +204,7 @@ async fn resume_skips_verified_and_writes_remaining() {
     p["steps"][0]["arguments"]["tableName"] = json!("任务2");
     p["steps"][0]["verify"]["expected"]["data"]["tables"][0]["tableName"] = json!("任务2");
     write_plan(&dir, &p);
-    let r = b2.aitable_build_plan_verify(opts(&plan)).await;
+    let r = b2.aitable().verify_build_plan(opts(&plan)).await;
     assert!(!r.ok && r.error.unwrap().contains("不匹配"));
 }
 
@@ -213,7 +213,7 @@ async fn dry_run_plans_without_calls_or_files() {
     let dir = workdir();
     let plan = write_plan(&dir, &two_step_plan());
     let (b, calls) = bot(&dir, true, |_, _| Ok(json!({})));
-    let r = b.aitable_build_plan(opts(&plan)).await;
+    let r = b.aitable().run_build_plan(opts(&plan)).await;
     assert!(r.ok && r.dry_run);
     let d = r.data.unwrap();
     assert_eq!(d["status"], "planned");
@@ -240,7 +240,7 @@ async fn plan_validation_rejects_unsafe_plans() {
     ];
     for (plan, want) in cases {
         let path = write_plan(&dir, &plan);
-        let r = b.aitable_build_plan(opts(&path)).await;
+        let r = b.aitable().run_build_plan(opts(&path)).await;
         assert!(!r.ok, "应拒绝: {plan}");
         assert!(r.error.as_deref().unwrap_or_default().contains(want), "{want} vs {:?}", r.error);
     }
@@ -262,12 +262,12 @@ async fn chart_template_expands_and_ai_step_requires_evidence() {
     });
     let path = write_plan(&dir, &plan);
     let (b, _) = bot(&dir, true, |_, _| Ok(json!({})));
-    assert!(b.aitable_build_plan(opts(&path)).await.ok, "模板展开后通过预检");
+    assert!(b.aitable().run_build_plan(opts(&path)).await.ok, "模板展开后通过预检");
 
     let mut bad = plan.clone();
     bad["steps"][0]["arguments"]["config"]["chartType"] = json!("PIE");
     let path = write_plan(&dir, &bad);
-    assert!(b.aitable_build_plan(opts(&path)).await.error.unwrap().contains("不能更改模板 chartType"));
+    assert!(b.aitable().run_build_plan(opts(&path)).await.error.unwrap().contains("不能更改模板 chartType"));
 
     let ai = json!({ "version": 1, "baseId": "B", "steps": [{
         "id": "a1", "tool": "run_ai_field",
@@ -276,7 +276,7 @@ async fn chart_template_expands_and_ai_step_requires_evidence() {
                     "expected": { "data": { "terminalVerified": true } } }
     }]});
     let path = write_plan(&dir, &ai);
-    let r = b.aitable_build_plan(opts(&path)).await;
+    let r = b.aitable().run_build_plan(opts(&path)).await;
     assert!(r.error.unwrap().contains("结果可读"), "AI 断言必须同时要求终态和结果可读");
 }
 
@@ -287,10 +287,10 @@ async fn stale_locks_can_be_taken_over() {
     // 本进程上次遗留的锁
     std::fs::write(dir.join("cp.json.lock"), std::process::id().to_string()).unwrap();
     let (b, _) = bot(&dir, false, backend(Arc::new(Mutex::new(true))));
-    assert!(b.aitable_build_plan(opts(&plan)).await.ok, "本进程遗留的锁可以接管");
+    assert!(b.aitable().run_build_plan(opts(&plan)).await.ok, "本进程遗留的锁可以接管");
     std::fs::remove_file(dir.join("cp.json")).unwrap();
     std::fs::write(dir.join("cp.json.lock"), "4294967294").unwrap();
-    assert!(b.aitable_build_plan(opts(&plan)).await.ok, "已退出进程的锁可以接管");
+    assert!(b.aitable().run_build_plan(opts(&plan)).await.ok, "已退出进程的锁可以接管");
 }
 
 #[tokio::test]
@@ -304,7 +304,7 @@ async fn live_lock_blocks_second_runner() {
     };
     std::fs::write(dir.join("cp.json.lock"), child.id().to_string()).unwrap();
     let (b, calls) = bot(&dir, false, backend(Arc::new(Mutex::new(true))));
-    let r = b.aitable_build_plan(opts(&plan)).await;
+    let r = b.aitable().run_build_plan(opts(&plan)).await;
     let _ = child.kill();
     assert!(!r.ok && r.error.unwrap().contains("正在"), "存活进程持有的锁不能接管");
     assert!(calls.lock().unwrap().is_empty());
@@ -352,7 +352,7 @@ async fn ai_step_waits_to_terminal_but_stays_pending() {
             other => panic!("unexpected tool {other}"),
         })
     });
-    let r = b.aitable_build_plan(opts(&plan)).await;
+    let r = b.aitable().run_build_plan(opts(&plan)).await;
     assert!(r.ok, "{:?} {:?}", r.error, r.data);
     let d = r.data.unwrap();
     assert_eq!(d["status"], "pending", "AI 结果可读性无法证实，计划停在 pending");
@@ -375,6 +375,6 @@ async fn ai_step_waits_to_terminal_but_stays_pending() {
             _ => ai_status("failed", true),
         })
     });
-    let r = b.aitable_build_plan(opts(&plan)).await;
+    let r = b.aitable().run_build_plan(opts(&plan)).await;
     assert_eq!(r.error_code.as_deref(), Some("aitable_ai_task_terminal_failure"));
 }

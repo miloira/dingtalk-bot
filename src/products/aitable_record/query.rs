@@ -1017,11 +1017,11 @@ fn opt_list(m: &mut Obj, key: &str, v: &Option<Vec<String>>) {
     }
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 查询单表记录（dws `aitable +record-query`）：默认一页（大页 100，失败时回退 20），`all` 在
     /// `max_records` 内完整读取，按 ID 查询按 20 条分片并报告缺失 / 未查询 ID；`export_output` 输出 NDJSON
     /// 及行数、SHA256、列信息。
-    pub async fn aitable_record_query_strict(
+    pub async fn query_records_strict(
         &self,
         o: AitableRecordQueryStrictOptions,
     ) -> ApiResult {
@@ -1259,7 +1259,7 @@ impl DingTalkBot {
 
     /// 获取行记录（dws `aitable record query`）：按 ID 取或条件查；`view_id` 先转换为筛选 / 排序；
     /// `all` 自动翻页合并（`page_limit` 默认 50，0 不限；未读完返回 `record_query_incomplete` 并保留已读记录与续页游标）。
-    pub async fn aitable_record_query(&self, o: AitableRecordQueryOptions) -> ApiResult {
+    pub async fn query_records(&self, o: AitableRecordQueryOptions) -> ApiResult {
         const T: &str = "query_records";
         let mut a = obj(json!({ "baseId": o.base_id, "tableId": o.table_id }));
         if o.table_id.trim().is_empty() {
@@ -1481,7 +1481,7 @@ impl DingTalkBot {
 
     /// 分页获取记录 ID（dws `aitable record ids` → `query_record_ids`）：`limit` 1-100；
     /// 返回 `recordIds` 与 `pagination{endpointExhausted,nextToken}`，未前进的游标明确失败。
-    pub async fn aitable_record_ids(
+    pub async fn list_record_ids(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1578,7 +1578,7 @@ impl DingTalkBot {
 
     /// 整表或过滤后的字段聚合统计（dws `aitable record stats` → `query_records_stats`）：
     /// `stats` 1-20 项、fieldId 不重复、statsType 大写；`sort` 以 JSON 字符串传；`limit` 必须 > 0。
-    pub async fn aitable_record_stats(&self, o: AitableRecordStatsOptions) -> ApiResult {
+    pub async fn get_record_stats(&self, o: AitableRecordStatsOptions) -> ApiResult {
         const T: &str = "query_records_stats";
         let r = async {
             let stats = parse_stats_items(&o.stats, true, 20)?;
@@ -1616,7 +1616,7 @@ impl DingTalkBot {
 
     /// 分组 / 去重 / 高级聚合统计（dws `aitable record group-stats` → `query_stats`）：
     /// `group` / `sort` 以 JSON 字符串传（sort → `sortDsl`，字段必须出现在 group 中）；`limit` 1-1000。
-    pub async fn aitable_record_group_stats(&self, o: AitableRecordGroupStatsOptions) -> ApiResult {
+    pub async fn get_record_group_stats(&self, o: AitableRecordGroupStatsOptions) -> ApiResult {
         const T: &str = "query_stats";
         let r = async {
             let stats = parse_stats_items(&o.stats, false, 20)?;
@@ -1677,7 +1677,7 @@ impl DingTalkBot {
 
     /// DWS JSON DSL 统一聚合（dws `aitable +data-query`）：`stats` 1-20 项；`group` 非空走 `query_stats`
     /// （group / sort 编码为字符串，sort → sortDsl），否则 `query_records_stats`；校验返回的指标完整。
-    pub async fn aitable_data_query(
+    pub async fn query_data(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1825,7 +1825,7 @@ impl DingTalkBot {
     /// get_base / get_tables / get_fields / get_views / get_dashboard / get_chart / query_records /
     /// get_ai_field_task_status，`concurrency` 1～4（默认 1），按输入顺序返回完整结果；任一失败时 `ok=false`
     /// 且已读结果保留在 `data`。
-    pub async fn aitable_read_batch(
+    pub async fn batch_read(
         &self,
         base_id: &str,
         requests: &Value,
@@ -1905,7 +1905,7 @@ impl DingTalkBot {
     /// 以 PostgreSQL 逻辑表方式查询（dws `aitable psql`）：`list`（-l）→ `otable_pg_list_tables`，
     /// `table`（-t）→ `otable_pg_describe_table`，`command`（-c）→ `otable_pg_execute`；三选一，
     /// `limit` 1-1000（默认 200），`timeout` 1-60 秒（默认 30）；校验返回结构后返回 `data`。
-    pub async fn aitable_psql(&self, o: AitablePsqlOptions) -> ApiResult {
+    pub async fn query_psql(&self, o: AitablePsqlOptions) -> ApiResult {
         let base = o.database.trim().to_string();
         let table = o.table.clone().unwrap_or_default().trim().to_string();
         let sql = o.command.clone().unwrap_or_default().trim().to_string();
@@ -1982,7 +1982,7 @@ impl DingTalkBot {
 
     /// 查询完全没填用户字段的空行（dws `aitable record query-empty` / `+record-query-empty` →
     /// aitable-helper `query_empty_records`）：`limit` 为扫描预算 1-100；records 为空但 nextCursor 非空时继续扫。
-    pub async fn aitable_record_query_empty(
+    pub async fn query_empty_records(
         &self,
         base_id: &str,
         table_id: &str,
@@ -2008,7 +2008,7 @@ impl DingTalkBot {
 
     /// 查询单条记录变更历史（dws `aitable record history-list` / `+record-history-list` →
     /// aitable-helper `query_record_history`）：`offset` ≥ 0，`limit` 1-50（默认 20）。
-    pub async fn aitable_record_history_list(
+    pub async fn list_record_history(
         &self,
         base_id: &str,
         table_id: &str,
@@ -2038,7 +2038,7 @@ impl DingTalkBot {
 
     /// 批量获取记录分享链接（dws `aitable record share-url` / `+record-share-url` → aitable-helper
     /// `get_record_share_url`）：1-20 个 recordId，可带视图上下文。
-    pub async fn aitable_record_share_url(
+    pub async fn get_record_share_urls(
         &self,
         base_id: &str,
         table_id: &str,

@@ -13,7 +13,7 @@ use crate::dingtalk::DtResult;
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `aitable_base_list` 的参数。
+/// `list_bases` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableBaseListOptions {
     /// 每页数量（默认 10，最大 10，由服务端校验）
@@ -22,7 +22,7 @@ pub struct AitableBaseListOptions {
     pub cursor: Option<String>,
 }
 
-/// `aitable_base_create` 的参数。
+/// `create_base` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableBaseCreateOptions {
     /// Base 名称（必填）
@@ -31,11 +31,11 @@ pub struct AitableBaseCreateOptions {
     pub folder_id: Option<String>,
     /// 目标工作空间 ID
     pub workspace_id: Option<String>,
-    /// 模板 ID（`aitable_template_search` 获取）
+    /// 模板 ID（`search_templates` 获取）
     pub template_id: Option<String>,
 }
 
-/// `aitable_base_copy` 的参数。
+/// `copy_base` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableBaseCopyOptions {
     /// 源 Base ID 或标准 Base 节点 URL（必填）
@@ -48,7 +48,7 @@ pub struct AitableBaseCopyOptions {
     pub new_name: Option<String>,
 }
 
-/// `aitable_base_bootstrap` 的参数。
+/// `bootstrap_base` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableBaseBootstrapOptions {
     /// 新 Base 名称（必填）
@@ -62,7 +62,7 @@ pub struct AitableBaseBootstrapOptions {
     pub tables: Value,
 }
 
-/// `aitable_template_search` 的参数。
+/// `search_templates` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableTemplateSearchOptions {
     /// 模板名称关键词（不传返回热门）
@@ -323,12 +323,12 @@ fn parse_bootstrap_tables(v: &Value) -> DtResult<Vec<BootstrapTable>> {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 最近访问的 Base 列表（dws `aitable +base-list` / `aitable base list` / `aitable list`）。
     ///
     /// 返回 `{count, bases:[{baseId, baseName, url?, links?}], hasMore?, nextCursor?}`；
     /// 缺失或形状错误的列表、未前进的游标都是错误。
-    pub async fn aitable_base_list(&self, o: AitableBaseListOptions) -> ApiResult {
+    pub async fn list_bases(&self, o: AitableBaseListOptions) -> ApiResult {
         let tool = "list_bases";
         let mut p = Map::new();
         if let Some(l) = o.limit {
@@ -351,8 +351,8 @@ impl DingTalkBot {
 
     /// 按名称关键词搜索 Base（dws `aitable +base-search` / `aitable base search` / `aitable search`）。
     ///
-    /// `query` 必填；返回结构同 [`DingTalkBot::aitable_base_list`]。
-    pub async fn aitable_base_search(&self, query: &str, cursor: Option<&str>) -> ApiResult {
+    /// `query` 必填；返回结构同 [`Self::list_bases`]。
+    pub async fn search_bases(&self, query: &str, cursor: Option<&str>) -> ApiResult {
         let tool = "search_bases";
         let q = match req(query, "query") {
             Ok(q) => q,
@@ -374,7 +374,7 @@ impl DingTalkBot {
     }
 
     /// Base 目录信息：tables / dashboards 摘要（dws `aitable +base-get` / `aitable base get` / `aitable info`）。
-    pub async fn aitable_base_get(&self, base_id: &str) -> ApiResult {
+    pub async fn get_base(&self, base_id: &str) -> ApiResult {
         match req(base_id, "base-id") {
             Ok(b) => self.read(MAIN, "get_base", json!({"baseId": b})).await,
             Err(e) => err_result(MAIN, "get_base", &e),
@@ -383,7 +383,7 @@ impl DingTalkBot {
 
     /// 查询记录主键文档是否存在及其 dentryUuid（dws `aitable +base-get-primary-doc-id` /
     /// `aitable base get-primary-doc-id`）。优先 `get_cell_doc`，工具不存在时回退 `get_base_primary_doc_id`。
-    pub async fn aitable_base_get_primary_doc_id(
+    pub async fn get_base_primary_doc_id(
         &self,
         base_id: &str,
         table_id: &str,
@@ -404,8 +404,8 @@ impl DingTalkBot {
 
     /// 创建 Base（dws `aitable base create` / `aitable create`）。
     ///
-    /// 返回 MCP 回执的 `data`；`verificationStatus=pending` 时需只读核对（`aitable_base_get`），不要重放创建。
-    pub async fn aitable_base_create(&self, o: AitableBaseCreateOptions) -> ApiResult {
+    /// 返回 MCP 回执的 `data`；`verificationStatus=pending` 时需只读核对（`get_base`），不要重放创建。
+    pub async fn create_base(&self, o: AitableBaseCreateOptions) -> ApiResult {
         let tool = "create_base";
         let args = (|| -> DtResult<Value> {
             let mut a = json!({"baseName": req(&o.name, "name")?});
@@ -433,7 +433,7 @@ impl DingTalkBot {
     }
 
     /// 更新 Base 名称（可选备注）（dws `aitable +base-update` / `aitable base update`）。
-    pub async fn aitable_base_update(
+    pub async fn update_base(
         &self,
         base_id: &str,
         name: &str,
@@ -457,7 +457,7 @@ impl DingTalkBot {
     }
 
     /// 删除 Base（不可逆）（dws `aitable +base-delete` / `aitable base delete`）。dws 的 `--yes` 确认未移植。
-    pub async fn aitable_base_delete(&self, base_id: &str, reason: Option<&str>) -> ApiResult {
+    pub async fn delete_base(&self, base_id: &str, reason: Option<&str>) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             let mut a = json!({"baseId": req(base_id, "base-id")?, "confirm": true});
             if let Some(r) = reason {
@@ -478,7 +478,7 @@ impl DingTalkBot {
     ///
     /// 返回 `aitable.composite.v1` 回执：`result.newBaseId`、`result.base`（读回）、url / links；
     /// 读回失败为 `partial_success`，新 Base ID 不可知为 `unknown`（均 `ok=false`，data 保留回执）。
-    pub async fn aitable_base_copy(&self, o: AitableBaseCopyOptions) -> ApiResult {
+    pub async fn copy_base(&self, o: AitableBaseCopyOptions) -> ApiResult {
         let tool = "copy_base";
         let base_id = o.base_id.trim().to_string();
         if base_id.is_empty() {
@@ -660,7 +660,7 @@ impl DingTalkBot {
     /// 读取 Base、全部数据表、字段和视图的结构快照并严格校验每层响应（dws `aitable +base-schema-snapshot`）。
     ///
     /// 返回 composite 回执，`result = {base, tables:[{tableId, summary, detail, fields, views}]}`。
-    pub async fn aitable_base_schema_snapshot(&self, base_id: &str) -> ApiResult {
+    pub async fn snapshot_base_schema(&self, base_id: &str) -> ApiResult {
         let tool = "get_base";
         let base_id = match req(base_id, "base-id") {
             Ok(b) => b,
@@ -762,7 +762,7 @@ impl DingTalkBot {
     ///
     /// 表内字段按 15 个拆批（`create_table` 带前 15 个，其余 `create_fields`）；任何一步失败都返回
     /// `ok=false` 的 composite 回执，`knownSideEffects` / `checkpoint` 说明已创建的对象，不要盲目重试。
-    pub async fn aitable_base_bootstrap(&self, o: AitableBaseBootstrapOptions) -> ApiResult {
+    pub async fn bootstrap_base(&self, o: AitableBaseBootstrapOptions) -> ApiResult {
         let tool = "create_base";
         let name = match req(&o.name, "name") {
             Ok(n) => n,
@@ -814,7 +814,7 @@ impl DingTalkBot {
                 c.checkpoint = Some(
                     json!({"nextStep": "resolve whether base was created before retrying", "name": name}),
                 );
-                c.next = format!("aitable_base_search(query={name:?})");
+                c.next = format!("aitable().search_bases(query={name:?})");
                 return c.fail(tool, e.message, false);
             }
         };
@@ -824,7 +824,7 @@ impl DingTalkBot {
             c.checkpoint = Some(
                 json!({"nextStep": "locate the created Base by exact name before retrying", "name": name, "createReceipt": base_data}),
             );
-            c.next = format!("aitable_base_search(query={name:?})");
+            c.next = format!("aitable().search_bases(query={name:?})");
             return c.fail(tool, "create_base response is missing baseId", false);
         }
         c.resolved.insert("baseId".into(), json!(base_id));
@@ -834,7 +834,7 @@ impl DingTalkBot {
             r.insert("tables".into(), json!([]));
             preserve_nav(r, &base_nav(&base_data, &base_id));
         }
-        c.next = format!("aitable_base_get(base_id={base_id:?})");
+        c.next = format!("aitable().get_base(base_id={base_id:?})");
         c.effects.push(json!({"tool": tool, "baseId": base_id}));
         let mut s = step(1, "create base", tool, "completed");
         if base_data.is_object() {
@@ -899,7 +899,7 @@ impl DingTalkBot {
             preserve_nav(&mut effect, response_object(&create_data));
             c.effects.push(Value::Object(effect.clone()));
             let effect_index = c.effects.len() - 1;
-            c.next = format!("aitable_table_get(base_id={base_id:?}, table_ids=[{table_id:?}])");
+            c.next = format!("aitable().get_tables(base_id={base_id:?}, table_ids=[{table_id:?}])");
             let mut offset = initial_end;
             while offset < spec.fields.len() {
                 let end = (offset + 15).min(spec.fields.len());
@@ -980,7 +980,7 @@ impl DingTalkBot {
     /// 按名称关键词搜索 AI 表格模板（dws `aitable +template-search` / `aitable template search`）。
     ///
     /// 返回 `{count, templates:[{templateId, templateName}]}`。
-    pub async fn aitable_template_search(&self, o: AitableTemplateSearchOptions) -> ApiResult {
+    pub async fn search_templates(&self, o: AitableTemplateSearchOptions) -> ApiResult {
         let tool = "search_templates";
         let mut p = Map::new();
         if let Some(q) = &o.query {

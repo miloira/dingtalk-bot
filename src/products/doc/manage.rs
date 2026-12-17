@@ -4,7 +4,7 @@ use std::time::Duration;
 use serde_json::{json, Map, Value};
 
 use super::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::resolver::{self, Need};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::verr;
@@ -13,7 +13,7 @@ use crate::products::oa::common::verr;
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `doc_search` 选项（`doc +search`）。默认只读一页；完整候选用 `page_all`。
+/// `search_docs` 选项（`doc +search`）。默认只读一页；完整候选用 `page_all`。
 #[derive(Debug, Clone, Default)]
 pub struct DocSearchOptions {
     /// 搜索关键词；不传返回默认结果页
@@ -60,7 +60,7 @@ pub struct DocSearchOptions {
     pub max_items: Option<i64>,
 }
 
-/// `doc_list` 选项（`doc +list`）。
+/// `list_children` 选项（`doc +list`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocListOptions {
     /// 文档文件夹 nodeId 或 alidocs 文件夹 URL
@@ -79,7 +79,7 @@ pub struct DocListOptions {
     pub max_items: Option<i64>,
 }
 
-/// `doc_comment_list` 选项（`doc +comment-list`）。
+/// `list_comments` 选项（`doc +comment-list`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocCommentListOptions {
     /// 文档 ID 或 URL（必填）
@@ -94,7 +94,7 @@ pub struct DocCommentListOptions {
     pub resolve_status: Option<String>,
 }
 
-/// `doc_comment_create` / `doc_comment_create_inline` 选项（`doc +comment-create` / `+comment-create-inline`）。
+/// `create_comment` / `create_inline_comment` 选项（`doc +comment-create` / `+comment-create-inline`）。
 ///
 /// `selection` 与 `block_id/start/end` 高级通道互斥；`block_id/start/end` 必须一起提供；selection 必须唯一匹配。
 #[derive(Debug, Clone, Default)]
@@ -117,7 +117,7 @@ pub struct DocCommentCreateOptions {
     pub mention: Option<Vec<String>>,
 }
 
-/// `doc_comment_reply` 选项（`doc +comment-reply`）。
+/// `reply_comment` 选项（`doc +comment-reply`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocCommentReplyOptions {
     /// 文档 ID 或 URL（必填）
@@ -132,7 +132,7 @@ pub struct DocCommentReplyOptions {
     pub mention: Option<Vec<String>>,
 }
 
-/// `doc_comment_update` 选项（`doc +comment-update`）。
+/// `update_comment` 选项（`doc +comment-update`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocCommentUpdateOptions {
     /// 文档 ID 或 URL（必填）
@@ -145,7 +145,7 @@ pub struct DocCommentUpdateOptions {
     pub mention: Option<Vec<String>>,
 }
 
-/// `doc_comment_list_replies` 选项（`doc comment list-replies`）。
+/// `list_comment_replies` 选项（`doc comment list-replies`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocCommentListRepliesOptions {
     /// 文档 ID 或 URL（必填）
@@ -160,7 +160,7 @@ pub struct DocCommentListRepliesOptions {
     pub page_token: Option<String>,
 }
 
-/// `doc_template_list` 选项（`doc +template-list`）。
+/// `list_templates` 选项（`doc +template-list`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocTemplateListOptions {
     /// 模板来源：MY（默认）/ PUBLIC
@@ -177,7 +177,7 @@ pub struct DocTemplateListOptions {
     pub max_items: Option<i64>,
 }
 
-/// `doc_template_search` 选项（`doc +template-search`）。
+/// `search_templates` 选项（`doc +template-search`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocTemplateSearchOptions {
     /// 搜索关键词（必填）
@@ -190,7 +190,7 @@ pub struct DocTemplateSearchOptions {
     pub cursor: Option<String>,
 }
 
-/// `doc_template_apply` / `doc_create_from_template` 选项（`doc +template-apply` / `+create-from-template`）。
+/// `apply_template` / `create_from_template` 选项（`doc +template-apply` / `+create-from-template`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocTemplateApplyOptions {
     /// 模板 ID（template_apply 必填；create_from_template 与 query 二选一）
@@ -207,7 +207,7 @@ pub struct DocTemplateApplyOptions {
     pub workspace: Option<String>,
 }
 
-/// `doc_access_grant` / `doc_access_change` / `doc_access_revoke` / `doc_grant_and_share` 选项。
+/// `grant_access` / `change_access` / `revoke_access` / `grant_and_share` 选项。
 #[derive(Debug, Clone, Default)]
 pub struct DocAccessOptions {
     /// 文档 ID 或 URL（必填）
@@ -226,7 +226,7 @@ pub struct DocAccessOptions {
     pub ai_tag: Option<bool>,
 }
 
-/// `doc_whiteboard_insert` 选项（`doc whiteboard insert`）。`ref_block` 与 `parent_block` 互斥。
+/// `insert_whiteboard` 选项（`doc whiteboard insert`）。`ref_block` 与 `parent_block` 互斥。
 #[derive(Debug, Clone, Default)]
 pub struct DocWhiteboardInsertOptions {
     /// 文档 ID 或 URL（必填）
@@ -1064,12 +1064,12 @@ fn access_envelope(operation: &str, data: Value) -> Value {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::DocApi<'_> {
     /// 按关键词或过滤条件搜索有权限的文档（dws `doc +search`；兼容 dws `doc search`）。
     ///
     /// `search_documents`（keyword、extensions、时间范围、人员、知识库过滤；pageSize / pageToken 分页），投影为
     /// `{nodeId,name,docType,url,creatorId,modifiedTime}`。`folder` 时再完整读取 `list_nodes` 只保留该文件夹直接成员。只读。
-    pub async fn doc_search(&self, o: DocSearchOptions) -> ApiResult {
+    pub async fn search_docs(&self, o: DocSearchOptions) -> ApiResult {
         let r = async {
             let mut o = o;
             let folder = o.folder.as_deref().map(str::trim).map(str::to_string);
@@ -1225,10 +1225,10 @@ impl DingTalkBot {
         finish(P, "search_documents", r)
     }
 
-    /// 按关键词搜索云文档并投影为 标题/URL/类型/token（dws `doc +find-doc`，兼容入口；新场景用 [`Self::doc_search`]）。
+    /// 按关键词搜索云文档并投影为 标题/URL/类型/token（dws `doc +find-doc`，兼容入口；新场景用 [`Self::search_docs`]）。
     ///
     /// `search_documents`（keyword，limit>0 时 pageSize）。没搜到时 `ok=false`。只读。
-    pub async fn doc_find(&self, query: &str, limit: Option<i64>) -> ApiResult {
+    pub async fn find_docs(&self, query: &str, limit: Option<i64>) -> ApiResult {
         let r = async {
             let q = req(query, "query")?;
             let mut params = json!({ "keyword": q });
@@ -1294,7 +1294,7 @@ impl DingTalkBot {
     /// 列出文件夹或知识库下的直接子节点（dws `doc +list`；兼容 dws `doc list`）。
     ///
     /// `list_nodes`（folderId / workspaceId；pageSize 默认 50），投影为 `{nodeId,name,nodeType,url}`。只读。
-    pub async fn doc_list(&self, o: DocListOptions) -> ApiResult {
+    pub async fn list_children(&self, o: DocListOptions) -> ApiResult {
         let r = async {
             validate_auto_pagination(o.page_all, o.max_pages, o.max_items)?;
             let mut params = Map::new();
@@ -1325,7 +1325,7 @@ impl DingTalkBot {
     }
 
     /// 复制文档 / 文件到指定文件夹或知识库（dws `doc +copy`，`copy_document`）。写操作。
-    pub async fn doc_copy(
+    pub async fn copy_doc(
         &self,
         node: &str,
         folder: Option<&str>,
@@ -1336,7 +1336,7 @@ impl DingTalkBot {
     }
 
     /// 移动文档 / 文件到指定文件夹或知识库（dws `doc +move`，`move_document`）。写操作。
-    pub async fn doc_move(
+    pub async fn move_doc(
         &self,
         node: &str,
         folder: Option<&str>,
@@ -1347,7 +1347,7 @@ impl DingTalkBot {
     }
 
     /// 查询文档评论列表（dws `doc +comment-list`，`doc-comment/list_comments`）。只读，原始响应。
-    pub async fn doc_comment_list(&self, o: DocCommentListOptions) -> ApiResult {
+    pub async fn list_comments(&self, o: DocCommentListOptions) -> ApiResult {
         let args = (|| {
             let node = req(&o.node, "node")?;
             let mut a = json!({ "nodeId": node });
@@ -1373,7 +1373,7 @@ impl DingTalkBot {
     /// 创建全文评论，或按 selection / block+start+end 创建划词评论（dws `doc +comment-create`）。
     ///
     /// 全文 → `create_comment`；划词 → 先 `doc/list_document_blocks`（element）定位并回读原文，再 `create_inline_comment`。写操作。
-    pub async fn doc_comment_create(&self, o: DocCommentCreateOptions) -> ApiResult {
+    pub async fn create_comment(&self, o: DocCommentCreateOptions) -> ApiResult {
         let tool = if o.block_id.is_some() || o.selection.is_some() {
             "create_inline_comment"
         } else {
@@ -1384,7 +1384,7 @@ impl DingTalkBot {
     }
 
     /// 兼容入口：按 block/start/end 创建划词评论（dws `doc +comment-create-inline`）。`block_id/start/end` 必填。写操作。
-    pub async fn doc_comment_create_inline(&self, o: DocCommentCreateOptions) -> ApiResult {
+    pub async fn create_inline_comment(&self, o: DocCommentCreateOptions) -> ApiResult {
         let r = self.doc_comment_create_impl(o, true).await;
         finish(PC, "create_inline_comment", r)
     }
@@ -1497,7 +1497,7 @@ impl DingTalkBot {
     }
 
     /// 回复一条评论（dws `doc +comment-reply`，`doc-comment/reply_comment`）。`emoji=true` 时 content 必须是钉钉表情名。写操作。
-    pub async fn doc_comment_reply(&self, o: DocCommentReplyOptions) -> ApiResult {
+    pub async fn reply_comment(&self, o: DocCommentReplyOptions) -> ApiResult {
         let args = (|| {
             let node = req(&o.node, "node")?;
             let content = req(&o.content, "content")?;
@@ -1517,7 +1517,7 @@ impl DingTalkBot {
     }
 
     /// 更新评论正文和 mention（dws `doc +comment-update`，`doc-comment/update_comment`）。写操作。
-    pub async fn doc_comment_update(&self, o: DocCommentUpdateOptions) -> ApiResult {
+    pub async fn update_comment(&self, o: DocCommentUpdateOptions) -> ApiResult {
         let args = (|| {
             let node = req(&o.node, "node")?;
             let key = req(&o.comment_key, "comment-key")?;
@@ -1533,7 +1533,7 @@ impl DingTalkBot {
     }
 
     /// 永久删除评论（dws `doc +comment-delete`，`doc-comment/delete_comment`）。高风险写操作。
-    pub async fn doc_comment_delete(&self, node: &str, comment_key: &str) -> ApiResult {
+    pub async fn delete_comment(&self, node: &str, comment_key: &str) -> ApiResult {
         let args = (|| {
             Ok(
                 json!({ "nodeId": req(node, "node")?, "commentKey": req(comment_key, "comment-key")? }),
@@ -1545,7 +1545,7 @@ impl DingTalkBot {
 
     /// 按 `topicId:commentKey` 批量查询评论详情（dws `doc comment batch-query`，`doc-comment/batch_query_comments`）。
     /// 最多 100 条，结果保持输入顺序。只读，原始响应。
-    pub async fn doc_comment_batch_query(&self, node: &str, comment_refs: &[String]) -> ApiResult {
+    pub async fn batch_get_comments(&self, node: &str, comment_refs: &[String]) -> ApiResult {
         let args = (|| {
             let node = req(node, "node")?;
             if comment_refs.is_empty() {
@@ -1576,7 +1576,7 @@ impl DingTalkBot {
     }
 
     /// 将评论标记为已解决（dws `doc comment resolve`，`doc-comment/resolve_comment`）。写操作。
-    pub async fn doc_comment_resolve(&self, node: &str, comment_key: &str) -> ApiResult {
+    pub async fn resolve_comment(&self, node: &str, comment_key: &str) -> ApiResult {
         let args = (|| {
             Ok(
                 json!({ "nodeId": req(node, "node")?, "commentKey": req(comment_key, "comment-key")? }),
@@ -1587,7 +1587,7 @@ impl DingTalkBot {
     }
 
     /// 将已解决评论恢复为未解决（dws `doc comment restore`，`doc-comment/restore_comment`）。写操作。
-    pub async fn doc_comment_restore(&self, node: &str, comment_key: &str) -> ApiResult {
+    pub async fn restore_comment(&self, node: &str, comment_key: &str) -> ApiResult {
         let args = (|| {
             Ok(
                 json!({ "nodeId": req(node, "node")?, "commentKey": req(comment_key, "comment-key")? }),
@@ -1598,7 +1598,7 @@ impl DingTalkBot {
     }
 
     /// 创建一条表情回复（dws `doc comment react-reply`，`doc-comment/reply_comment` + emoji=true）。写操作。
-    pub async fn doc_comment_react_reply(
+    pub async fn react_comment(
         &self,
         node: &str,
         comment_key: &str,
@@ -1622,7 +1622,7 @@ impl DingTalkBot {
     /// 分页读取评论的直接子回复（dws `doc comment list-replies`，`doc-comment/list_replies`）。
     ///
     /// 校验响应：scope=DIRECT、complete 布尔、replyList 数组且每项有 commentKey/replyToCommentKey/isEmoji。只读。
-    pub async fn doc_comment_list_replies(&self, o: DocCommentListRepliesOptions) -> ApiResult {
+    pub async fn list_comment_replies(&self, o: DocCommentListRepliesOptions) -> ApiResult {
         let r = async {
             let node = req(&o.node, "node")?;
             let topic = req(&o.topic_id, "topic-id")?;
@@ -1693,7 +1693,7 @@ impl DingTalkBot {
     /// 聚合未解决评论、引用原文和块上下文（dws `doc +review`）。
     ///
     /// `doc-comment/list_comments`（resolveStatus=unresolved）+ `doc/list_document_blocks`（element）。只读。
-    pub async fn doc_review(&self, node: &str) -> ApiResult {
+    pub async fn review_comments(&self, node: &str) -> ApiResult {
         let r = async {
             let node = req(node, "node")?;
             let comments = self
@@ -1713,14 +1713,14 @@ impl DingTalkBot {
     }
 
     /// 手动保存当前文档版本快照（dws `doc +version-save` / `+history-save`，`save_doc_version`）。写操作。
-    pub async fn doc_version_save(&self, node: &str) -> ApiResult {
+    pub async fn save_version(&self, node: &str) -> ApiResult {
         let args = req(node, "node").map(|n| json!({ "nodeId": n }));
         self.doc_write("保存文档版本", P, "save_doc_version", args)
             .await
     }
 
     /// 分页列出文档历史版本（dws `doc +version-list` / `+history-list`，`list_doc_versions`）。只读，原始响应。
-    pub async fn doc_version_list(
+    pub async fn list_versions(
         &self,
         node: &str,
         limit: Option<i64>,
@@ -1741,7 +1741,7 @@ impl DingTalkBot {
     ///
     /// 翻页 `list_doc_versions` 确认版本存在 → `revert_doc_version` → `get_document_info` 读回，要求响应里有目标版本证据。
     /// 高风险写操作（dry_run 时只做预检）。
-    pub async fn doc_version_revert(&self, node: &str, version: i64) -> ApiResult {
+    pub async fn revert_version(&self, node: &str, version: i64) -> ApiResult {
         let r = async {
             let node = req(node, "node")?;
             let mut cursor = String::new();
@@ -1842,7 +1842,7 @@ impl DingTalkBot {
     }
 
     /// 浏览 MY / PUBLIC 文档模板（dws `doc +template-list`，`list_doc_templates`；maxResults / nextCursor 分页）。只读。
-    pub async fn doc_template_list(&self, o: DocTemplateListOptions) -> ApiResult {
+    pub async fn list_templates(&self, o: DocTemplateListOptions) -> ApiResult {
         let r = async {
             validate_auto_pagination(o.page_all, o.max_pages, o.max_items)?;
             let mut params = Map::new();
@@ -1873,7 +1873,7 @@ impl DingTalkBot {
     /// 按名称或关键词检索模板（dws `doc +template-search`，`search_doc_templates`）。
     ///
     /// 返回候选与 `selection.status`：resolved（全局唯一）/ not_found / selection_required。只读。
-    pub async fn doc_template_search(&self, o: DocTemplateSearchOptions) -> ApiResult {
+    pub async fn search_templates(&self, o: DocTemplateSearchOptions) -> ApiResult {
         let r = async {
             let q = req(&o.query, "query")?;
             let src = template_source(&o.source)?;
@@ -1920,7 +1920,7 @@ impl DingTalkBot {
     }
 
     /// 使用指定模板创建新文档（dws `doc +template-apply`，`apply_doc_template`）。`template_id` 必填。写操作。
-    pub async fn doc_template_apply(&self, o: DocTemplateApplyOptions) -> ApiResult {
+    pub async fn apply_template(&self, o: DocTemplateApplyOptions) -> ApiResult {
         let args = (|| {
             let id = req(&opt(&o.template_id), "template-id")?;
             let mut a = json!({ "templateId": id });
@@ -1940,7 +1940,7 @@ impl DingTalkBot {
     /// 用已选定的 templateId（或 `query` 唯一命中）创建文档（dws `doc +create-from-template`）。
     ///
     /// `query` 时 `search_doc_templates`（每页 2 条翻页）必须唯一命中，否则 `ok=false` 并带候选；再 `apply_doc_template`。写操作。
-    pub async fn doc_create_from_template(&self, o: DocTemplateApplyOptions) -> ApiResult {
+    pub async fn create_from_template(&self, o: DocTemplateApplyOptions) -> ApiResult {
         let r = async {
             let mut tid = opt(&o.template_id);
             let query = opt(&o.query);
@@ -2053,13 +2053,13 @@ impl DingTalkBot {
     }
 
     /// 读取文档当前封面 / 背景（dws `doc style get`，`get_document_style`）。只读，原始响应。
-    pub async fn doc_style_get(&self, node: &str) -> ApiResult {
+    pub async fn get_style(&self, node: &str) -> ApiResult {
         let args = req(node, "node").map(|n| json!({ "nodeId": n }));
         self.doc_read(P, "get_document_style", args).await
     }
 
     /// 幂等清除文档封面（dws `doc +resource-delete`，`update_document_style` cover clear）。高风险写操作。
-    pub async fn doc_resource_delete(&self, node: &str) -> ApiResult {
+    pub async fn delete_cover(&self, node: &str) -> ApiResult {
         let args =
             req(node, "node").map(|n| json!({ "nodeId": n, "cover": { "action": "clear" } }));
         self.doc_write("清除文档封面", P, "update_document_style", args)
@@ -2067,7 +2067,7 @@ impl DingTalkBot {
     }
 
     /// 设置文档 #RRGGBB 背景纯色（dws `doc +background-update`，`update_document_style` background set）。写操作。
-    pub async fn doc_background_update(&self, node: &str, color: &str) -> ApiResult {
+    pub async fn update_background(&self, node: &str, color: &str) -> ApiResult {
         let args = (|| {
             let node = req(node, "node")?;
             let c = color.trim();
@@ -2082,7 +2082,7 @@ impl DingTalkBot {
     }
 
     /// 清除文档背景色（dws `doc +background-delete`，`update_document_style` background clear）。写操作。
-    pub async fn doc_background_delete(&self, node: &str) -> ApiResult {
+    pub async fn delete_background(&self, node: &str) -> ApiResult {
         let args =
             req(node, "node").map(|n| json!({ "nodeId": n, "background": { "action": "clear" } }));
         self.doc_write("清除文档背景色", P, "update_document_style", args)
@@ -2119,7 +2119,7 @@ impl DingTalkBot {
     }
 
     /// 按姓名解析后批量授予文档权限（dws `doc +access-grant`，`add_permission`）。写操作。
-    pub async fn doc_access_grant(&self, o: DocAccessOptions) -> ApiResult {
+    pub async fn grant_access(&self, o: DocAccessOptions) -> ApiResult {
         let r = async {
             let node = req(&o.node, "node")?;
             let role = access_role(&o.role)?;
@@ -2151,7 +2151,7 @@ impl DingTalkBot {
     }
 
     /// 预检已有协作者后变更文档角色（dws `doc +access-change`，`list_permission` → `update_permission`）。写操作。
-    pub async fn doc_access_change(&self, o: DocAccessOptions) -> ApiResult {
+    pub async fn change_access(&self, o: DocAccessOptions) -> ApiResult {
         let r = async {
             let node = req(&o.node, "node")?;
             let role = access_role(&o.role)?;
@@ -2178,7 +2178,7 @@ impl DingTalkBot {
     }
 
     /// 预检并移除协作者的直接权限（dws `doc +access-revoke`，`list_permission` → `remove_permission`）。高风险写操作。
-    pub async fn doc_access_revoke(&self, o: DocAccessOptions) -> ApiResult {
+    pub async fn revoke_access(&self, o: DocAccessOptions) -> ApiResult {
         let r = async {
             let node = req(&o.node, "node")?;
             let users = self.doc_resolve_users(&o.to, false).await?;
@@ -2204,7 +2204,7 @@ impl DingTalkBot {
     /// 按姓名私信文档链接，不改变权限（dws `doc +share` / 兼容 `doc +share-doc`，`chat/send_personal_message`）。
     ///
     /// 先唯一解析全部姓名再逐人发 Markdown 消息；部分失败时 `ok=false`，`data` 带逐人 ledger。写操作。
-    pub async fn doc_share(
+    pub async fn share_doc(
         &self,
         to: &[String],
         url: &str,
@@ -2231,7 +2231,7 @@ impl DingTalkBot {
     ///
     /// `list_permission` 规划：缺权限 → `add_permission`，角色不足 → `update_permission`，角色无法识别则停止；
     /// 再逐人 `chat/send_personal_message`。写操作。
-    pub async fn doc_grant_and_share(&self, o: DocAccessOptions) -> ApiResult {
+    pub async fn grant_and_share(&self, o: DocAccessOptions) -> ApiResult {
         let r = async {
             let node = req(&o.node, "node")?;
             let url = req(&opt(&o.url), "url")?;
@@ -2375,7 +2375,7 @@ impl DingTalkBot {
     ///
     /// 本地生成块 UUID 与白板 ID → `insert_document_block`（JSONML hetu card）→ 回查 `list_document_blocks`
     /// 确认 `metadata.id` 落库（块暂不可见时 whiteboardId=null；回查本身失败则报错并带 blockId）。写操作。
-    pub async fn doc_whiteboard_insert(&self, o: DocWhiteboardInsertOptions) -> ApiResult {
+    pub async fn insert_whiteboard(&self, o: DocWhiteboardInsertOptions) -> ApiResult {
         let r = async {
             let node = req(&o.node, "node")?;
             let (reference, where_, parent) = (opt(&o.ref_block), opt(&o.where_), opt(&o.parent_block));
@@ -2439,7 +2439,7 @@ impl DingTalkBot {
             let mut out = json!({ "success": true, "result": { "blockId": block_uuid, "whiteboardId": wb } });
             if persisted.is_empty() {
                 out["warnings"] = json!([format!(
-                    "白板已插入但未验证到 whiteboardId 落库，可稍后回查: doc_block_list(node={node}, content_format=jsonml, block_id={block_uuid})"
+                    "白板已插入但未验证到 whiteboardId 落库，可稍后回查: doc().list_blocks(node={node}, content_format=jsonml, block_id={block_uuid})"
                 )]);
             }
             Ok(out)

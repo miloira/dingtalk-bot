@@ -92,7 +92,7 @@ fn contact(args: &Value) -> Value {
 #[tokio::test]
 async fn today_tomorrow_week_list_and_project() {
     let (b, c) = bot(|_, _| Ok(events_page(vec![ev("e1", "周会", "09:00", "10:00")])));
-    let r = b.calendar_smart_today().await;
+    let r = b.calendar().list_today_events().await;
     assert!(r.ok, "{r:?}");
     let a = call_of(&c, "list_calendar_events");
     assert_eq!(a["calendarId"], "primary");
@@ -108,8 +108,8 @@ async fn today_tomorrow_week_list_and_project() {
         json!({ "title": "周会", "eventId": "e1", "start": format!("{} 09:00", today()),
         "end": format!("{} 10:00", today()), "location": "A 会议室" })
     );
-    assert!(b.calendar_smart_tomorrow().await.ok);
-    let r = b.calendar_smart_week().await;
+    assert!(b.calendar().list_tomorrow_events().await.ok);
+    let r = b.calendar().list_week_events().await;
     assert!(r.ok);
     let a = c.lock().unwrap().last().unwrap().2.clone();
     assert_eq!(
@@ -131,7 +131,7 @@ async fn list_paginates_and_fails_closed() {
             json!({ "success": true, "result": { "events": [ev("e2", "b", "11:00", "12:00")], "hasMore": false } })
         })
     });
-    let r = b.calendar_smart_today().await;
+    let r = b.calendar().list_today_events().await;
     assert_eq!(r.data.unwrap()["count"], 2);
     assert_eq!(c.lock().unwrap()[1].2["cursor"], "c2");
 
@@ -139,13 +139,13 @@ async fn list_paginates_and_fails_closed() {
         Ok(json!({ "success": true, "result": { "events": [{ "id": "x" }], "hasMore": false } }))
     });
     assert_eq!(
-        b.calendar_smart_today().await.error_code.as_deref(),
+        b.calendar().list_today_events().await.error_code.as_deref(),
         Some("malformed_event_start")
     );
     let (b, _) =
         bot(|_, _| Ok(json!({ "success": true, "result": { "events": [], "hasMore": true } })));
     assert_eq!(
-        b.calendar_smart_today().await.error_code.as_deref(),
+        b.calendar().list_today_events().await.error_code.as_deref(),
         Some("missing_next_cursor")
     );
     // 终页唯一一个全 null 占位日程视为空列表
@@ -154,7 +154,7 @@ async fn list_paginates_and_fails_closed() {
             json!({ "success": true, "result": { "events": [{ "attendees": null, "categories": null, "meetingRooms": null, "reminders": null }], "hasMore": false } }),
         )
     });
-    assert_eq!(b.calendar_smart_today().await.data.unwrap()["count"], 0);
+    assert_eq!(b.calendar().list_today_events().await.data.unwrap()["count"], 0);
 }
 
 #[tokio::test]
@@ -165,7 +165,7 @@ async fn conflicts_free_slots_next_event() {
             ev("e2", "评审", "10:30", "12:00"),
         ]))
     });
-    let d = b.calendar_smart_conflicts(None).await.data.unwrap();
+    let d = b.calendar().find_conflicts(None).await.data.unwrap();
     assert_eq!(d["conflictCount"], 1);
     assert_eq!(
         d["conflicts"][0],
@@ -174,7 +174,7 @@ async fn conflicts_free_slots_next_event() {
     assert_eq!(d["date"], today());
 
     let d = b
-        .calendar_smart_free_slots(CalendarSmartFreeSlotsOptions::default())
+        .calendar().find_my_free_slots(CalendarSmartFreeSlotsOptions::default())
         .await
         .data
         .unwrap();
@@ -187,7 +187,7 @@ async fn conflicts_free_slots_next_event() {
         ])
     );
     assert!(
-        !b.calendar_smart_free_slots(CalendarSmartFreeSlotsOptions {
+        !b.calendar().find_my_free_slots(CalendarSmartFreeSlotsOptions {
             from: Some(18),
             to: Some(9),
             ..Default::default()
@@ -197,7 +197,7 @@ async fn conflicts_free_slots_next_event() {
     );
 
     let (b, c) = bot(|_, _| Ok(events_page(vec![])));
-    let d = b.calendar_smart_next_event().await.data.unwrap();
+    let d = b.calendar().get_next_event().await.data.unwrap();
     assert_eq!(d["message"], "近 7 天无日程");
     let a = call_of(&c, "list_calendar_events");
     assert_eq!(
@@ -227,7 +227,7 @@ async fn free_my_free_suggest_find_room() {
         })
     });
     let r = b
-        .calendar_smart_free(
+        .calendar().query_busy_by_name(
             "张三",
             "2026-03-10T14:00:00+08:00",
             "2026-03-10T18:00:00+08:00",
@@ -246,15 +246,15 @@ async fn free_my_free_suggest_find_room() {
     );
     assert_eq!(d["free"], false);
 
-    let r = b.calendar_smart_my_free(None, None).await;
+    let r = b.calendar().query_my_busy(None, None).await;
     assert_eq!(r.data.unwrap()["userId"], "me");
     assert!(
-        !b.calendar_smart_my_free(Some("2026-03-10"), None).await.ok,
+        !b.calendar().query_my_busy(Some("2026-03-10"), None).await.ok,
         "必须是 RFC3339"
     );
 
     let r = b
-        .calendar_smart_suggest_time(CalendarSmartSuggestTimeOptions {
+        .calendar().suggest_common_times_by_name(CalendarSmartSuggestTimeOptions {
             with: vec!["张三,李四".into()],
             start: "2026-03-10T09:00:00+08:00".into(),
             end: "2026-03-10T18:00:00+08:00".into(),
@@ -273,14 +273,14 @@ async fn free_my_free_suggest_find_room() {
     );
 
     let r = b
-        .calendar_smart_find_room("2026-03-10T14:00:00+08:00", "2026-03-10T15:00:00+08:00")
+        .calendar().find_available_rooms("2026-03-10T14:00:00+08:00", "2026-03-10T15:00:00+08:00")
         .await;
     assert_eq!(
         r.data.unwrap()["rooms"][0],
         json!({ "roomId": "R1", "name": "大会议室", "capacity": 12 })
     );
     assert!(
-        !b.calendar_smart_find_room("2026-03-10T15:00:00+08:00", "2026-03-10T14:00:00+08:00")
+        !b.calendar().find_available_rooms("2026-03-10T15:00:00+08:00", "2026-03-10T14:00:00+08:00")
             .await
             .ok
     );
@@ -312,7 +312,7 @@ async fn book_creates_invites_and_verifies() {
         end: "2026-03-10T15:00:00+08:00".into(),
         with: Some("张三, 李四".into()),
     };
-    let r = b.calendar_smart_book(o.clone()).await;
+    let r = b.calendar().book_event(o.clone()).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         call_of(&c, "create_calendar_event"),
@@ -341,7 +341,7 @@ async fn book_creates_invites_and_verifies() {
         "get_calendar_detail" => Err(DtError::api("event not found")),
         _ => Ok(json!({})),
     });
-    let r = b.calendar_smart_book(o.clone()).await;
+    let r = b.calendar().book_event(o.clone()).await;
     assert!(!r.ok);
     assert!(r.error.unwrap().contains("已回滚"));
     assert_eq!(
@@ -356,7 +356,7 @@ async fn book_creates_invites_and_verifies() {
             json!({})
         })
     });
-    let r = b.calendar_smart_book(o).await;
+    let r = b.calendar().book_event(o).await;
     assert!(r.dry_run);
     assert_eq!(r.data.unwrap()["inviteeCount"], 2);
     assert_eq!(
@@ -383,7 +383,7 @@ async fn cancel_reschedule_invite_respond() {
         _ => Ok(json!({ "success": true })),
     });
     let r = b
-        .calendar_smart_reschedule(
+        .calendar().reschedule_event(
             "ev1",
             "2026-03-10T15:00:00+08:00",
             "2026-03-10T16:00:00+08:00",
@@ -395,7 +395,7 @@ async fn cancel_reschedule_invite_respond() {
         json!({ "eventId": "ev1", "startDateTime": "2026-03-10T15:00:00+08:00", "endDateTime": "2026-03-10T16:00:00+08:00" })
     );
     let r = b
-        .calendar_smart_reschedule(
+        .calendar().reschedule_event(
             "ev1",
             "2026-03-10T17:00:00+08:00",
             "2026-03-10T18:00:00+08:00",
@@ -403,7 +403,7 @@ async fn cancel_reschedule_invite_respond() {
         .await;
     assert_eq!(r.error_code.as_deref(), Some("readback_time_mismatch"));
 
-    let r = b.calendar_smart_invite("ev1", "王五").await;
+    let r = b.calendar().invite_attendees("ev1", "王五").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         call_of(&c, "add_calendar_participant"),
@@ -412,20 +412,20 @@ async fn cancel_reschedule_invite_respond() {
     assert_eq!(r.data.unwrap()["invitedCount"], 1);
 
     // 删除后读回仍存在 → 失败
-    let r = b.calendar_smart_cancel_event("ev1").await;
+    let r = b.calendar().cancel_event("ev1").await;
     assert_eq!(r.error_code.as_deref(), Some("delete_readback_present"));
     assert_eq!(
         call_of(&c, "delete_calendar_event"),
         json!({ "eventId": "ev1" })
     );
 
-    let r = b.calendar_smart_respond_event("ev1", "Decline").await;
+    let r = b.calendar().reply_event_invitation("ev1", "Decline").await;
     assert!(r.ok);
     assert_eq!(
         call_of(&c, "respond"),
         json!({ "eventId": "ev1", "responseStatus": "declined" })
     );
-    assert!(!b.calendar_smart_respond_event("ev1", "maybe").await.ok);
+    assert!(!b.calendar().reply_event_invitation("ev1", "maybe").await.ok);
 
     let (b, c) = bot_dry(true, |_, _| {
         Ok(detail(
@@ -435,7 +435,7 @@ async fn cancel_reschedule_invite_respond() {
             "2026-03-10T16:00:00+08:00",
         ))
     });
-    let r = b.calendar_smart_cancel_event("ev1").await;
+    let r = b.calendar().cancel_event("ev1").await;
     assert!(r.ok && r.dry_run);
     assert_eq!(tools(&c), ["calendar/get_calendar_detail"]);
 }

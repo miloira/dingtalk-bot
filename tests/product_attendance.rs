@@ -93,7 +93,7 @@ async fn check_result_binds_and_paginates() {
         { "id": 2, "userId": "u2", "workDate": APR1 }
     ] }));
     let r = b
-        .attendance_check_result(CheckResultOptions {
+        .attendance().list_check_results(CheckResultOptions {
             users: s(&["u1", "u2"]),
             start: "2026-04-01".into(),
             end: "2026-04-30".into(),
@@ -127,7 +127,7 @@ async fn check_result_rejects_unbound_records_and_bad_input() {
         end: "2026-04-02".into(),
         ..Default::default()
     };
-    let r = b.attendance_check_result(o.clone()).await;
+    let r = b.attendance().list_check_results(o.clone()).await;
     assert_eq!(r.error_code.as_deref(), Some("request_identity_mismatch"));
     assert_eq!(only(&c).2["QueryCheckResultRequest"]["limit"], 100);
     c.lock().unwrap().clear();
@@ -153,7 +153,7 @@ async fn check_result_rejects_unbound_records_and_bad_input() {
             ..o.clone()
         },
     ] {
-        assert!(!b.attendance_check_result(bad).await.ok);
+        assert!(!b.attendance().list_check_results(bad).await.ok);
     }
     none(&c);
 }
@@ -163,7 +163,7 @@ async fn check_record_validates_time_range() {
     let (b, c) = fixed(json!({ "success": true, "result": [
         { "id": 5, "userId": "u1", "userCheckTime": APR1 + 2 * DAY } ] }));
     let r = b
-        .attendance_check_record(CheckRecordOptions {
+        .attendance().list_check_records(CheckRecordOptions {
             users: s(&["u1"]),
             start: "2026-04-01".into(),
             end: "2026-04-02".into(),
@@ -180,7 +180,7 @@ async fn check_record_validates_time_range() {
     let (b, _) = fixed(json!({ "success": true, "result": [
         { "id": 5, "userId": "u1", "userCheckTime": APR1 + DAY + 5 } ] }));
     let r = b
-        .attendance_check_record(CheckRecordOptions {
+        .attendance().list_check_records(CheckRecordOptions {
             users: s(&["u1"]),
             start: "2026-04-01".into(),
             end: "2026-04-02".into(),
@@ -203,7 +203,7 @@ async fn my_attendance_and_this_month() {
     let now = chrono::Utc::now().with_timezone(&chrono::FixedOffset::east_opt(8 * 3600).unwrap());
     let today = now.date_naive();
     let (b, c) = bot(|t, _| profile_or_records(t));
-    let r = b.attendance_my_attendance().await;
+    let r = b.attendance().get_my_attendance().await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         r.data.unwrap(),
@@ -228,7 +228,7 @@ async fn my_attendance_and_this_month() {
         );
     }
     c.lock().unwrap().clear();
-    let r = b.attendance_this_month().await;
+    let r = b.attendance().get_my_attendance_this_month().await;
     assert!(r.ok, "{r:?}");
     let first = today.with_day(1).unwrap();
     let next = if first.month() == 12 {
@@ -256,7 +256,7 @@ async fn my_attendance_requires_unique_identity() {
             unreachable!()
         }
     });
-    let r = b.attendance_my_attendance().await;
+    let r = b.attendance().get_my_attendance().await;
     assert!(!r.ok);
     assert!(r.error.unwrap().contains("userId"));
     assert_eq!(c.lock().unwrap().len(), 1);
@@ -268,14 +268,14 @@ async fn my_attendance_requires_unique_identity() {
             Ok(json!({ "success": true, "result": [{ "id": 1 }, { "id": 1 }] }))
         }
     });
-    let r = b.attendance_this_month().await;
+    let r = b.attendance().get_my_attendance_this_month().await;
     assert_eq!(r.error_code.as_deref(), Some("duplicate_item_identity"));
 }
 
 #[tokio::test]
 async fn get_record_uses_attendance_server() {
     let (b, c) = fixed(json!({ "success": true, "result": { "x": 1 } }));
-    let r = b.attendance_get_record("u1", "2026-04-01").await;
+    let r = b.attendance().get_record("u1", "2026-04-01").await;
     assert!(r.ok);
     assert_call(
         &c,
@@ -283,7 +283,7 @@ async fn get_record_uses_attendance_server() {
         "get_user_attendance_record",
         json!({ "userId": "u1", "workDate": APR1 }),
     );
-    assert!(!b.attendance_get_record("u1", "2026/04/01").await.ok);
+    assert!(!b.attendance().get_record("u1", "2026/04/01").await.ok);
     assert_eq!(c.lock().unwrap().len(), 1);
 }
 
@@ -299,7 +299,7 @@ async fn list_approve_maps_types_and_binds() {
         start: "2026-04-01".into(),
         end: "2026-04-03".into(),
     };
-    let r = b.attendance_list_approve(o.clone()).await;
+    let r = b.attendance().list_approvals(o.clone()).await;
     assert!(r.ok, "{r:?}");
     assert_call(
         &c,
@@ -311,14 +311,14 @@ async fn list_approve_maps_types_and_binds() {
     assert_eq!(r.data.unwrap()["approvals"][0]["id"], 3);
     c.lock().unwrap().clear();
     let dup = b
-        .attendance_list_approve(ListApproveOptions {
+        .attendance().list_approvals(ListApproveOptions {
             types: s(&["trip", "出差"]),
             ..o.clone()
         })
         .await;
     assert_eq!(dup.error.as_deref(), Some("审批类型不能重复"));
     assert!(
-        !b.attendance_list_approve(ListApproveOptions {
+        !b.attendance().list_approvals(ListApproveOptions {
             types: s(&["xx"]),
             ..o
         })
@@ -333,7 +333,7 @@ async fn list_approve_rejects_type_mismatch() {
     let (b, _) = fixed(json!({ "success": true, "result": [
         { "id": 3, "userId": "u1", "bizType": 4, "beginTime": APR1, "endTime": APR1 } ] }));
     let r = b
-        .attendance_list_approve(ListApproveOptions {
+        .attendance().list_approvals(ListApproveOptions {
             users: s(&["u1"]),
             types: s(&["leave"]),
             start: "2026-04-01".into(),
@@ -347,7 +347,7 @@ async fn list_approve_rejects_type_mismatch() {
 async fn approve_template_maps_and_validates() {
     let (b, c) = fixed(json!({ "success": true, "result": [
         { "processCode": " PROC-1 ", "approveType": "REPAIR_CHECK", "submitUrl": "https://x", "formName": "补卡" } ] }));
-    let r = b.attendance_get_approve_template("补卡").await;
+    let r = b.attendance().get_approval_template("补卡").await;
     assert!(r.ok, "{r:?}");
     assert_call(
         &c,
@@ -359,10 +359,10 @@ async fn approve_template_maps_and_validates() {
     assert_eq!(d["templates"][0]["processCode"], "PROC-1");
     assert_eq!(d["count"], 1);
 
-    let r = b.attendance_get_approve_template("leave").await;
+    let r = b.attendance().get_approval_template("leave").await;
     assert_eq!(r.error_code.as_deref(), Some("request_identity_mismatch"));
     assert_eq!(c.lock().unwrap()[1].2, json!({ "approveType": "LEAVE" }));
-    assert!(!b.attendance_get_approve_template("whatever").await.ok);
+    assert!(!b.attendance().get_approval_template("whatever").await.ok);
     assert_eq!(c.lock().unwrap().len(), 2);
 }
 
@@ -370,7 +370,7 @@ async fn approve_template_maps_and_validates() {
 async fn calculate_duration_builds_params() {
     let (b, c) = fixed(json!({ "success": true, "result": { "durationInDay": 1.5 } }));
     let r = b
-        .attendance_calculate_approve_duration(CalculateApproveDurationOptions {
+        .attendance().calculate_approval_duration(CalculateApproveDurationOptions {
             biz_type: 3,
             duration_mode: 2,
             start: "2026-04-01".into(),
@@ -454,12 +454,12 @@ async fn calculate_duration_validation() {
         },
     ];
     for o in cases {
-        let r = b.attendance_calculate_approve_duration(o.clone()).await;
+        let r = b.attendance().calculate_approval_duration(o.clone()).await;
         assert!(!r.ok, "{o:?}");
     }
     none(&c);
     // 空对象结果不能证明计算成功
-    let r = b.attendance_calculate_approve_duration(base).await;
+    let r = b.attendance().calculate_approval_duration(base).await;
     assert_eq!(r.error_code.as_deref(), Some("empty_result_object"));
 }
 
@@ -473,7 +473,7 @@ async fn companion_schedules_requires_valid_flag() {
         principal_users: s(&["u2"]),
         duration_unit: "DAY".into(),
     };
-    let r = b.attendance_check_companion_schedules(o.clone()).await;
+    let r = b.attendance().get_check_companion_schedules(o.clone()).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(r.data.unwrap()["value"]["valid"], false);
     assert_call(
@@ -484,7 +484,7 @@ async fn companion_schedules_requires_valid_flag() {
             "workDateList": [{ "startTimestampMs": APR1, "endTimestampMs": APR1 + DAY + 18 * 3_600_000 }] }),
     );
     let (b, c) = fixed(json!({ "success": true, "result": { "userIds": [] } }));
-    let r = b.attendance_check_companion_schedules(o.clone()).await;
+    let r = b.attendance().get_check_companion_schedules(o.clone()).await;
     assert_eq!(r.error_code.as_deref(), Some("invalid_business_result"));
     c.lock().unwrap().clear();
     for bad in [
@@ -501,7 +501,7 @@ async fn companion_schedules_requires_valid_flag() {
             ..o.clone()
         },
     ] {
-        assert!(!b.attendance_check_companion_schedules(bad).await.ok);
+        assert!(!b.attendance().get_check_companion_schedules(bad).await.ok);
     }
     none(&c);
 }
@@ -510,7 +510,7 @@ async fn companion_schedules_requires_valid_flag() {
 async fn complex_overtime_setting() {
     let (b, c) = fixed(json!({ "success": true, "result": [{ "interactMode": 3 }] }));
     let r = b
-        .attendance_get_complex_overtime_setting(&s(&["u1"]), Some("2026-04-01"))
+        .attendance().get_complex_overtime_setting(&s(&["u1"]), Some("2026-04-01"))
         .await;
     assert_eq!(r.data.unwrap(), json!({ "value": { "interactMode": 3 } }));
     assert_call(
@@ -524,7 +524,7 @@ async fn complex_overtime_setting() {
 #[tokio::test]
 async fn leave_types_and_duration() {
     let (b, c) = fixed(json!({ "success": true, "result": [] }));
-    assert!(b.attendance_leave_types_with_balance(Some("u1")).await.ok);
+    assert!(b.attendance().list_leave_types_with_balance(Some("u1")).await.ok);
     assert_call(
         &c,
         W,
@@ -533,7 +533,7 @@ async fn leave_types_and_duration() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .attendance_leave_duration(LeaveDurationOptions {
+        .attendance().calculate_leave_duration(LeaveDurationOptions {
             leave_code: "L1".into(),
             start: "2026-04-01 09:00".into(),
             end: "2026-04-01 上午".into(),
@@ -549,7 +549,7 @@ async fn leave_types_and_duration() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .attendance_leave_duration(LeaveDurationOptions {
+        .attendance().calculate_leave_duration(LeaveDurationOptions {
             leave_code: "L1".into(),
             start: "04-01".into(),
             end: "2026-04-01".into(),
@@ -574,7 +574,7 @@ async fn leave_check_surfaces_rejection() {
         user: Some("u1".into()),
         proc_inst_id: None,
     };
-    let r = b.attendance_leave_check(o.clone()).await;
+    let r = b.attendance().get_leave_check(o.clone()).await;
     assert!(!r.ok);
     assert_eq!(r.error.as_deref(), Some("时间冲突"));
     assert_call(
@@ -587,14 +587,14 @@ async fn leave_check_surfaces_rejection() {
     // MCP 层已把 success=false 变成错误时，去掉工具名前缀
     let (b, _) = bot(|_, _| Err(DtError::business("can_leave_check: 额度不足")));
     assert_eq!(
-        b.attendance_leave_check(o.clone()).await.error.as_deref(),
+        b.attendance().get_leave_check(o.clone()).await.error.as_deref(),
         Some("额度不足")
     );
     let (b, c) = fixed(json!({ "success": true, "result": true }));
-    assert!(b.attendance_leave_check(o.clone()).await.ok);
+    assert!(b.attendance().get_leave_check(o.clone()).await.ok);
     c.lock().unwrap().clear();
     let r = b
-        .attendance_leave_check(LeaveCheckOptions {
+        .attendance().get_leave_check(LeaveCheckOptions {
             duration_hour: None,
             ..o
         })
@@ -607,7 +607,7 @@ async fn leave_check_surfaces_rejection() {
 async fn supply_plans_and_check() {
     let (b, c) = fixed(json!({ "success": true, "result": { "plans": [] } }));
     assert!(
-        b.attendance_supply_plans("2026-04-01 04:00", Some("u1"))
+        b.attendance().list_supply_plans("2026-04-01 04:00", Some("u1"))
             .await
             .ok
     );
@@ -619,7 +619,7 @@ async fn supply_plans_and_check() {
     );
     c.lock().unwrap().clear();
     assert!(
-        !b.attendance_supply_plans("2026-04-01 04:00:00", None)
+        !b.attendance().list_supply_plans("2026-04-01 04:00:00", None)
             .await
             .ok
     );
@@ -628,7 +628,7 @@ async fn supply_plans_and_check() {
     let (b, c) = fixed(
         json!({ "success": true, "result": { "qualify": false, "title": "不可补卡", "desc": "超过期限" } }),
     );
-    let r = b.attendance_supply_check(APR1, None).await;
+    let r = b.attendance().get_supply_check(APR1, None).await;
     assert_eq!(r.error.as_deref(), Some("不可补卡: 超过期限"));
     assert_call(
         &c,
@@ -637,7 +637,7 @@ async fn supply_plans_and_check() {
         json!({ "supplyTimestampMs": APR1 }),
     );
     let (b, _) = fixed(json!({ "success": true, "result": { "qualify": true } }));
-    assert!(b.attendance_supply_check(APR1, Some("u1")).await.ok);
+    assert!(b.attendance().get_supply_check(APR1, Some("u1")).await.ok);
 }
 
 /* ---------------- 班次 / 排班 ---------------- */
@@ -646,7 +646,7 @@ async fn supply_plans_and_check() {
 async fn list_shifts_trims_users() {
     let (b, c) = fixed(json!({ "success": true, "result": [] }));
     let r = b
-        .attendance_list_shifts(ListShiftsOptions {
+        .attendance().list_shifts(ListShiftsOptions {
             users: s(&[" u1 ", "", "u2"]),
             start: "2026-04-01".into(),
             end: "2026-04-02".into(),
@@ -666,7 +666,7 @@ async fn get_schedule_binds_range() {
     let (b, c) = fixed(json!({ "success": true, "result": [
         { "id": 7, "userId": "u1", "workDate": APR1 + DAY + 1 } ] }));
     let r = b
-        .attendance_get_schedule(GetScheduleOptions {
+        .attendance().get_schedule(GetScheduleOptions {
             users: s(&["u1"]),
             start: "2026-04-01".into(),
             end: "2026-04-02".into(),
@@ -682,7 +682,7 @@ async fn get_schedule_binds_range() {
             "workDateBegin": APR1, "workDateEnd": APR1 + 2 * DAY - 1 } }),
     );
     let r = b
-        .attendance_get_schedule(GetScheduleOptions {
+        .attendance().get_schedule(GetScheduleOptions {
             users: s(&["u1"]),
             start: "2026-04-01".into(),
             end: "2026-04-01 12:00:00".into(),
@@ -695,7 +695,7 @@ async fn get_schedule_binds_range() {
 async fn import_schedule_normalizes_and_respects_dry_run() {
     let (b, c) = bot_dry(true, |_, _| unreachable!());
     let r = b
-        .attendance_import_schedule(
+        .attendance().import_schedule(
             12,
             &json!([{ "userId": "u1", "workDate": "2026-04-22", "classId": 3, "isRest": "N" }]),
         )
@@ -714,17 +714,17 @@ async fn import_schedule_normalizes_and_respects_dry_run() {
     none(&c);
     let (b, c) = fixed(json!({ "success": true, "result": true }));
     assert!(
-        b.attendance_import_schedule(1, &json!([{ "userId": "u1", "workDate": "2026-04-22 09:00:00", "classId": 3, "isRest": "Y" }]))
+        b.attendance().import_schedule(1, &json!([{ "userId": "u1", "workDate": "2026-04-22 09:00:00", "classId": 3, "isRest": "Y" }]))
             .await
             .ok
     );
     assert_eq!(only(&c).1, "generateTurnSchedule");
     c.lock().unwrap().clear();
     let r = b
-        .attendance_import_schedule(1, &json!([{ "userId": "u1", "workDate": "x" }]))
+        .attendance().import_schedule(1, &json!([{ "userId": "u1", "workDate": "x" }]))
         .await;
     assert!(r.error.unwrap().contains("classId"));
-    assert!(!b.attendance_import_schedule(1, &json!([])).await.ok);
+    assert!(!b.attendance().import_schedule(1, &json!([])).await.ok);
     none(&c);
 }
 
@@ -738,7 +738,7 @@ async fn search_class_projects_and_paginates() {
         { "classId": 12, "className": "晚班" } ] } }),
     );
     let r = b
-        .attendance_search_class(SearchClassOptions {
+        .attendance().search_classes(SearchClassOptions {
             query: Some("班".into()),
             filter_type: Some("MINE_OWN".into()),
             page: Some(1),
@@ -763,7 +763,7 @@ async fn search_class_projects_and_paginates() {
     assert_eq!(d["totalCount"], 3);
     c.lock().unwrap().clear();
     assert!(
-        !b.attendance_search_class(SearchClassOptions {
+        !b.attendance().search_classes(SearchClassOptions {
             limit: Some(201),
             ..Default::default()
         })
@@ -777,7 +777,7 @@ async fn search_class_projects_and_paginates() {
 async fn search_class_defaults_and_missing_items() {
     let (b, c) = fixed(json!({ "success": true, "result": { "totalCount": 0 } }));
     let r = b
-        .attendance_search_class(SearchClassOptions::default())
+        .attendance().search_classes(SearchClassOptions::default())
         .await;
     assert_eq!(r.error_code.as_deref(), Some("missing_collection"));
     assert_eq!(
@@ -790,15 +790,15 @@ async fn search_class_defaults_and_missing_items() {
 async fn get_class_binds_identity() {
     let (b, c) =
         fixed(json!({ "success": true, "result": { "shiftVO": { "id": 11, "name": "早班" } } }));
-    let r = b.attendance_get_class(11).await;
+    let r = b.attendance().get_class(11).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(r.data.unwrap()["value"]["shiftVO"]["name"], "早班");
     assert_call(&c, W, "get_class_detail", json!({ "classId": 11 }));
     assert_eq!(
-        b.attendance_get_class(12).await.error_code.as_deref(),
+        b.attendance().get_class(12).await.error_code.as_deref(),
         Some("object_identity_mismatch")
     );
-    assert!(!b.attendance_get_class(0).await.ok);
+    assert!(!b.attendance().get_class(0).await.ok);
     assert_eq!(c.lock().unwrap().len(), 2);
 }
 
@@ -806,7 +806,7 @@ async fn get_class_binds_identity() {
 async fn create_and_update_class() {
     let (b, c) = fixed(json!({ "success": true, "result": { "id": 99 } }));
     let r = b
-        .attendance_create_class(CreateClassOptions {
+        .attendance().create_class(CreateClassOptions {
             name: "早班".into(),
             owner: Some("u1".into()),
             class_vo: json!({ "sections": [{ "times": [
@@ -826,7 +826,7 @@ async fn create_and_update_class() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .attendance_create_class(CreateClassOptions {
+        .attendance().create_class(CreateClassOptions {
             name: "x".into(),
             owner: None,
             class_vo: json!({}),
@@ -836,7 +836,7 @@ async fn create_and_update_class() {
     none(&c);
 
     let r = b
-        .attendance_update_class(UpdateClassOptions {
+        .attendance().update_class(UpdateClassOptions {
             class_id: 99,
             name: Some("新名".into()),
             ..Default::default()
@@ -856,7 +856,7 @@ async fn create_and_update_class() {
 #[tokio::test]
 async fn adjustment_rules() {
     let (b, c) = fixed(json!({ "success": true, "result": { "id": 5, "name": "补卡规则" } }));
-    let r = b.attendance_get_adjustment_rule(5).await;
+    let r = b.attendance().get_adjustment_rule(5).await;
     assert_eq!(r.data.unwrap()["value"]["name"], "补卡规则");
     assert_call(
         &c,
@@ -870,7 +870,7 @@ async fn adjustment_rules() {
         { "entityVO": { "id": 5, "name": "补卡规则" } } ] } }),
     );
     let r = b
-        .attendance_search_adjustment_rule(RuleSearchOptions {
+        .attendance().search_adjustment_rules(RuleSearchOptions {
             query: Some("补".into()),
             ..Default::default()
         })
@@ -890,7 +890,7 @@ async fn adjustment_rules() {
 #[tokio::test]
 async fn overtime_rules() {
     let (b, c) = fixed(json!({ "success": true, "result": { "id": 8, "name": "加班" } }));
-    assert!(b.attendance_get_overtime_rule(8).await.ok);
+    assert!(b.attendance().get_overtime_rule(8).await.ok);
     assert_call(
         &c,
         W,
@@ -898,7 +898,7 @@ async fn overtime_rules() {
         json!({ "overtimeId": 8 }),
     );
     assert_eq!(
-        b.attendance_get_overtime_rule(9)
+        b.attendance().get_overtime_rule(9)
             .await
             .error_code
             .as_deref(),
@@ -910,7 +910,7 @@ async fn overtime_rules() {
         { "entityVO": { "overtimeId": 8, "ruleName": "加班" } }, { "id": 8 } ] } }),
     );
     let r = b
-        .attendance_search_overtime_rule(RuleSearchOptions {
+        .attendance().search_overtime_rules(RuleSearchOptions {
             page: Some(1),
             limit: Some(5),
             ..Default::default()
@@ -934,7 +934,7 @@ async fn search_group_defaults() {
         { "groupId": 100, "groupName": "研发", "type": "FIXED" } ] } }),
     );
     let r = b
-        .attendance_search_group(SearchGroupOptions::default())
+        .attendance().search_groups(SearchGroupOptions::default())
         .await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
@@ -950,7 +950,7 @@ async fn search_group_defaults() {
     );
     c.lock().unwrap().clear();
     let _ = b
-        .attendance_search_group(SearchGroupOptions {
+        .attendance().search_groups(SearchGroupOptions {
             query: Some("研".into()),
             group_type: Some("TURN".into()),
             query_ble: Some(true),
@@ -966,11 +966,11 @@ async fn search_group_defaults() {
 #[tokio::test]
 async fn get_group_and_filtered() {
     let (b, c) = fixed(json!({ "success": true, "result": { "id": 1 } }));
-    let r = b.attendance_get_group(1).await;
+    let r = b.attendance().get_group(1).await;
     assert_eq!(r.data.unwrap()["result"]["id"], 1);
     assert_call(&c, W, "get_group_detail", json!({ "groupId": 1 }));
     c.lock().unwrap().clear();
-    b.attendance_get_group_filtered(GetGroupFilteredOptions {
+    b.attendance().get_group_filtered(GetGroupFilteredOptions {
         group_id: 1,
         member: true,
         wifi: true,
@@ -990,7 +990,7 @@ async fn get_group_and_filtered() {
 async fn update_group_members() {
     let (b, c) = fixed(json!({ "success": true, "result": true }));
     let r = b
-        .attendance_update_group_members(UpdateGroupMembersOptions {
+        .attendance().update_group_members(UpdateGroupMembersOptions {
             group_id: 1,
             add_users: s(&["u1"]),
             remove_depts: s(&["-1"]),
@@ -1006,7 +1006,7 @@ async fn update_group_members() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .attendance_update_group_members(UpdateGroupMembersOptions {
+        .attendance().update_group_members(UpdateGroupMembersOptions {
             group_id: 1,
             ..Default::default()
         })
@@ -1019,7 +1019,7 @@ async fn update_group_members() {
 async fn create_and_update_group() {
     let (b, c) = fixed(json!({ "success": true, "result": { "groupId": 5 } }));
     let r = b
-        .attendance_create_group(CreateGroupOptions {
+        .attendance().create_group(CreateGroupOptions {
             name: "研发".into(),
             group_type: "FIXED".into(),
             owner: None,
@@ -1043,7 +1043,7 @@ async fn create_and_update_group() {
         json!({ "workDayClassList": [1] }),
     ] {
         let r = b
-            .attendance_create_group(CreateGroupOptions {
+            .attendance().create_group(CreateGroupOptions {
                 name: "x".into(),
                 group_type: "FIXED".into(),
                 owner: None,
@@ -1053,7 +1053,7 @@ async fn create_and_update_group() {
         assert!(!r.ok);
     }
     assert!(
-        !b.attendance_create_group(CreateGroupOptions {
+        !b.attendance().create_group(CreateGroupOptions {
             name: "x".into(),
             group_type: "OTHER".into(),
             ..Default::default()
@@ -1064,7 +1064,7 @@ async fn create_and_update_group() {
     none(&c);
 
     let r = b
-        .attendance_update_group(UpdateGroupOptions {
+        .attendance().update_group(UpdateGroupOptions {
             group_id: 5,
             enable_outside_check: Some(true),
             class_ids: Some(vec![json!(11), json!(12)]),
@@ -1080,7 +1080,7 @@ async fn create_and_update_group() {
     );
     c.lock().unwrap().clear();
     assert!(
-        !b.attendance_update_group(UpdateGroupOptions {
+        !b.attendance().update_group(UpdateGroupOptions {
             group_id: 5,
             ..Default::default()
         })
@@ -1095,7 +1095,7 @@ async fn create_and_update_group() {
 #[tokio::test]
 async fn summary_and_rules() {
     let (b, c) = fixed(json!({ "success": true, "result": { "workDays": 20 } }));
-    let r = b.attendance_get_summary("u1", "2026-04-01", "month").await;
+    let r = b.attendance().get_summary("u1", "2026-04-01", "month").await;
     assert_eq!(r.data.unwrap(), json!({ "value": { "workDays": 20 } }));
     assert_call(
         &c,
@@ -1105,13 +1105,13 @@ async fn summary_and_rules() {
     );
     c.lock().unwrap().clear();
     assert!(
-        !b.attendance_get_summary("u1", "2026-04-01", "year")
+        !b.attendance().get_summary("u1", "2026-04-01", "year")
             .await
             .ok
     );
     none(&c);
 
-    let r = b.attendance_get_rules("2026-03-14").await;
+    let r = b.attendance().get_rules("2026-03-14").await;
     assert!(r.ok);
     assert_call(
         &c,
@@ -1126,7 +1126,7 @@ async fn self_setting_get_validates_scene() {
     let (b, c) = fixed(
         json!({ "success": true, "result": { "userId": "u1", "fastCheckLateNeedConfirm": true } }),
     );
-    let r = b.attendance_get_self_setting("fastCheck", "u1").await;
+    let r = b.attendance().get_self_setting("fastCheck", "u1").await;
     assert!(r.ok, "{r:?}");
     assert_call(
         &c,
@@ -1135,14 +1135,14 @@ async fn self_setting_get_validates_scene() {
         json!({ "RuleMcpQuerySelfSettingRequest": { "settingScene": "fastCheck", "userId": "u1" } }),
     );
     assert_eq!(
-        b.attendance_get_self_setting("lackRemind", "u1")
+        b.attendance().get_self_setting("lackRemind", "u1")
             .await
             .error_code
             .as_deref(),
         Some("setting_scene_mismatch")
     );
     assert_eq!(
-        b.attendance_get_self_setting("fastCheck", "u2")
+        b.attendance().get_self_setting("fastCheck", "u2")
             .await
             .error_code
             .as_deref(),
@@ -1151,7 +1151,7 @@ async fn self_setting_get_validates_scene() {
     let (b, _) =
         fixed(json!({ "success": true, "result": { "userId": "u1", "checkResultMsg": 1.5 } }));
     assert_eq!(
-        b.attendance_get_self_setting("checkResultNotify", "u1")
+        b.attendance().get_self_setting("checkResultNotify", "u1")
             .await
             .error_code
             .as_deref(),
@@ -1163,7 +1163,7 @@ async fn self_setting_get_validates_scene() {
 async fn self_setting_save() {
     let (b, c) = fixed(json!({ "success": true, "result": true }));
     let r = b
-        .attendance_save_self_setting(SaveSelfSettingOptions {
+        .attendance().save_self_setting(SaveSelfSettingOptions {
             setting_scene: "fastCheck".into(),
             user: "u1".into(),
             onduty_check_type: Some(3),
@@ -1181,7 +1181,7 @@ async fn self_setting_save() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .attendance_save_self_setting(SaveSelfSettingOptions {
+        .attendance().save_self_setting(SaveSelfSettingOptions {
             setting_scene: "fastCheck".into(),
             user: "u1".into(),
             check_result_msg: Some(1),
@@ -1190,7 +1190,7 @@ async fn self_setting_save() {
         .await;
     assert!(r.error.unwrap().contains("--check-result-msg"));
     let r = b
-        .attendance_save_self_setting(SaveSelfSettingOptions {
+        .attendance().save_self_setting(SaveSelfSettingOptions {
             setting_scene: "lackRemind".into(),
             user: "u1".into(),
             ..Default::default()
@@ -1204,7 +1204,7 @@ async fn self_setting_save() {
 async fn global_setting_get_and_save() {
     let (b, c) = fixed(json!({ "success": true, "result": { "fastCheckCorp": true } }));
     assert!(
-        b.attendance_get_global_setting("fastCheck", "全公司")
+        b.attendance().get_global_setting("fastCheck", "全公司")
             .await
             .ok
     );
@@ -1216,14 +1216,14 @@ async fn global_setting_get_and_save() {
     );
     c.lock().unwrap().clear();
     assert!(
-        !b.attendance_get_global_setting("fastCheck", "部门")
+        !b.attendance().get_global_setting("fastCheck", "部门")
             .await
             .ok
     );
     none(&c);
 
     let r = b
-        .attendance_save_global_setting(SaveGlobalSettingOptions {
+        .attendance().save_global_setting(SaveGlobalSettingOptions {
             setting_scene: "bossAttendStatNotify".into(),
             scope: "所有人".into(),
             boss_daily_report_type: Some(1),
@@ -1241,7 +1241,7 @@ async fn global_setting_get_and_save() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .attendance_save_global_setting(SaveGlobalSettingOptions {
+        .attendance().save_global_setting(SaveGlobalSettingOptions {
             setting_scene: "fastCheck".into(),
             scope: "所有人".into(),
             lack_remind_corp: Some(true),
@@ -1257,12 +1257,12 @@ async fn global_setting_get_and_save() {
 #[tokio::test]
 async fn report_queries() {
     let (b, c) = fixed(json!({ "success": true, "result": { "columns": [] } }));
-    assert!(b.attendance_list_report_columns().await.ok);
+    assert!(b.attendance().list_report_columns().await.ok);
     assert_call(&c, W, "get_report_columns", json!({}));
     c.lock().unwrap().clear();
 
     let r = b
-        .attendance_query_report_data(QueryReportDataOptions {
+        .attendance().query_report_data(QueryReportDataOptions {
             users: s(&["u1"]),
             columns: s(&["1", " 2 "]),
             start: "2026-04-01 00:00:00".into(),
@@ -1279,7 +1279,7 @@ async fn report_queries() {
     );
     c.lock().unwrap().clear();
     assert!(
-        !b.attendance_query_report_data(QueryReportDataOptions {
+        !b.attendance().query_report_data(QueryReportDataOptions {
             users: s(&["u1"]),
             columns: s(&["abc"]),
             start: "2026-04-01 00:00:00".into(),
@@ -1291,7 +1291,7 @@ async fn report_queries() {
     none(&c);
 
     let r = b
-        .attendance_query_report_leave(QueryReportLeaveOptions {
+        .attendance().query_report_leave(QueryReportLeaveOptions {
             users: s(&["u1"]),
             leave_names: vec![],
             start: "2026-04-01 00:00:00".into(),
@@ -1314,7 +1314,7 @@ async fn report_queries() {
 async fn leave_types_list_requires_codes() {
     let (b, c) =
         fixed(json!({ "success": true, "result": [{ "leaveCode": "a", "leaveName": "年假" }] }));
-    let r = b.attendance_list_leave_types().await;
+    let r = b.attendance().list_leave_types().await;
     assert_eq!(r.data.unwrap()["leaveTypes"][0]["leaveName"], "年假");
     assert_call(
         &c,
@@ -1325,7 +1325,7 @@ async fn leave_types_list_requires_codes() {
     let (b, _) =
         fixed(json!({ "success": true, "result": [{ "leaveCode": "a" }, { "leaveCode": "a" }] }));
     assert_eq!(
-        b.attendance_list_leave_types().await.error_code.as_deref(),
+        b.attendance().list_leave_types().await.error_code.as_deref(),
         Some("duplicate_item_identity")
     );
 }
@@ -1334,7 +1334,7 @@ async fn leave_types_list_requires_codes() {
 async fn leave_balance_and_records() {
     let (b, c) = fixed(json!({ "success": true, "result": [{ "x": 1 }] }));
     assert!(
-        b.attendance_get_leave_balance(&s(&["u1"]), Some("L1"))
+        b.attendance().get_leave_balance(&s(&["u1"]), Some("L1"))
             .await
             .ok
     );
@@ -1346,7 +1346,7 @@ async fn leave_balance_and_records() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .attendance_get_leave_records(GetLeaveRecordsOptions {
+        .attendance().list_leave_records(GetLeaveRecordsOptions {
             user: "u1".into(),
             leave_code: None,
             start: "2026-04-01".into(),
@@ -1366,7 +1366,7 @@ async fn leave_balance_and_records() {
 async fn update_leave_type_and_balance() {
     let (b, c) = fixed(json!({ "success": true, "result": true }));
     let r = b
-        .attendance_update_leave_type(UpdateLeaveTypeOptions {
+        .attendance().update_leave_type(UpdateLeaveTypeOptions {
             leave_code: "L1".into(),
             unit: Some("hour".into()),
             per_hours: Some(0),
@@ -1399,12 +1399,12 @@ async fn update_leave_type_and_balance() {
             ..Default::default()
         },
     ] {
-        assert!(!b.attendance_update_leave_type(o).await.ok);
+        assert!(!b.attendance().update_leave_type(o).await.ok);
     }
     none(&c);
 
     let r = b
-        .attendance_save_leave_balance(SaveLeaveBalanceOptions {
+        .attendance().save_leave_balance(SaveLeaveBalanceOptions {
             target: "u1".into(),
             leave_code: "L1".into(),
             num: 7.5,
@@ -1435,7 +1435,7 @@ async fn checkin_record() {
         start: "2026-04-01 00:00:00".into(),
         end: "2026-04-08 00:00:00".into(),
     };
-    let r = b.attendance_get_checkin_record(o.clone()).await;
+    let r = b.attendance().list_checkin_records(o.clone()).await;
     assert_eq!(r.data.unwrap()["count"], 1);
     assert_call(
         &c,
@@ -1446,7 +1446,7 @@ async fn checkin_record() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .attendance_get_checkin_record(GetCheckinRecordOptions {
+        .attendance().list_checkin_records(GetCheckinRecordOptions {
             end: "2026-04-08 00:00:01".into(),
             ..o
         })
@@ -1459,7 +1459,7 @@ async fn checkin_record() {
 async fn boss_check_prefers_result_id() {
     let (b, c) = fixed(json!({ "success": true, "result": true }));
     let r = b
-        .attendance_boss_check(BossCheckOptions {
+        .attendance().correct_check_record(BossCheckOptions {
             plan_id: Some("p1".into()),
             result_id: Some("r1".into()),
             time: Some("2026-04-21 08:30".into()),
@@ -1478,12 +1478,12 @@ async fn boss_check_prefers_result_id() {
     );
     c.lock().unwrap().clear();
     assert!(
-        !b.attendance_boss_check(BossCheckOptions::default())
+        !b.attendance().correct_check_record(BossCheckOptions::default())
             .await
             .ok
     );
     assert!(
-        !b.attendance_boss_check(BossCheckOptions {
+        !b.attendance().correct_check_record(BossCheckOptions {
             plan_id: Some("p1".into()),
             result: Some("Bad".into()),
             ..Default::default()

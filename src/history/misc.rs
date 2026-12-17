@@ -14,7 +14,7 @@ use crate::dingtalk::{chat, DtError, DtResult};
 /// (会话 ID, 名称, 类型, 最近消息毫秒)
 type ConvRow = (String, String, String, i64);
 
-/// `flag_list` 选项（对应 `chat +flag-list`）。
+/// `list_flagged_messages` 选项（对应 `chat +flag-list`）。
 #[derive(Debug, Clone, Default)]
 pub struct FlagListOptions {
     /// 1-30（默认 20）
@@ -31,7 +31,7 @@ pub struct FlagListOptions {
     pub with_threads: bool,
 }
 
-/// `thread_replies` 选项（对应 `chat +thread-replies`）。`message_id` 与 `group + thread_id` 二选一。
+/// `list_thread_replies` 选项（对应 `chat +thread-replies`）。`message_id` 与 `group + thread_id` 二选一。
 #[derive(Debug, Clone, Default)]
 pub struct ThreadRepliesOptions {
     /// 话题主消息 openMessageId
@@ -63,7 +63,7 @@ pub struct MgetOptions {
     pub download: DownloadTo,
 }
 
-/// `recent_conversations` 选项（对应 `chat +recent-conversations`）。
+/// `list_recent_conversations` 选项（对应 `chat +recent-conversations`）。
 #[derive(Debug, Clone, Default)]
 pub struct RecentConversationsOptions {
     /// 开始时间（含），省略为 end 前 24 小时
@@ -103,7 +103,7 @@ impl DingTalkBot {
     /* ---------------- 收藏 ---------------- */
 
     /// 我的收藏（`im/list_message_favorites`），支持自动翻页、消息详情 / reaction / 话题补查。
-    pub async fn flag_list(&self, o: FlagListOptions) -> ApiResult {
+    pub async fn list_flagged_messages(&self, o: FlagListOptions) -> ApiResult {
         match self.flag_list_inner(o).await {
             Ok(r) => r,
             Err(e) => super::fail(e, "im/list_message_favorites"),
@@ -350,7 +350,7 @@ impl DingTalkBot {
     /* ---------------- 话题回复 ---------------- */
 
     /// 话题回复（`chat/list_topic_replies`），支持自动翻页、正序、reaction 补查、资源下载。
-    pub async fn thread_replies(&self, o: ThreadRepliesOptions) -> ApiResult {
+    pub async fn list_thread_replies(&self, o: ThreadRepliesOptions) -> ApiResult {
         match self.thread_replies_inner(o).await {
             Ok(r) => r,
             Err(e) => super::fail(e, "chat/list_topic_replies"),
@@ -746,7 +746,7 @@ impl DingTalkBot {
     /* ---------------- 最近会话 ---------------- */
 
     /// 时间窗内有新消息的会话（`chat/search_messages_by_time_range`，自动翻页并按会话聚合）。默认最近 24 小时。
-    pub async fn recent_conversations(&self, o: RecentConversationsOptions) -> ApiResult {
+    pub async fn list_recent_conversations(&self, o: RecentConversationsOptions) -> ApiResult {
         match self.recent_inner(o).await {
             Ok(r) => r,
             Err(e) => super::fail(e, "chat/search_messages_by_time_range"),

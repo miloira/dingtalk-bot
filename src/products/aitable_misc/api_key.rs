@@ -8,7 +8,7 @@
 use serde_json::{json, Value};
 
 use super::common::*;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{DtError, ErrorKind};
 use crate::products::oa::common::verr;
 
@@ -200,13 +200,13 @@ fn base_arg(base_id: &str) -> Result<String, DtError> {
     }
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 为 Base 创建 SQL Sheet API Key（dws `aitable supabase api-key create`，旧路径 `aitable api-key create`）。
     ///
     /// 要求 Base 管理权限（MANAGER）。完整凭据 `apiKey` 仅在创建成功时返回一次；已有有效凭据时创建失败
-    /// （`SQL_SHEET_API_KEY_ALREADY_EXISTS`）。结果未知时先用 [`Self::aitable_api_key_list`] 核对，不要自动重试。
+    /// （`SQL_SHEET_API_KEY_ALREADY_EXISTS`）。结果未知时先用 [`Self::list_api_keys`] 核对，不要自动重试。
     /// 成功 `data = {keyId, status:"ACTIVE", createdAt, apiKey}`。
-    pub async fn aitable_api_key_create(&self, base_id: &str) -> ApiResult {
+    pub async fn create_api_key(&self, base_id: &str) -> ApiResult {
         let base = match base_arg(base_id) {
             Ok(b) => b,
             Err(e) => return fail_at(MAIN, CREATE, &e),
@@ -227,7 +227,7 @@ impl DingTalkBot {
     ///
     /// 要求 MANAGER 权限；返回 0 或 1 个凭据的元数据 `data = {keys:[{keyId, status, createdAt, createdBy?:{userId, corpId}}]}`，
     /// 不返回完整凭据。
-    pub async fn aitable_api_key_list(&self, base_id: &str) -> ApiResult {
+    pub async fn list_api_keys(&self, base_id: &str) -> ApiResult {
         let base = match base_arg(base_id) {
             Ok(b) => b,
             Err(e) => return fail_at(MAIN, LIST, &e),
@@ -250,7 +250,7 @@ impl DingTalkBot {
     ///
     /// `key_id` 必须是同一 Base 创建或查询返回的小写规范 UUID；不存在或已撤销时同样成功。
     /// 成功 `data = {keyId, revoked:true}`。
-    pub async fn aitable_api_key_revoke(&self, base_id: &str, key_id: &str) -> ApiResult {
+    pub async fn revoke_api_key(&self, base_id: &str, key_id: &str) -> ApiResult {
         let prepared = (|| {
             let base = base_arg(base_id)?;
             let key = key_id.trim();

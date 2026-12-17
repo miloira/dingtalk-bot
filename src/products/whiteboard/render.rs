@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::core::{self, Obj, SERVER};
 use super::text::DEFAULT_LINE_HEIGHT;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::auth::atomic_write;
 use crate::dingtalk::files::safe_input_path;
 use crate::dingtalk::{DtError, DtResult};
@@ -1176,7 +1176,7 @@ fn jnum(v: f64) -> Value {
     }
 }
 
-impl DingTalkBot {
+impl crate::products::WhiteboardApi<'_> {
     fn wb_render_source(&self, raw: &str) -> DtResult<String> {
         let raw = raw.trim();
         if raw.is_empty() {
@@ -1210,9 +1210,9 @@ impl DingTalkBot {
     /// `{artifactPath, mimeType, sourceDigest, rendererVersion, fidelity, nodeCount, renderedCount, exactCount,
     /// approximateCount, placeholderCount, svgBytes, bounds, warnings, warningCodes, remoteReads:false,
     /// nextAction:"await_user_confirmation", confirmationInstruction, disclaimer}`。
-    /// `sourceDigest` 可传给 [`Self::whiteboard_create_with_content`] 的 `expected_source_digest`；
+    /// `sourceDigest` 可传给 [`Self::create_board`] 的 `expected_source_digest`；
     /// 向用户展示 SVG 并获明确确认之前不要创建白板。
-    pub async fn whiteboard_render(&self, o: WhiteboardRenderOptions) -> ApiResult {
+    pub async fn render_svg(&self, o: WhiteboardRenderOptions) -> ApiResult {
         let r = (|| {
             if self.options().dry_run {
                 return Err(verr("whiteboard render 不支持 dry_run；未写入文件"));

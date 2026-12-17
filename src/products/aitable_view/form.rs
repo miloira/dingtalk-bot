@@ -13,7 +13,7 @@ use crate::bot::{ApiResult, DingTalkBot};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{post_write, rerr, verr};
 
-/// `aitable_form_create` 选项（`aitable form create`）。
+/// `create_form` 选项（`aitable form create`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFormCreateOptions {
     /// Base ID（必填）
@@ -30,7 +30,7 @@ pub struct AitableFormCreateOptions {
     pub submit_message: Option<String>,
 }
 
-/// `aitable_form_update` 选项（`+form-update` / `aitable form update`）。
+/// `update_form` 选项（`+form-update` / `aitable form update`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFormUpdateOptions {
     /// Base ID（必填）
@@ -184,9 +184,9 @@ async fn verify_form_field_exists(bot: &DingTalkBot, args: &Value) -> DtResult<(
     Ok(())
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 列出数据表下的表单视图（dws `aitable +form-list`）：返回 `{count, forms:[{viewId, viewName, viewType}]}`。
-    pub async fn aitable_form_list(&self, base_id: &str, table_id: &str) -> ApiResult {
+    pub async fn list_forms(&self, base_id: &str, table_id: &str) -> ApiResult {
         let args = match table_args(base_id, table_id) {
             Ok(a) => a,
             Err(e) => return fail_at(HELPER, "list_form_views", &e),
@@ -199,7 +199,7 @@ impl DingTalkBot {
     }
 
     /// 列出表单视图原始响应（dws `aitable form list`）：含 title、createdAt、shareFormUuid、shareFormUrl 等。
-    pub async fn aitable_form_list_raw(&self, base_id: &str, table_id: &str) -> ApiResult {
+    pub async fn list_forms_raw(&self, base_id: &str, table_id: &str) -> ApiResult {
         match table_args(base_id, table_id) {
             Ok(a) => self.read(HELPER, "list_form_views", a).await,
             Err(e) => fail_at(HELPER, "list_form_views", &e),
@@ -207,7 +207,7 @@ impl DingTalkBot {
     }
 
     /// 创建表单视图（dws `aitable form create`）：表单专用接口 create_form_view。
-    pub async fn aitable_form_create(&self, o: AitableFormCreateOptions) -> ApiResult {
+    pub async fn create_form(&self, o: AitableFormCreateOptions) -> ApiResult {
         let args = (|| {
             let mut a = table_args(&o.base_id, &o.table_id)?;
             a["name"] = json!(need(&o.name, "name")?);
@@ -226,7 +226,7 @@ impl DingTalkBot {
     }
 
     /// 获取单个表单视图（dws `aitable form get`）：拉 list_form_views 后按 viewId 精确筛出单条，data 即该表单对象。
-    pub async fn aitable_form_get(
+    pub async fn get_form(
         &self,
         base_id: &str,
         table_id: &str,
@@ -248,7 +248,7 @@ impl DingTalkBot {
                 rerr(
                     "form_not_found",
                     format!(
-                        "form view {id} not found in table（用 aitable_form_list 查看可用 viewId 列表）"
+                        "form view {id} not found in table（用 aitable().list_forms 查看可用 viewId 列表）"
                     ),
                 )
             })
@@ -256,7 +256,7 @@ impl DingTalkBot {
     }
 
     /// 删除表单视图（dws `aitable +form-delete` / `aitable form delete`，不可逆）。
-    pub async fn aitable_form_delete(
+    pub async fn delete_form(
         &self,
         base_id: &str,
         table_id: &str,
@@ -269,7 +269,7 @@ impl DingTalkBot {
     /// 更新表单标题 / 描述（dws `aitable +form-update` / `aitable form update`）。
     ///
     /// title 与 name 等价（title 优先），title 与 description 至少一项非空。
-    pub async fn aitable_form_update(&self, o: AitableFormUpdateOptions) -> ApiResult {
+    pub async fn update_form(&self, o: AitableFormUpdateOptions) -> ApiResult {
         let args = (|| {
             let mut a = form_args(&o.base_id, &o.table_id, &o.view_id)?;
             let title = [&o.title, &o.name]
@@ -296,7 +296,7 @@ impl DingTalkBot {
     /// 列出表单当前可见字段及配置（dws `aitable +form-field-list` / `aitable form field list`）。
     ///
     /// hidden=true 的字段不会出现；displayConditionStatus=available 时条件 null/缺失表示无条件。
-    pub async fn aitable_form_field_list(
+    pub async fn list_form_fields(
         &self,
         base_id: &str,
         table_id: &str,
@@ -309,7 +309,7 @@ impl DingTalkBot {
     }
 
     /// 切换表单字段隐藏 / 显示（dws `aitable +form-field-hide` / `aitable form field hide`）。
-    pub async fn aitable_form_field_hide(
+    pub async fn hide_form_field(
         &self,
         base_id: &str,
         table_id: &str,
@@ -333,7 +333,7 @@ impl DingTalkBot {
     /// 向已分享表单提交一条记录（dws `aitable form submit`）。
     ///
     /// `value` 是以 fieldId 为键的非空 JSON 对象字符串（原样作为字符串发送）。
-    pub async fn aitable_form_submit(
+    pub async fn submit_form(
         &self,
         base_id: &str,
         table_id: &str,
@@ -355,7 +355,7 @@ impl DingTalkBot {
     /// 创建表单并按新 viewId 核对名称（dws `aitable +form-create`）。
     ///
     /// 结果为 `aitable.composite.v1`：`result.form`、`result.visibleFields`，并保留回执里的 url/links。
-    pub async fn aitable_form_create_verified(
+    pub async fn create_form_verified(
         &self,
         base_id: &str,
         table_id: &str,
@@ -366,7 +366,7 @@ impl DingTalkBot {
     }
 
     /// 按准确 viewId 获取表单及可见题目（dws `aitable +form-get`）。
-    pub async fn aitable_form_get_verified(
+    pub async fn get_form_verified(
         &self,
         base_id: &str,
         table_id: &str,
@@ -377,7 +377,7 @@ impl DingTalkBot {
     }
 
     /// 只从表单隐藏题目并核对表字段仍存在、题目已不可见（dws `aitable +form-questions-remove`，不删除整列）。
-    pub async fn aitable_form_questions_remove(
+    pub async fn remove_form_questions(
         &self,
         base_id: &str,
         table_id: &str,

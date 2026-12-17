@@ -6,7 +6,7 @@
 use serde_json::{json, Value};
 
 use super::common::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::verr;
 
@@ -14,7 +14,7 @@ const TOOL: &str = "otable_ask";
 const MAX_QUESTION: usize = 500;
 const MAX_TABLES: usize = 6;
 
-/// `aitable_ask` 的参数（dws `aitable ask`）。
+/// `ask_question` 的参数（dws `aitable ask`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableAskOptions {
     /// AI 表格 Base ID（必填，dws `--database` / `-d`）
@@ -139,7 +139,7 @@ fn validate(data: &Value) -> Result<(), String> {
     Ok(())
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 用自然语言向 AI 表格提问统计类问题（dws `aitable ask`）。
     ///
     /// 服务端生成并执行只读 SQL、做数据体检，返回 `{status, askId, understanding, assumptions, claims,
@@ -149,7 +149,7 @@ impl DingTalkBot {
     ///
     /// 工具 `otable_ask` 先调主服务 `aitable`，报“工具不存在”时改调 `aitable-helper`（dws 由能力发现选路）。
     /// 计数、去重、占比、排名、按周/月汇总等需要算出数字的问题用它；逐条记录用 record query，已有 SQL 用 psql。
-    pub async fn aitable_ask(&self, o: AitableAskOptions) -> ApiResult {
+    pub async fn ask_question(&self, o: AitableAskOptions) -> ApiResult {
         let args = match build_args(&o) {
             Ok(a) => a,
             Err(e) => return fail_at(MAIN, TOOL, &e),

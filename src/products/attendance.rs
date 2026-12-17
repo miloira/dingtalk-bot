@@ -15,7 +15,7 @@
 //! - 详情类命令：`{value: {...}}`；
 //! - dws 直接透传的命令：工具原始返回。
 //!
-//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::HashSet;
 
@@ -46,7 +46,7 @@ const SETTING_SCENES: &[&str] = &[
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `attendance_check_result` 选项（`attendance +check-result` / `attendance check result`）。
+/// `list_check_results` 选项（`attendance +check-result` / `attendance check result`）。
 #[derive(Debug, Clone, Default)]
 pub struct CheckResultOptions {
     /// 用户 userId 列表（必填，不能重复、不能带首尾空白，最多 100 个）
@@ -61,7 +61,7 @@ pub struct CheckResultOptions {
     pub limit: Option<i64>,
 }
 
-/// `attendance_check_record` 选项（`attendance +check-record` / `attendance check record`）。
+/// `list_check_records` 选项（`attendance +check-record` / `attendance check record`）。
 #[derive(Debug, Clone, Default)]
 pub struct CheckRecordOptions {
     /// 用户 userId 列表（必填，不能重复）
@@ -72,7 +72,7 @@ pub struct CheckRecordOptions {
     pub end: String,
 }
 
-/// `attendance_list_approve` 选项（`attendance +list-approve` / `attendance approve list`）。
+/// `list_approvals` 选项（`attendance +list-approve` / `attendance approve list`）。
 #[derive(Debug, Clone, Default)]
 pub struct ListApproveOptions {
     /// 用户 userId 列表（必填，不能重复）
@@ -85,7 +85,7 @@ pub struct ListApproveOptions {
     pub end: String,
 }
 
-/// `attendance_calculate_approve_duration` 选项（`attendance +calculate-approve-duration`）。
+/// `calculate_approval_duration` 选项（`attendance +calculate-approve-duration`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalculateApproveDurationOptions {
     /// 审批业务类型 1..=8（必填）：1 加班、2 普通审批、3 请假、4 补卡、5 外出、6 换班、7 考勤证明、8 单次外出
@@ -122,7 +122,7 @@ pub struct CalculateApproveDurationOptions {
     pub modified_date: Option<String>,
 }
 
-/// `attendance_check_companion_schedules` 选项（`attendance +check-companion-schedules`）。
+/// `get_check_companion_schedules` 选项（`attendance +check-companion-schedules`）。
 #[derive(Debug, Clone, Default)]
 pub struct CheckCompanionSchedulesOptions {
     /// 审批类型：1 出差 / 2 外出（必填）
@@ -137,7 +137,7 @@ pub struct CheckCompanionSchedulesOptions {
     pub duration_unit: String,
 }
 
-/// `attendance_get_schedule` 选项（`attendance +get-schedule` / `attendance schedule get`）。
+/// `get_schedule` 选项（`attendance +get-schedule` / `attendance schedule get`）。
 #[derive(Debug, Clone, Default)]
 pub struct GetScheduleOptions {
     /// 用户 userId 列表（必填，不能重复）
@@ -148,7 +148,7 @@ pub struct GetScheduleOptions {
     pub end: String,
 }
 
-/// `attendance_search_class` 选项（`attendance +search-class` / `attendance class search`）。
+/// `search_classes` 选项（`attendance +search-class` / `attendance class search`）。
 #[derive(Debug, Clone, Default)]
 pub struct SearchClassOptions {
     /// 班次名称关键字（可选）
@@ -161,7 +161,7 @@ pub struct SearchClassOptions {
     pub limit: Option<i64>,
 }
 
-/// `attendance_create_class` 选项（`attendance +create-class` / `attendance class create`）。
+/// `create_class` 选项（`attendance +create-class` / `attendance class create`）。
 #[derive(Debug, Clone, Default)]
 pub struct CreateClassOptions {
     /// 班次名称（必填）
@@ -172,7 +172,7 @@ pub struct CreateClassOptions {
     pub class_vo: Value,
 }
 
-/// `attendance_update_class` 选项（`attendance +update-class` / `attendance class update`）。
+/// `update_class` 选项（`attendance +update-class` / `attendance class update`）。
 #[derive(Debug, Clone, Default)]
 pub struct UpdateClassOptions {
     /// 班次 ID（必填）
@@ -196,7 +196,7 @@ pub struct RuleSearchOptions {
     pub limit: Option<i64>,
 }
 
-/// `attendance_search_group` 选项（`attendance +search-group` / `attendance group search`）。
+/// `search_groups` 选项（`attendance +search-group` / `attendance group search`）。
 #[derive(Debug, Clone, Default)]
 pub struct SearchGroupOptions {
     /// 考勤组名称关键字（可选）
@@ -213,7 +213,7 @@ pub struct SearchGroupOptions {
     pub limit: Option<i64>,
 }
 
-/// `attendance_get_group_filtered` 选项（`attendance +get-group-filtered` / `attendance group filtered-get`）。
+/// `get_group_filtered` 选项（`attendance +get-group-filtered` / `attendance group filtered-get`）。
 #[derive(Debug, Clone, Default)]
 pub struct GetGroupFilteredOptions {
     /// 考勤组 ID（必填）
@@ -228,7 +228,7 @@ pub struct GetGroupFilteredOptions {
     pub bles: bool,
 }
 
-/// `attendance_update_group_members` 选项（`attendance +update-group-members` / `attendance group update-members`）。
+/// `update_group_members` 选项（`attendance +update-group-members` / `attendance group update-members`）。
 #[derive(Debug, Clone, Default)]
 pub struct UpdateGroupMembersOptions {
     /// 考勤组 ID（必填）
@@ -247,7 +247,7 @@ pub struct UpdateGroupMembersOptions {
     pub remove_depts: Vec<String>,
 }
 
-/// `attendance_create_group` 选项（`attendance +create-group` / `attendance group create`）。
+/// `create_group` 选项（`attendance +create-group` / `attendance group create`）。
 #[derive(Debug, Clone, Default)]
 pub struct CreateGroupOptions {
     /// 考勤组名称（必填）
@@ -260,7 +260,7 @@ pub struct CreateGroupOptions {
     pub group_vo: Option<Value>,
 }
 
-/// `attendance_update_group` 选项（`attendance +update-group` / `attendance group update`）。
+/// `update_group` 选项（`attendance +update-group` / `attendance group update`）。
 #[derive(Debug, Clone, Default)]
 pub struct UpdateGroupOptions {
     /// 考勤组 ID（必填）
@@ -279,12 +279,12 @@ pub struct UpdateGroupOptions {
     pub group_vo: Option<Value>,
 }
 
-/// `attendance_query_report_data` 选项（`attendance +query-report-data` / `attendance report query-data`）。
+/// `query_report_data` 选项（`attendance +query-report-data` / `attendance report query-data`）。
 #[derive(Debug, Clone, Default)]
 pub struct QueryReportDataOptions {
     /// 目标用户 userId（必填，最多 20 人）
     pub users: Vec<String>,
-    /// 字段 ID 列表（必填，数字，可用 `attendance_list_report_columns` 获取）
+    /// 字段 ID 列表（必填，数字，可用 `list_report_columns` 获取）
     pub columns: Vec<String>,
     /// 开始时间 yyyy-MM-dd HH:mm:ss（必填）
     pub start: String,
@@ -292,7 +292,7 @@ pub struct QueryReportDataOptions {
     pub end: String,
 }
 
-/// `attendance_query_report_leave` 选项（`attendance +query-report-leave` / `attendance report query-leave`）。
+/// `query_report_leave` 选项（`attendance +query-report-leave` / `attendance report query-leave`）。
 #[derive(Debug, Clone, Default)]
 pub struct QueryReportLeaveOptions {
     /// 目标用户 userId（必填，最多 20 人）
@@ -305,7 +305,7 @@ pub struct QueryReportLeaveOptions {
     pub end: String,
 }
 
-/// `attendance_get_leave_records` 选项（`attendance +get-leave-records` / `attendance vacation records`）。
+/// `list_leave_records` 选项（`attendance +get-leave-records` / `attendance vacation records`）。
 #[derive(Debug, Clone, Default)]
 pub struct GetLeaveRecordsOptions {
     /// 目标员工 userId（必填）
@@ -318,7 +318,7 @@ pub struct GetLeaveRecordsOptions {
     pub end: String,
 }
 
-/// `attendance_update_leave_type` 选项（`attendance +update-leave-type` / `attendance vacation update-type`）。
+/// `update_leave_type` 选项（`attendance +update-leave-type` / `attendance vacation update-type`）。
 /// 至少要指定一个更新字段。
 #[derive(Debug, Clone, Default)]
 pub struct UpdateLeaveTypeOptions {
@@ -338,7 +338,7 @@ pub struct UpdateLeaveTypeOptions {
     pub visibility_rules: Option<Value>,
 }
 
-/// `attendance_save_leave_balance` 选项（`attendance +save-leave-balance` / `attendance vacation save-balance`）。
+/// `save_leave_balance` 选项（`attendance +save-leave-balance` / `attendance vacation save-balance`）。
 #[derive(Debug, Clone, Default)]
 pub struct SaveLeaveBalanceOptions {
     /// 目标员工 userId（必填）
@@ -355,7 +355,7 @@ pub struct SaveLeaveBalanceOptions {
     pub end: Option<String>,
 }
 
-/// `attendance_get_checkin_record` 选项（`attendance +get-checkin-record` / `attendance checkin records`）。
+/// `list_checkin_records` 选项（`attendance +get-checkin-record` / `attendance checkin records`）。
 #[derive(Debug, Clone, Default)]
 pub struct GetCheckinRecordOptions {
     /// 操作者企业 ID（必填）
@@ -370,7 +370,7 @@ pub struct GetCheckinRecordOptions {
     pub end: String,
 }
 
-/// `attendance_boss_check` 选项（`attendance +boss-check` / `attendance boss-check`）。
+/// `correct_check_record` 选项（`attendance +boss-check` / `attendance boss-check`）。
 #[derive(Debug, Clone, Default)]
 pub struct BossCheckOptions {
     /// 排班 ID（与 result_id 至少一个）
@@ -387,7 +387,7 @@ pub struct BossCheckOptions {
     pub remark: Option<String>,
 }
 
-/// `attendance_leave_duration` 选项（`attendance approve leave-duration`）。
+/// `calculate_leave_duration` 选项（`attendance approve leave-duration`）。
 #[derive(Debug, Clone, Default)]
 pub struct LeaveDurationOptions {
     /// 假期类型编码（必填）
@@ -400,7 +400,7 @@ pub struct LeaveDurationOptions {
     pub user: Option<String>,
 }
 
-/// `attendance_leave_check` 选项（`attendance approve leave-check`）。
+/// `get_leave_check` 选项（`attendance approve leave-check`）。
 #[derive(Debug, Clone, Default)]
 pub struct LeaveCheckOptions {
     /// 假期类型编码（必填）
@@ -411,9 +411,9 @@ pub struct LeaveCheckOptions {
     pub start: String,
     /// 结束时间（必填）
     pub end: String,
-    /// 时长（天），取自 `attendance_leave_duration` 的 durationInDay（必填）
+    /// 时长（天），取自 `calculate_leave_duration` 的 durationInDay（必填）
     pub duration_day: Option<f64>,
-    /// 时长（小时），取自 `attendance_leave_duration` 的 durationInHour（必填）
+    /// 时长（小时），取自 `calculate_leave_duration` 的 durationInHour（必填）
     pub duration_hour: Option<f64>,
     /// 发起人 userId（可选）
     pub user: Option<String>,
@@ -421,7 +421,7 @@ pub struct LeaveCheckOptions {
     pub proc_inst_id: Option<String>,
 }
 
-/// `attendance_list_shifts` 选项（`attendance shift list`）。
+/// `list_shifts` 选项（`attendance shift list`）。
 #[derive(Debug, Clone, Default)]
 pub struct ListShiftsOptions {
     /// 用户 ID 列表（必填，最多 50 个；去空白、去空项）
@@ -432,7 +432,7 @@ pub struct ListShiftsOptions {
     pub end: String,
 }
 
-/// `attendance_save_self_setting` 选项（`attendance selfsetting save`）。
+/// `save_self_setting` 选项（`attendance selfsetting save`）。
 /// 只能更新当前登录用户本人；按 setting_scene 至少传一个该场景的字段，传了别的场景的字段会报错。
 #[derive(Debug, Clone, Default)]
 pub struct SaveSelfSettingOptions {
@@ -490,7 +490,7 @@ pub struct SaveSelfSettingOptions {
     pub boss_month_report_type: Option<i64>,
 }
 
-/// `attendance_save_global_setting` 选项（`attendance globalsetting save`，仅管理员）。
+/// `save_global_setting` 选项（`attendance globalsetting save`，仅管理员）。
 #[derive(Debug, Clone, Default)]
 pub struct SaveGlobalSettingOptions {
     /// 设置场景（必填），取值同 [`SaveSelfSettingOptions::setting_scene`]
@@ -1675,14 +1675,14 @@ fn qualification(r: ApiResult, tool: &str, failed: impl Fn(&Value) -> Option<Str
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::AttendanceApi<'_> {
     /* ---------------- 打卡 ---------------- */
 
     /// 查询打卡结果（dws `attendance +check-result` / `attendance check result`）。
     ///
     /// 返回 `{count, records, complete, limit, nextOffset?}`；每条记录的 id、userId、workDate
     /// 必须与请求的用户集合和日期范围对得上。
-    pub async fn attendance_check_result(&self, o: CheckResultOptions) -> ApiResult {
+    pub async fn list_check_results(&self, o: CheckResultOptions) -> ApiResult {
         const T: &str = "query_check_result";
         let limit = o.limit.unwrap_or(100);
         let offset = o.offset.unwrap_or(0);
@@ -1725,7 +1725,7 @@ impl DingTalkBot {
     /// 查询打卡流水（dws `attendance +check-record` / `attendance check record`）。
     ///
     /// 返回 `{count, records, complete: true}`；校验 id 唯一、userId 在请求集合、userCheckTime 在范围内。
-    pub async fn attendance_check_record(&self, o: CheckRecordOptions) -> ApiResult {
+    pub async fn list_check_records(&self, o: CheckRecordOptions) -> ApiResult {
         const T: &str = "query_check_record";
         let args = (|| {
             validate_user_ids(&o.users, 0)?;
@@ -1751,7 +1751,7 @@ impl DingTalkBot {
     ///
     /// 先查 `contact/get_current_user_profile` 取唯一 userId，再查东八区今天 00:00 到明天 00:00 的
     /// `query_check_record`。返回 `{count, records, complete: true}`。
-    pub async fn attendance_my_attendance(&self) -> ApiResult {
+    pub async fn get_my_attendance(&self) -> ApiResult {
         let today = chrono::Utc::now().with_timezone(&cst()).date_naive();
         self.attendance_my_window(midnight(today), midnight(today + Duration::days(1)))
             .await
@@ -1759,8 +1759,8 @@ impl DingTalkBot {
 
     /// 我本月的打卡流水（dws `attendance +this-month`）。
     ///
-    /// 时间窗为东八区本月 1 日 00:00 到下月 1 日 00:00，其余同 [`Self::attendance_my_attendance`]。
-    pub async fn attendance_this_month(&self) -> ApiResult {
+    /// 时间窗为东八区本月 1 日 00:00 到下月 1 日 00:00，其余同 [`Self::get_my_attendance`]。
+    pub async fn get_my_attendance_this_month(&self) -> ApiResult {
         let today = chrono::Utc::now().with_timezone(&cst()).date_naive();
         let first = today.with_day(1).unwrap_or(today);
         self.attendance_my_window(midnight(first), midnight(add_months(first, 1)))
@@ -1793,7 +1793,7 @@ impl DingTalkBot {
     }
 
     /// 查询个人某天考勤详情（dws `attendance record get`，`attendance` 服务）。原样返回。
-    pub async fn attendance_get_record(&self, user: &str, date: &str) -> ApiResult {
+    pub async fn get_record(&self, user: &str, date: &str) -> ApiResult {
         let args = (|| {
             req_str(user, "user")?;
             req_str(date, "date")?;
@@ -1809,7 +1809,7 @@ impl DingTalkBot {
     /// 查询用户考勤审批单（dws `attendance +list-approve` / `attendance approve list`）。
     ///
     /// 返回 `{count, approvals, complete: true}`；校验 userId / bizType / 起止时间与请求一致。
-    pub async fn attendance_list_approve(&self, o: ListApproveOptions) -> ApiResult {
+    pub async fn list_approvals(&self, o: ListApproveOptions) -> ApiResult {
         const T: &str = "query_user_approve";
         let mut biz_types: Vec<i64> = Vec::new();
         let args = (|| {
@@ -1852,7 +1852,7 @@ impl DingTalkBot {
     ///
     /// `approve_type`：repair-check/补卡、leave/请假、overtime/加班、travel/外出、out/出差，
     /// 或 REPAIR_CHECK/LEAVE/OVERTIME/TRAVEL/OUT。返回 `{count, templates, complete: true}`。
-    pub async fn attendance_get_approve_template(&self, approve_type: &str) -> ApiResult {
+    pub async fn get_approval_template(&self, approve_type: &str) -> ApiResult {
         const T: &str = "query_at_approve_template";
         let input = approve_type.trim();
         let t = approve_template_type(&input.to_lowercase())
@@ -1875,7 +1875,7 @@ impl DingTalkBot {
     }
 
     /// 按考勤规则计算审批时长（dws `attendance +calculate-approve-duration`）。返回 `{value}`。
-    pub async fn attendance_calculate_approve_duration(
+    pub async fn calculate_approval_duration(
         &self,
         o: CalculateApproveDurationOptions,
     ) -> ApiResult {
@@ -1990,7 +1990,7 @@ impl DingTalkBot {
     /// 校验出差 / 外出同行人班次（dws `attendance +check-companion-schedules`）。
     ///
     /// 返回 `{value}`，`value.valid` 必须是布尔值（false 是正常业务拒绝）。
-    pub async fn attendance_check_companion_schedules(
+    pub async fn get_check_companion_schedules(
         &self,
         o: CheckCompanionSchedulesOptions,
     ) -> ApiResult {
@@ -2047,7 +2047,7 @@ impl DingTalkBot {
     /// 查询员工适用的复杂加班规则（dws `attendance +get-complex-overtime-setting`）。返回 `{value}`。
     ///
     /// `work_date`：YYYY-MM-DD 或 yyyy-MM-dd HH:mm:ss，不传用服务端当前时间。
-    pub async fn attendance_get_complex_overtime_setting(
+    pub async fn get_complex_overtime_setting(
         &self,
         users: &[String],
         work_date: Option<&str>,
@@ -2068,7 +2068,7 @@ impl DingTalkBot {
     /// 查询可用假期类型及余额（dws `attendance approve leave-types`）。原样返回。
     ///
     /// `user` 不传查当前用户（查他人需权限）。
-    pub async fn attendance_leave_types_with_balance(&self, user: Option<&str>) -> ApiResult {
+    pub async fn list_leave_types_with_balance(&self, user: Option<&str>) -> ApiResult {
         let mut req = json!({});
         if let Some(u) = user.filter(|s| !s.is_empty()) {
             req["staffId"] = json!(u);
@@ -2077,7 +2077,7 @@ impl DingTalkBot {
     }
 
     /// 计算请假时长（dws `attendance approve leave-duration`）。原样返回服务端时长、detailList 与 compressedValue。
-    pub async fn attendance_leave_duration(&self, o: LeaveDurationOptions) -> ApiResult {
+    pub async fn calculate_leave_duration(&self, o: LeaveDurationOptions) -> ApiResult {
         let args = (|| {
             req_str(&o.leave_code, "leave-code")?;
             req_str(&o.start, "start")?;
@@ -2100,7 +2100,7 @@ impl DingTalkBot {
     /// 提交前校验请假资格（dws `attendance approve leave-check`）。
     ///
     /// 服务端 success=false 时 `ok=false`，`error` 是服务端原始 errorMsg；此时应终止本次发起。
-    pub async fn attendance_leave_check(&self, o: LeaveCheckOptions) -> ApiResult {
+    pub async fn get_leave_check(&self, o: LeaveCheckOptions) -> ApiResult {
         const T: &str = "can_leave_check";
         let args = (|| {
             req_str(&o.leave_code, "leave-code")?;
@@ -2145,7 +2145,7 @@ impl DingTalkBot {
     /// 匹配补卡目标异常班次（dws `attendance approve supply-plans`）。原样返回。
     ///
     /// `time`：补卡时间点 yyyy-MM-dd HH:mm（东八区），换算成毫秒 supplyTimestampMs。
-    pub async fn attendance_supply_plans(&self, time: &str, user: Option<&str>) -> ApiResult {
+    pub async fn list_supply_plans(&self, time: &str, user: Option<&str>) -> ApiResult {
         let args = (|| {
             req_str(time, "time")?;
             let t = time.trim();
@@ -2170,9 +2170,9 @@ impl DingTalkBot {
 
     /// 提交前校验补卡资格（dws `attendance approve supply-check`）。
     ///
-    /// `timestamp` 取自 `attendance_supply_plans` 输出的 supplyDate。qualify=false 时 `ok=false`，
+    /// `timestamp` 取自 `list_supply_plans` 输出的 supplyDate。qualify=false 时 `ok=false`，
     /// `error` 为服务端 "title: desc"。
-    pub async fn attendance_supply_check(&self, timestamp: i64, user: Option<&str>) -> ApiResult {
+    pub async fn get_supply_check(&self, timestamp: i64, user: Option<&str>) -> ApiResult {
         const T: &str = "check_supply_qualification";
         let mut req = json!({ "supplyTimestampMs": timestamp });
         if let Some(u) = user.filter(|s| !s.is_empty()) {
@@ -2184,7 +2184,7 @@ impl DingTalkBot {
     /* ---------------- 班次 / 排班 ---------------- */
 
     /// 批量查询员工班次信息（dws `attendance shift list`，`attendance` 服务）。原样返回。
-    pub async fn attendance_list_shifts(&self, o: ListShiftsOptions) -> ApiResult {
+    pub async fn list_shifts(&self, o: ListShiftsOptions) -> ApiResult {
         let args = (|| {
             let users = trim_list(&o.users);
             req_list(&users, "users")?;
@@ -2205,7 +2205,7 @@ impl DingTalkBot {
     /// 获取指定用户的排班记录（dws `attendance +get-schedule` / `attendance schedule get`）。
     ///
     /// 返回 `{count, schedules, complete: true}`；校验 id、userId、workDate 与请求一致。
-    pub async fn attendance_get_schedule(&self, o: GetScheduleOptions) -> ApiResult {
+    pub async fn get_schedule(&self, o: GetScheduleOptions) -> ApiResult {
         const T: &str = "getScheduleByRange";
         let range = (|| {
             validate_user_ids(&o.users, 0)?;
@@ -2237,7 +2237,7 @@ impl DingTalkBot {
     ///
     /// `schedules`：JSON 数组，每条含 userId / workDate / classId / isRest(Y|N)；workDate 为字符串时
     /// 归一化为 yyyy-MM-dd HH:mm:ss。
-    pub async fn attendance_import_schedule(&self, group_id: i64, schedules: &Value) -> ApiResult {
+    pub async fn import_schedule(&self, group_id: i64, schedules: &Value) -> ApiResult {
         let args = (|| {
             let arr = schedules
                 .as_array()
@@ -2289,7 +2289,7 @@ impl DingTalkBot {
     /// 搜索可管理的班次（dws `attendance +search-class` / `attendance class search`）。
     ///
     /// 返回 `{count, classes:[{classId,name,ownerName}], complete, page, limit, totalPage?, totalCount?, nextPage?}`。
-    pub async fn attendance_search_class(&self, o: SearchClassOptions) -> ApiResult {
+    pub async fn search_classes(&self, o: SearchClassOptions) -> ApiResult {
         const T: &str = "get_class_list";
         let pl = page_input(o.page, o.limit);
         let (page, limit) = pl.as_ref().copied().unwrap_or((1, 20));
@@ -2325,7 +2325,7 @@ impl DingTalkBot {
     /// 查询班次详情（dws `attendance +get-class` / `attendance class get`）。返回 `{value}`。
     ///
     /// 响应 `shiftVO.id` 必须等于请求的 class_id（dws 目前把这个命令标为不可用：下游不回显 id）。
-    pub async fn attendance_get_class(&self, class_id: i64) -> ApiResult {
+    pub async fn get_class(&self, class_id: i64) -> ApiResult {
         const T: &str = "get_class_detail";
         let args = if class_id <= 0 {
             Err(verr("--class-id 必须大于 0"))
@@ -2346,7 +2346,7 @@ impl DingTalkBot {
     }
 
     /// 创建班次（dws `attendance +create-class` / `attendance class create`）。写操作，原样返回。
-    pub async fn attendance_create_class(&self, o: CreateClassOptions) -> ApiResult {
+    pub async fn create_class(&self, o: CreateClassOptions) -> ApiResult {
         let args = (|| {
             let mut vo = as_vo(Some(&o.class_vo), "class-vo")?;
             vo.insert("name".into(), json!(o.name));
@@ -2375,7 +2375,7 @@ impl DingTalkBot {
     }
 
     /// 更新班次（dws `attendance +update-class` / `attendance class update`）。写操作，原样返回。
-    pub async fn attendance_update_class(&self, o: UpdateClassOptions) -> ApiResult {
+    pub async fn update_class(&self, o: UpdateClassOptions) -> ApiResult {
         let args = (|| {
             let mut vo = as_vo(o.class_vo.as_ref(), "class-vo")?;
             vo.insert("id".into(), json!(o.class_id));
@@ -2401,7 +2401,7 @@ impl DingTalkBot {
     /* ---------------- 补卡 / 加班规则 ---------------- */
 
     /// 查询补卡规则详情（dws `attendance +get-adjustment-rule` / `attendance adjustment get`）。返回 `{value}`。
-    pub async fn attendance_get_adjustment_rule(&self, adjustment_id: i64) -> ApiResult {
+    pub async fn get_adjustment_rule(&self, adjustment_id: i64) -> ApiResult {
         const T: &str = "get_adjustment_rule_detail";
         rd(
             self,
@@ -2416,7 +2416,7 @@ impl DingTalkBot {
     /// 搜索补卡规则（dws `attendance +search-adjustment-rule` / `attendance adjustment search`）。
     ///
     /// 返回 `{count, rules:[{ruleId,name}], complete, page, limit, ...}`。
-    pub async fn attendance_search_adjustment_rule(&self, o: RuleSearchOptions) -> ApiResult {
+    pub async fn search_adjustment_rules(&self, o: RuleSearchOptions) -> ApiResult {
         self.attendance_search_rules("get_adjustment_rule", "result.adjustmentList", o)
             .await
     }
@@ -2424,7 +2424,7 @@ impl DingTalkBot {
     /// 查询加班规则详情（dws `attendance +get-overtime-rule` / `attendance overtime get`）。返回 `{value}`。
     ///
     /// 响应 `id` 必须等于请求的 overtime_id。
-    pub async fn attendance_get_overtime_rule(&self, overtime_id: i64) -> ApiResult {
+    pub async fn get_overtime_rule(&self, overtime_id: i64) -> ApiResult {
         const T: &str = "get_overtime_rule_detail";
         let args = if overtime_id <= 0 {
             Err(verr("--overtime-id 必须大于 0"))
@@ -2447,7 +2447,7 @@ impl DingTalkBot {
     /// 搜索加班规则（dws `attendance +search-overtime-rule` / `attendance overtime search`）。
     ///
     /// 返回 `{count, rules:[{ruleId,name}], complete, page, limit, ...}`。
-    pub async fn attendance_search_overtime_rule(&self, o: RuleSearchOptions) -> ApiResult {
+    pub async fn search_overtime_rules(&self, o: RuleSearchOptions) -> ApiResult {
         self.attendance_search_rules("get_overtime_rule", "result.atRuleList", o)
             .await
     }
@@ -2483,7 +2483,7 @@ impl DingTalkBot {
     /// 搜索可管理的考勤组（dws `attendance +search-group` / `attendance group search`）。
     ///
     /// 返回 `{count, groups:[{groupId,name,type}], complete, page, limit, ...}`。
-    pub async fn attendance_search_group(&self, o: SearchGroupOptions) -> ApiResult {
+    pub async fn search_groups(&self, o: SearchGroupOptions) -> ApiResult {
         const T: &str = "get_simple_groups";
         let pl = (|| {
             check_enum(o.group_type.as_deref(), "type", &["FIXED", "TURN", "NONE"])?;
@@ -2520,7 +2520,7 @@ impl DingTalkBot {
     }
 
     /// 查询考勤组全量信息（dws `attendance +get-group` / `attendance group get`）。原样返回。
-    pub async fn attendance_get_group(&self, group_id: i64) -> ApiResult {
+    pub async fn get_group(&self, group_id: i64) -> ApiResult {
         rd_raw(
             self,
             W,
@@ -2531,7 +2531,7 @@ impl DingTalkBot {
     }
 
     /// 按需查询考勤组成员 / 地址 / 蓝牙 / Wifi（dws `attendance +get-group-filtered` / `attendance group filtered-get`）。原样返回。
-    pub async fn attendance_get_group_filtered(&self, o: GetGroupFilteredOptions) -> ApiResult {
+    pub async fn get_group_filtered(&self, o: GetGroupFilteredOptions) -> ApiResult {
         let args = json!({
             "groupId": o.group_id,
             "GroupResultFilter": {
@@ -2547,7 +2547,7 @@ impl DingTalkBot {
     /// 更新考勤组成员（dws `attendance +update-group-members` / `attendance group update-members`）。写操作，原样返回。
     ///
     /// 至少指定一个变更项。
-    pub async fn attendance_update_group_members(&self, o: UpdateGroupMembersOptions) -> ApiResult {
+    pub async fn update_group_members(&self, o: UpdateGroupMembersOptions) -> ApiResult {
         let mut up = Obj::new();
         for (k, v) in [
             ("addUsers", &o.add_users),
@@ -2579,7 +2579,7 @@ impl DingTalkBot {
     /// 创建考勤组（dws `attendance +create-group` / `attendance group create`）。写操作，原样返回。
     ///
     /// FIXED 时 group_vo 必须含非空 workDayClassList 与 defaultClassId。
-    pub async fn attendance_create_group(&self, o: CreateGroupOptions) -> ApiResult {
+    pub async fn create_group(&self, o: CreateGroupOptions) -> ApiResult {
         let args = (|| {
             req_str(&o.name, "name")?;
             req_str(&o.group_type, "type")?;
@@ -2621,7 +2621,7 @@ impl DingTalkBot {
     /// 更新考勤组配置（dws `attendance +update-group` / `attendance group update`）。写操作，原样返回。
     ///
     /// 至少指定一个修改项。
-    pub async fn attendance_update_group(&self, o: UpdateGroupOptions) -> ApiResult {
+    pub async fn update_group(&self, o: UpdateGroupOptions) -> ApiResult {
         let args = (|| {
             check_enum(o.group_type.as_deref(), "type", &["FIXED", "TURN", "NONE"])?;
             let mut vo = as_vo(o.group_vo.as_ref(), "group-vo")?;
@@ -2661,7 +2661,7 @@ impl DingTalkBot {
     /// 查询个人考勤统计摘要（dws `attendance +get-summary` / `attendance summary`）。返回 `{value}`。
     ///
     /// `date`：YYYY-MM-DD 或 yyyy-MM-dd HH:mm:ss；`stats_type`：week / month。
-    pub async fn attendance_get_summary(
+    pub async fn get_summary(
         &self,
         user: &str,
         date: &str,
@@ -2685,7 +2685,7 @@ impl DingTalkBot {
     /// 查询考勤组与考勤规则（dws `attendance rules`，`attendance` 服务）。原样返回。
     ///
     /// `date`：YYYY-MM-DD 或 yyyy-MM-dd HH:mm:ss，统一发送 yyyy-MM-dd HH:mm:ss。
-    pub async fn attendance_get_rules(&self, date: &str) -> ApiResult {
+    pub async fn get_rules(&self, date: &str) -> ApiResult {
         let args = (|| {
             req_str(date, "date")?;
             let t = flex(date).ok_or_else(|| {
@@ -2701,7 +2701,7 @@ impl DingTalkBot {
     /// 查询个人规则设置（dws `attendance +get-self-setting` / `attendance selfsetting get`）。返回 `{value}`。
     ///
     /// 响应 userId 必须等于请求用户，且含请求场景对应类型正确的设置字段。
-    pub async fn attendance_get_self_setting(&self, setting_scene: &str, user: &str) -> ApiResult {
+    pub async fn get_self_setting(&self, setting_scene: &str, user: &str) -> ApiResult {
         const T: &str = "query_self_setting";
         let args = (|| {
             req_str(setting_scene, "setting-scene")?;
@@ -2725,7 +2725,7 @@ impl DingTalkBot {
     /// 更新本人个人规则设置（dws `attendance selfsetting save`）。写操作，原样返回。
     ///
     /// `user` 必须是当前登录用户本人；按场景至少传一个该场景字段。
-    pub async fn attendance_save_self_setting(&self, o: SaveSelfSettingOptions) -> ApiResult {
+    pub async fn save_self_setting(&self, o: SaveSelfSettingOptions) -> ApiResult {
         let args = (|| {
             req_str(&o.setting_scene, "setting-scene")?;
             req_str(&o.user, "user")?;
@@ -2760,7 +2760,7 @@ impl DingTalkBot {
     /// 查询全局规则设置（dws `attendance +get-global-setting` / `attendance globalsetting get`，仅管理员）。原样返回。
     ///
     /// `scope` 是范围确认（企业 / 全公司 / 所有人），不发给服务端。
-    pub async fn attendance_get_global_setting(
+    pub async fn get_global_setting(
         &self,
         setting_scene: &str,
         scope: &str,
@@ -2775,7 +2775,7 @@ impl DingTalkBot {
     }
 
     /// 更新全局规则设置（dws `attendance globalsetting save`，仅管理员）。写操作，原样返回。
-    pub async fn attendance_save_global_setting(&self, o: SaveGlobalSettingOptions) -> ApiResult {
+    pub async fn save_global_setting(&self, o: SaveGlobalSettingOptions) -> ApiResult {
         let args = (|| {
             req_str(&o.setting_scene, "setting-scene")?;
             validate_scope(&o.scope)?;
@@ -2804,14 +2804,14 @@ impl DingTalkBot {
     /* ---------------- 报表 ---------------- */
 
     /// 获取企业考勤报表字段列表（dws `attendance +list-report-columns` / `attendance report columns`）。原样返回。
-    pub async fn attendance_list_report_columns(&self) -> ApiResult {
+    pub async fn list_report_columns(&self) -> ApiResult {
         self.read(W, "get_report_columns", json!({})).await
     }
 
     /// 按字段查询考勤报表数据（dws `attendance +query-report-data` / `attendance report query-data`）。
     ///
     /// 返回 `{value: <result>}`。
-    pub async fn attendance_query_report_data(&self, o: QueryReportDataOptions) -> ApiResult {
+    pub async fn query_report_data(&self, o: QueryReportDataOptions) -> ApiResult {
         const T: &str = "get_report_columns_value";
         let args = (|| {
             req_list(&o.users, "users")?;
@@ -2842,7 +2842,7 @@ impl DingTalkBot {
     }
 
     /// 查询用户假期数据（dws `attendance +query-report-leave` / `attendance report query-leave`）。原样返回。
-    pub async fn attendance_query_report_leave(&self, o: QueryReportLeaveOptions) -> ApiResult {
+    pub async fn query_report_leave(&self, o: QueryReportLeaveOptions) -> ApiResult {
         let args = (|| {
             req_list(&o.users, "users")?;
             check_report_range(&o.start, &o.end)?;
@@ -2861,7 +2861,7 @@ impl DingTalkBot {
     /// 查询当前用户假期规则列表（dws `attendance +list-leave-types` / `attendance vacation types`）。
     ///
     /// 返回 `{count, leaveTypes, complete: true}`；每项 leaveCode 必须是非空且不重复的字符串。
-    pub async fn attendance_list_leave_types(&self) -> ApiResult {
+    pub async fn list_leave_types(&self) -> ApiResult {
         const T: &str = "get_leave_types";
         rd(self, W, T, Ok(json!({ "McpLeaveTypeRequest": {} })), |d| {
             let items = require_collection(d, &op(W, T), &["result"])?;
@@ -2872,7 +2872,7 @@ impl DingTalkBot {
     }
 
     /// 查询员工假期余额（dws `attendance +get-leave-balance` / `attendance vacation balance`）。原样返回。
-    pub async fn attendance_get_leave_balance(
+    pub async fn get_leave_balance(
         &self,
         users: &[String],
         leave_code: Option<&str>,
@@ -2890,7 +2890,7 @@ impl DingTalkBot {
     /// 查询员工假期余额变更记录（dws `attendance +get-leave-records` / `attendance vacation records`）。
     ///
     /// 返回 `{count, records, complete: true}`。
-    pub async fn attendance_get_leave_records(&self, o: GetLeaveRecordsOptions) -> ApiResult {
+    pub async fn list_leave_records(&self, o: GetLeaveRecordsOptions) -> ApiResult {
         const T: &str = "get_leave_balance_records_v2";
         let args = (|| {
             if o.user.is_empty() {
@@ -2919,7 +2919,7 @@ impl DingTalkBot {
     }
 
     /// 更新假期规则（dws `attendance +update-leave-type` / `attendance vacation update-type`）。写操作，原样返回。
-    pub async fn attendance_update_leave_type(&self, o: UpdateLeaveTypeOptions) -> ApiResult {
+    pub async fn update_leave_type(&self, o: UpdateLeaveTypeOptions) -> ApiResult {
         let args = (|| {
             req_str(&o.leave_code, "leave-code")?;
             check_enum(o.unit.as_deref(), "unit", &["day", "halfDay", "hour"])?;
@@ -2986,7 +2986,7 @@ impl DingTalkBot {
     /// 设置员工假期余额（dws `attendance +save-leave-balance` / `attendance vacation save-balance`）。写操作，原样返回。
     ///
     /// quotaNum 按 dws 发送 `int(num*100)` 的字符串（7.5 → "750"）。
-    pub async fn attendance_save_leave_balance(&self, o: SaveLeaveBalanceOptions) -> ApiResult {
+    pub async fn save_leave_balance(&self, o: SaveLeaveBalanceOptions) -> ApiResult {
         let args = (|| {
             req_str(&o.target, "target")?;
             req_str(&o.leave_code, "leave-code")?;
@@ -3023,7 +3023,7 @@ impl DingTalkBot {
     /// 查询员工签到记录（dws `attendance +get-checkin-record` / `attendance checkin records`）。
     ///
     /// 返回 `{count, records, complete: true}`（取 `result.list`）。
-    pub async fn attendance_get_checkin_record(&self, o: GetCheckinRecordOptions) -> ApiResult {
+    pub async fn list_checkin_records(&self, o: GetCheckinRecordOptions) -> ApiResult {
         const T: &str = "get_checkin_record";
         let args = (|| {
             validate_user_ids(&o.staff_ids, 100)?;
@@ -3060,7 +3060,7 @@ impl DingTalkBot {
     /// BOSS 改签打卡记录（dws `attendance +boss-check` / `attendance boss-check`）。写操作，原样返回。
     ///
     /// plan_id 与 result_id 至少一个，同时给时优先用 result_id。
-    pub async fn attendance_boss_check(&self, o: BossCheckOptions) -> ApiResult {
+    pub async fn correct_check_record(&self, o: BossCheckOptions) -> ApiResult {
         let args = (|| {
             check_enum(
                 o.result.as_deref(),

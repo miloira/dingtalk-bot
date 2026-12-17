@@ -19,7 +19,7 @@ use crate::guards::StrList;
 /// `consume` 参数（dws `event consume [event_key...]`）。
 #[derive(Debug, Clone)]
 pub struct ConsumeSpec {
-    /// 一个或多个 EventKey（见 [`DingTalkBot::event_list`]）；不在内置目录里的按应用事件订阅
+    /// 一个或多个 EventKey（见 [`DingTalkBot::list_events`]）；不在内置目录里的按应用事件订阅
     pub event_keys: Vec<String>,
     /// 规则参数：user_id / open_dingtalk_id / group_id / role_types / calendar_ids / change_types /
     /// resource_type / resource_id，按事件类型使用（与 dws 的同名参数一致）
@@ -56,7 +56,7 @@ impl ConsumeSpec {
     }
 }
 
-/// `event_send` 参数（dws `event send`，用企业自建应用身份上报三方事件）。
+/// `send_app_event` 参数（dws `event send`，用企业自建应用身份上报三方事件）。
 #[derive(Debug, Clone, Default)]
 pub struct AppEventSend {
     /// 企业自建应用 AppKey（ClientId）；省略时读环境变量 `DWS_CLIENT_ID`
@@ -92,7 +92,7 @@ fn is_message_receive(key: &str) -> bool {
     )
 }
 
-/// 扁平模式下各类事件会输出哪些顶层字段（`event_schema` 用）。
+/// 扁平模式下各类事件会输出哪些顶层字段（`get_event_schema` 用）。
 fn flatten_fields(key: &str) -> Value {
     let base = ["type", "event_id", "timestamp", "subscribe_id"];
     let extra: &[&str] = if key.starts_with("user_im_message_receive_") {
@@ -192,7 +192,7 @@ impl DingTalkBot {
     ///
     /// 内置事件返回目录定义 + 扁平模式下输出的顶层字段（`flattenFields`）；不在目录里的应用事件
     /// 查询服务端已发布的业务 Schema（需要登录），`payload_schema_version` 只对应用事件有效。
-    pub async fn event_schema(&self, event_key: &str, payload_schema_version: Option<&str>) -> ApiResult {
+    pub async fn get_event_schema(&self, event_key: &str, payload_schema_version: Option<&str>) -> ApiResult {
         let key = event_key.trim();
         if key.is_empty() {
             return ApiResult::invalid("event_key 不能为空");
@@ -248,7 +248,7 @@ impl DingTalkBot {
     ///
     /// 不需要用户登录，只用应用凭证。`status` 为 `ACCEPTED` 表示本次接纳，`DUPLICATE` 表示同一 event_id
     /// 此前已接纳；接纳不代表对方已经收到。
-    pub async fn event_send(&self, req: AppEventSend) -> ApiResult {
+    pub async fn send_app_event(&self, req: AppEventSend) -> ApiResult {
         const TOOL: &str = "event/send";
         let body = match validate_send(&req) {
             Ok(b) => b,

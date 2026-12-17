@@ -64,7 +64,7 @@ async fn list_projects_and_paginates() {
         ] } }),
         )
     });
-    let r = b.ding_list(DingListOptions::default()).await;
+    let r = b.ding().list_dings(DingListOptions::default()).await;
     assert!(r.ok, "{r:?}");
     let (p, t, a) = only(&c);
     assert_eq!((p.as_str(), t.as_str()), ("im", "list_ding_messages"));
@@ -87,7 +87,7 @@ async fn list_rejects_stalled_cursor_and_bad_input() {
         )
     });
     let r = b
-        .ding_list(DingListOptions {
+        .ding().list_dings(DingListOptions {
             cursor: Some(7),
             ding_type: Some("UNREAD".into()),
         })
@@ -95,7 +95,7 @@ async fn list_rejects_stalled_cursor_and_bad_input() {
     assert_eq!(r.error_code.as_deref(), Some("stalled_cursor"));
     assert_eq!(only(&c).2, json!({ "type": "UNREAD", "cursor": 7 }));
     assert!(
-        !b.ding_list(DingListOptions {
+        !b.ding().list_dings(DingListOptions {
             cursor: Some(-1),
             ..Default::default()
         })
@@ -108,7 +108,7 @@ async fn list_rejects_stalled_cursor_and_bad_input() {
 #[tokio::test]
 async fn list_requires_has_more() {
     let (b, _) = bot(|_, _| Ok(json!({ "success": true, "result": { "dingMessages": [] } })));
-    let r = b.ding_list(DingListOptions::default()).await;
+    let r = b.ding().list_dings(DingListOptions::default()).await;
     assert_eq!(r.error_code.as_deref(), Some("missing_pagination"));
 }
 
@@ -121,14 +121,14 @@ async fn receiver_status_checks_identity() {
             { "openDingId": echoed, "confirmedStatus": 1, "receiverNick": "李四" }
         ] } }))
     });
-    let r = b.ding_receiver_status(" d1 ").await;
+    let r = b.ding().get_receiver_status(" d1 ").await;
     assert_eq!(
         r.data.unwrap(),
         json!({ "count": 1, "receivers": [{ "openDingId": "d1", "confirmedStatus": 1, "receiverNick": "李四" }] })
     );
-    let r = b.ding_receiver_status("d2").await;
+    let r = b.ding().get_receiver_status("d2").await;
     assert_eq!(r.error_code.as_deref(), Some("identity_mismatch"));
-    assert!(!b.ding_receiver_status("").await.ok);
+    assert!(!b.ding().get_receiver_status("").await.ok);
     let v = c.lock().unwrap();
     assert_eq!(v.len(), 2);
     assert_eq!(
@@ -142,7 +142,7 @@ async fn receiver_status_checks_identity() {
 async fn send_personal_maps_remind_type() {
     let (b, c) = bot(|_, _| Ok(json!({ "success": true, "result": { "openDingId": "d9" } })));
     let r = b
-        .ding_send_personal(DingSendPersonalOptions {
+        .ding().send_ding(DingSendPersonalOptions {
             users: vec!["o1,o2".into()],
             content: "请看".into(),
             remind_type: Some("sms".into()),
@@ -174,7 +174,7 @@ async fn send_personal_maps_remind_type() {
             ..Default::default()
         },
     ] {
-        assert!(!b.ding_send_personal(o).await.ok);
+        assert!(!b.ding().send_ding(o).await.ok);
     }
     assert_eq!(c.lock().unwrap().len(), 1);
 }
@@ -183,7 +183,7 @@ async fn send_personal_maps_remind_type() {
 async fn send_personal_respects_dry_run() {
     let (b, c) = bot_dry(true, |_, _| Ok(json!({})));
     let r = b
-        .ding_send_personal(DingSendPersonalOptions {
+        .ding().send_ding(DingSendPersonalOptions {
             users: vec!["o1".into()],
             content: "x".into(),
             ..Default::default()
@@ -198,7 +198,7 @@ async fn send_personal_respects_dry_run() {
 async fn send_by_message_enriches_receipt() {
     let (b, c) = bot(|_, _| Ok(json!({ "success": true, "result": { "openDingId": "d5" } })));
     let r = b
-        .ding_send_by_message(DingSendByMessageOptions {
+        .ding().send_ding_by_message(DingSendByMessageOptions {
             conversation_id: "cid1".into(),
             message_id: "mid1".into(),
             users: vec!["o1".into()],
@@ -226,7 +226,7 @@ async fn send_by_message_enriches_receipt() {
 async fn send_by_message_without_ding_id_fails() {
     let (b, _) = bot(|_, _| Ok(json!({ "success": true, "result": {} })));
     let r = b
-        .ding_send_by_message(DingSendByMessageOptions {
+        .ding().send_ding_by_message(DingSendByMessageOptions {
             conversation_id: "cid1".into(),
             message_id: "mid1".into(),
             users: vec!["o1".into()],
@@ -240,8 +240,8 @@ async fn send_by_message_without_ding_id_fails() {
 #[tokio::test]
 async fn recall_personal() {
     let (b, c) = bot(|_, _| Ok(json!({ "success": true })));
-    assert!(b.ding_recall_personal("d1").await.ok);
-    assert!(!b.ding_recall_personal("  ").await.ok);
+    assert!(b.ding().recall_ding("d1").await.ok);
+    assert!(!b.ding().recall_ding("  ").await.ok);
     let (p, t, a) = only(&c);
     assert_eq!((p.as_str(), t.as_str()), ("im", "recall_personal_ding"));
     assert_eq!(a, json!({ "openDingId": "d1" }));
@@ -251,7 +251,7 @@ async fn recall_personal() {
 async fn robot_send_and_recall() {
     let (b, c) = bot(|_, _| Ok(json!({ "success": true })));
     assert!(
-        b.ding_robot_send(DingRobotSendOptions {
+        b.ding().send_robot_ding(DingRobotSendOptions {
             robot_code: Some("rc1".into()),
             users: vec!["u1, u2".into()],
             content: "紧急".into(),
@@ -261,7 +261,7 @@ async fn robot_send_and_recall() {
         .ok
     );
     assert!(
-        b.ding_robot_send(DingRobotSendOptions {
+        b.ding().send_robot_ding(DingRobotSendOptions {
             robot_code: Some("rc1".into()),
             users: vec!["u1".into()],
             content: "x".into(),
@@ -270,8 +270,8 @@ async fn robot_send_and_recall() {
         .await
         .ok
     );
-    assert!(b.ding_robot_recall(Some("rc1"), "d1").await.ok);
-    assert!(!b.ding_robot_recall(Some("rc1"), "").await.ok);
+    assert!(b.ding().recall_robot_ding(Some("rc1"), "d1").await.ok);
+    assert!(!b.ding().recall_robot_ding(Some("rc1"), "").await.ok);
     let v = c.lock().unwrap();
     assert_eq!(v.len(), 3);
     assert_eq!(

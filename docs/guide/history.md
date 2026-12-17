@@ -13,10 +13,10 @@
 | `get_messages(to, GetMessagesOptions)` | 读一个会话的历史：时间范围、升序 / 降序、按发送人过滤、补查表情和话题回复 | `chat/list_conversation_message_v2`、`chat/list_individual_chat_message` |
 | `get_messages_by_ids(ids)` / `get_messages_by_ids_with(ids, MgetOptions)` | 按消息 ID 批量读取，无效 ID 会被二分隔离 | `im/list_messages_by_ids` |
 | `search_messages(SearchMessagesOptions)` | 搜索消息：关键词、群、发送人、@对象、时间范围、会话类型 | `im/search_messages` |
-| `at_me_messages(AtMeOptions)` | @我的消息 | `chat/search_at_me_message` |
-| `thread_replies(ThreadRepliesOptions)` | 话题里的回复，正序 | `chat/list_topic_replies` |
-| `flag_list(FlagListOptions)` | 我的收藏 | `im/list_message_favorites` |
-| `recent_conversations(RecentConversationsOptions)` | 一段时间内有消息的会话，按会话聚合 | `chat/search_messages_by_time_range` |
+| `list_at_me_messages(AtMeOptions)` | @我的消息 | `chat/search_at_me_message` |
+| `list_thread_replies(ThreadRepliesOptions)` | 话题里的回复，正序 | `chat/list_topic_replies` |
+| `list_flagged_messages(FlagListOptions)` | 我的收藏 | `im/list_message_favorites` |
+| `list_recent_conversations(RecentConversationsOptions)` | 一段时间内有消息的会话，按会话聚合 | `chat/search_messages_by_time_range` |
 | `download_resource(id, DownloadResourceOptions)` | 下载消息里的图片、视频、语音、文件 | `im/get_resource_download_url` 或 `drive/download_file` |
 
 ## 示例

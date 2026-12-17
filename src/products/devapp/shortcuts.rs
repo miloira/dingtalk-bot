@@ -6,12 +6,12 @@
 //!
 //! dws 里 `+permission-add / +permission-remove / +security-config / +event-unsubscribe /
 //! +version-publish` 标记为 unavailable（执行即报错），对应能力由原子命令
-//! [`super::app`] 的 `dev_app_permission_add` 等方法提供。
+//! [`super::app`] 的 `add_app_permission` 等方法提供。
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{done, fail, rerr, verr};
 
@@ -581,7 +581,7 @@ fn app_target(app_id: &str) -> Value {
     json!({ "unifiedAppId": app_id })
 }
 
-impl DingTalkBot {
+impl crate::products::DevappApi<'_> {
     async fn dv_call(&self, tool: &str, args: Value) -> DtResult<Value> {
         self.caller().call(P, tool, args).await
     }
@@ -659,7 +659,7 @@ impl DingTalkBot {
     /* ---------------- 应用主体 ---------------- */
 
     /// 查询开放平台企业内部应用列表（dws `devapp +list`）。返回 `{count, apps, hasMore, nextCursor?}`。
-    pub async fn devapp_list(&self, o: DevappListOptions) -> ApiResult {
+    pub async fn list_apps(&self, o: DevappListOptions) -> ApiResult {
         let mut a = Obj::new();
         apply_cursor(&mut a, &o.page);
         put_some(&mut a, "name", &o.name);
@@ -681,7 +681,7 @@ impl DingTalkBot {
     }
 
     /// 查询开放平台企业内部应用详情（dws `devapp +get`）。返回原始响应（已校验 unifiedAppId 回显）。
-    pub async fn devapp_get(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn get_app(&self, unified_app_id: &str) -> ApiResult {
         self.dv_output_object(
             "get_dev_app",
             app_target(unified_app_id),
@@ -691,7 +691,7 @@ impl DingTalkBot {
     }
 
     /// 创建开放平台企业内部应用（dws `devapp +create`）。创建后按回执的 unifiedAppId 读回校验名称等字段。
-    pub async fn devapp_create(
+    pub async fn create_app(
         &self,
         name: &str,
         desc: Option<&str>,
@@ -736,7 +736,7 @@ impl DingTalkBot {
     }
 
     /// 修改开放平台企业内部应用基础信息（dws `devapp +update`），写后读回校验。
-    pub async fn devapp_update(&self, o: DevappUpdateOptions) -> ApiResult {
+    pub async fn update_app(&self, o: DevappUpdateOptions) -> ApiResult {
         let tool = "update_dev_app";
         if ![&o.name, &o.desc, &o.icon_media_id]
             .iter()
@@ -784,7 +784,7 @@ impl DingTalkBot {
     /// 删除开放平台企业内部应用（dws `devapp +delete`，不可逆）。
     ///
     /// 删除前读回取 appKey（缺失则拒绝删除）；删除后按 appKey 分页列表确认目标已不存在。
-    pub async fn devapp_delete(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn delete_app(&self, unified_app_id: &str) -> ApiResult {
         let tool = "delete_dev_app";
         let app_id = unified_app_id.to_string();
         let mut a = Obj::new();
@@ -885,7 +885,7 @@ impl DingTalkBot {
     }
 
     /// 启用开放平台企业内部应用（dws `devapp +enable`），读回状态须为 `normal`。
-    pub async fn devapp_enable(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn enable_app(&self, unified_app_id: &str) -> ApiResult {
         self.dv_change_status(
             "启用开放平台应用",
             "enable_dev_app",
@@ -897,7 +897,7 @@ impl DingTalkBot {
     }
 
     /// 停用开放平台企业内部应用（dws `devapp +disable`），读回状态须为 `disabled`。
-    pub async fn devapp_disable(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn disable_app(&self, unified_app_id: &str) -> ApiResult {
         self.dv_change_status(
             "停用开放平台应用",
             "disable_dev_app",
@@ -909,7 +909,7 @@ impl DingTalkBot {
     }
 
     /// 读取开放平台应用凭证（dws `devapp +credentials-get`）。返回凭证对象（含密钥，注意不要外泄）。
-    pub async fn devapp_credentials_get(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn get_app_credentials(&self, unified_app_id: &str) -> ApiResult {
         let tool = "get_dev_app_credentials";
         let r = async {
             let (_, c) = self
@@ -943,7 +943,7 @@ impl DingTalkBot {
     /* ---------------- 网页应用 ---------------- */
 
     /// 查询网页应用配置（dws `devapp +webapp-get`）。
-    pub async fn devapp_webapp_get(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn get_webapp(&self, unified_app_id: &str) -> ApiResult {
         self.dv_output_object(
             "get_extension_webapp_config",
             app_target(unified_app_id),
@@ -953,7 +953,7 @@ impl DingTalkBot {
     }
 
     /// 配置网页应用（dws `devapp +webapp-config`），写后读回逐项校验。
-    pub async fn devapp_webapp_config(&self, o: DevappWebappConfigOptions) -> ApiResult {
+    pub async fn configure_webapp(&self, o: DevappWebappConfigOptions) -> ApiResult {
         let tool = "set_extension_webapp_config";
         let fields = [
             (&o.h5_page_type, "h5PageType"),
@@ -999,7 +999,7 @@ impl DingTalkBot {
     /* ---------------- 权限 ---------------- */
 
     /// 查询应用权限点（dws `devapp +permission-list`）。返回 `{count, permissions, hasMore, nextCursor?}`。
-    pub async fn devapp_permission_list(&self, o: DevappPermissionListOptions) -> ApiResult {
+    pub async fn list_app_permissions(&self, o: DevappPermissionListOptions) -> ApiResult {
         let mut a = Obj::new();
         a.insert("unifiedAppId".into(), json!(o.unified_app_id));
         put_some(&mut a, "keyword", &o.keyword);
@@ -1029,7 +1029,7 @@ impl DingTalkBot {
     /* ---------------- 成员 ---------------- */
 
     /// 查询应用成员（dws `devapp +member-list`）。`user_id` 在本地精确筛选。返回 `{count, members}`。
-    pub async fn devapp_member_list(
+    pub async fn list_app_members(
         &self,
         unified_app_id: &str,
         user_id: Option<&str>,
@@ -1156,7 +1156,7 @@ impl DingTalkBot {
     }
 
     /// 添加应用成员（dws `devapp +member-add`）。`user_ids` 不能为空、不能重复；写后读回确认全部存在。
-    pub async fn devapp_member_add(
+    pub async fn add_app_members(
         &self,
         unified_app_id: &str,
         user_ids: &[String],
@@ -1167,7 +1167,7 @@ impl DingTalkBot {
     }
 
     /// 移除应用成员（dws `devapp +member-remove`）。写后读回确认全部已移除。
-    pub async fn devapp_member_remove(
+    pub async fn remove_app_members(
         &self,
         unified_app_id: &str,
         user_ids: &[String],
@@ -1180,7 +1180,7 @@ impl DingTalkBot {
     /* ---------------- 机器人 ---------------- */
 
     /// 查询应用机器人配置（dws `devapp +robot-get`）。
-    pub async fn devapp_robot_get(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn get_robot(&self, unified_app_id: &str) -> ApiResult {
         self.dv_output_object(
             "get_extension_robot_config",
             app_target(unified_app_id),
@@ -1190,7 +1190,7 @@ impl DingTalkBot {
     }
 
     /// 创建或更新应用机器人配置（dws `devapp +robot-config`，upsert），写后读回逐项校验。
-    pub async fn devapp_robot_config(&self, o: DevappRobotConfigOptions) -> ApiResult {
+    pub async fn configure_robot(&self, o: DevappRobotConfigOptions) -> ApiResult {
         let tool = "set_extension_robot_config";
         let strs = [
             (&o.name, "name", &["name"][..]),
@@ -1313,7 +1313,7 @@ impl DingTalkBot {
     }
 
     /// 启用应用机器人（dws `devapp +robot-enable`），读回 robotStatus 须为 `ONLINE`。
-    pub async fn devapp_robot_enable(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn enable_robot(&self, unified_app_id: &str) -> ApiResult {
         self.dv_robot_status(
             "启用应用机器人",
             "enable_dev_app_robot",
@@ -1325,7 +1325,7 @@ impl DingTalkBot {
     }
 
     /// 停用应用机器人（dws `devapp +robot-disable`），读回 robotStatus 须为 `UNCONFIGURED`。
-    pub async fn devapp_robot_disable(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn disable_robot(&self, unified_app_id: &str) -> ApiResult {
         self.dv_robot_status(
             "停用应用机器人",
             "disable_dev_app_robot",
@@ -1339,7 +1339,7 @@ impl DingTalkBot {
     /* ---------------- 事件订阅 ---------------- */
 
     /// 查询应用已订阅事件（dws `devapp +event-list`）。返回 `{count, events, hasMore, nextCursor?}`。
-    pub async fn devapp_event_list(
+    pub async fn list_app_events(
         &self,
         unified_app_id: &str,
         keyword: Option<&str>,
@@ -1354,7 +1354,7 @@ impl DingTalkBot {
     }
 
     /// 订阅应用事件（dws `devapp +event-subscribe`）。写后最多 20 页（100 条/页）读回确认全部 eventCode。
-    pub async fn devapp_event_subscribe(
+    pub async fn subscribe_app_events(
         &self,
         unified_app_id: &str,
         event_codes: &[String],
@@ -1432,7 +1432,7 @@ impl DingTalkBot {
     /* ---------------- 版本 ---------------- */
 
     /// 创建应用版本（dws `devapp +version-create`）。按回执 versionId 读回版本详情校验。
-    pub async fn devapp_version_create(
+    pub async fn create_version(
         &self,
         unified_app_id: &str,
         version: Option<&str>,
@@ -1474,7 +1474,7 @@ impl DingTalkBot {
     }
 
     /// 查询应用版本列表（dws `devapp +version-list`）。返回 `{count, versions, hasMore, nextCursor?}`。
-    pub async fn devapp_version_list(&self, unified_app_id: &str, page: DevappCursor) -> ApiResult {
+    pub async fn list_versions(&self, unified_app_id: &str, page: DevappCursor) -> ApiResult {
         let mut a = Obj::new();
         a.insert("unifiedAppId".into(), json!(unified_app_id));
         apply_cursor(&mut a, &page);
@@ -1483,7 +1483,7 @@ impl DingTalkBot {
     }
 
     /// 查询应用版本详情（dws `devapp +version-get`）。
-    pub async fn devapp_version_get(&self, unified_app_id: &str, version_id: &str) -> ApiResult {
+    pub async fn get_version(&self, unified_app_id: &str, version_id: &str) -> ApiResult {
         self.dv_output_object(
             "get_dev_app_version_detail",
             json!({ "unifiedAppId": unified_app_id, "versionId": version_id }),
@@ -1494,7 +1494,7 @@ impl DingTalkBot {
 
     /// 检查版本发布审批要求（dws `devapp +version-check-approval`）：
     /// `publish_dev_app_version` + `precheckOnly=true`，只预检不发布。
-    pub async fn devapp_version_check_approval(
+    pub async fn check_version_approval(
         &self,
         unified_app_id: &str,
         version_id: &str,
@@ -1508,7 +1508,7 @@ impl DingTalkBot {
     }
 
     /// 查询版本发布 / 审批状态（dws `devapp +version-status`）。
-    pub async fn devapp_version_status(&self, unified_app_id: &str, version_id: &str) -> ApiResult {
+    pub async fn get_version_status(&self, unified_app_id: &str, version_id: &str) -> ApiResult {
         self.dv_output_object(
             "get_dev_app_version_status",
             json!({ "unifiedAppId": unified_app_id, "versionId": version_id }),

@@ -9,7 +9,7 @@ use super::util::*;
 use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 
-/// `aitable_table_create` 的参数。
+/// `create_table` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableTableCreateOptions {
     /// Base ID（必填）
@@ -26,7 +26,7 @@ pub struct AitableTableCreateOptions {
     pub wait_timeout: Option<u64>,
 }
 
-/// `aitable_table_update` 的参数。
+/// `update_table` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableTableUpdateOptions {
     /// Base ID（必填）
@@ -41,7 +41,7 @@ pub struct AitableTableUpdateOptions {
     pub record_name_key: Option<String>,
 }
 
-/// `aitable_table_copy` 的参数。
+/// `copy_table` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableTableCopyOptions {
     /// 源 Base ID（必填）
@@ -229,7 +229,7 @@ pub(super) async fn create_with_wait(
     let r = bot.write(meta, MAIN, tool, Ok(args.clone())).await;
     if !r.ok {
         let e = DtError::api(format!(
-            "创建请求的执行结果不明；可能已创建成功，禁止重复创建（用 aitable_table_get / aitable_field_get 只读核对）: {}",
+            "创建请求的执行结果不明；可能已创建成功，禁止重复创建（用 aitable().get_tables / aitable().get_fields 只读核对）: {}",
             r.error.clone().unwrap_or_default()
         ))
         .with_code("create_outcome_unknown");
@@ -801,11 +801,11 @@ fn unsupported_reason(ty: &str) -> Option<&'static str> {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 批量获取数据表的表级信息、字段目录与视图目录（dws `aitable +table-get` / `aitable table get` / `table list`）。
     ///
     /// `table_ids` 为空时返回全部表；每项可逗号分隔，单次最多 10 个（服务端校验）。
-    pub async fn aitable_table_get(&self, base_id: &str, table_ids: &[String]) -> ApiResult {
+    pub async fn get_tables(&self, base_id: &str, table_ids: &[String]) -> ApiResult {
         let base = match req(base_id, "base-id") {
             Ok(b) => b,
             Err(e) => return err_result(MAIN, "get_tables", &e),
@@ -819,7 +819,7 @@ impl DingTalkBot {
     }
 
     /// 在 Base 中新建数据表（可附带初始字段）（dws `aitable table create`，含 `--wait`）。
-    pub async fn aitable_table_create(&self, o: AitableTableCreateOptions) -> ApiResult {
+    pub async fn create_table(&self, o: AitableTableCreateOptions) -> ApiResult {
         let tool = "create_table";
         let prepared = (|| -> DtResult<(Value, Vec<Value>)> {
             let base = req(&o.base_id, "base-id")?;
@@ -855,7 +855,7 @@ impl DingTalkBot {
     /// 更新数据表名称 / 备注 / 行命名规则（dws `aitable +table-update` / `aitable table update`）。
     ///
     /// 三项至少给一项非空；返回 MCP 回执的 `data`，`verificationStatus=pending` 时需只读核对。
-    pub async fn aitable_table_update(&self, o: AitableTableUpdateOptions) -> ApiResult {
+    pub async fn update_table(&self, o: AitableTableUpdateOptions) -> ApiResult {
         let tool = "update_table";
         let args = (|| -> DtResult<Value> {
             let mut a = json!({"baseId": req(&o.base_id, "base-id")?, "tableId": req(&o.table_id, "table-id")?});
@@ -892,7 +892,7 @@ impl DingTalkBot {
     }
 
     /// 删除数据表（不可逆）（dws `aitable +table-delete` / `aitable table delete`）。
-    pub async fn aitable_table_delete(
+    pub async fn delete_table(
         &self,
         base_id: &str,
         table_id: &str,
@@ -918,7 +918,7 @@ impl DingTalkBot {
     /// 在已有 Base 中一次创建数据表和字段，按 15 个分片并读回验证（dws `aitable +table-bootstrap`）。
     ///
     /// `fields`：字段数组（或其 JSON 字符串），最多 100 个，字段对象只允许 fieldName / type / config / description / aiConfig。
-    pub async fn aitable_table_bootstrap(
+    pub async fn bootstrap_table(
         &self,
         base_id: &str,
         name: &str,
@@ -1004,7 +1004,7 @@ impl DingTalkBot {
             c.resolved.insert("tableId".into(), json!(table_id));
             c.effects
                 .push(json!({"tool": tool, "baseId": base, "tableId": table_id, "name": name}));
-            c.next = format!("aitable_table_get(base_id={base:?}, table_ids=[{table_id:?}])");
+            c.next = format!("aitable().get_tables(base_id={base:?}, table_ids=[{table_id:?}])");
         }
         if let Some(e) = err {
             if table_id.is_empty() {
@@ -1051,7 +1051,7 @@ impl DingTalkBot {
     ///
     /// 系统 / 公式 / 查找 / 关联字段跳过并写入 warnings（`strict_fields` 时直接失败）；记录按 100 条一批写入，
     /// 每批带 clientToken、写后按 ID 读回核对，失败时 checkpoint 给出 `nextRecordOffset`，不要整体重跑。
-    pub async fn aitable_table_copy(&self, o: AitableTableCopyOptions) -> ApiResult {
+    pub async fn copy_table(&self, o: AitableTableCopyOptions) -> ApiResult {
         let tool = "create_table";
         let prepared = (|| -> DtResult<(String, String, String, String, i64)> {
             let max = o.max_records.unwrap_or(MAX_COMPOSITE_RECORDS);

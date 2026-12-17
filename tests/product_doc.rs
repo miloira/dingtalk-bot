@@ -170,7 +170,7 @@ async fn search_projects_single_page() {
         ], "hasMore": true, "nextPageToken": "t2" }))
     });
     let r = b
-        .doc_search(DocSearchOptions {
+        .doc().search_docs(DocSearchOptions {
             query: Some("周报".into()),
             extensions: vec!["adoc,pdf".into()],
             created_after: Some("2026-01-01".into()),
@@ -202,7 +202,7 @@ async fn search_folder_filter_and_validation() {
         _ => Ok(json!({ "nodes": [{ "nodeId": "b" }], "hasMore": false })),
     });
     let r = b
-        .doc_search(DocSearchOptions {
+        .doc().search_docs(DocSearchOptions {
             folder: Some("F".into()),
             ..Default::default()
         })
@@ -210,7 +210,7 @@ async fn search_folder_filter_and_validation() {
     assert!(!r.ok);
     assert!(c.lock().unwrap().is_empty());
     let r = b
-        .doc_search(DocSearchOptions {
+        .doc().search_docs(DocSearchOptions {
             folder: Some("F".into()),
             page_all: true,
             ..Default::default()
@@ -225,7 +225,7 @@ async fn search_folder_filter_and_validation() {
     assert_eq!(d["documents"][0]["nodeId"], "b");
     // 时间文本与毫秒参数冲突
     let r = b
-        .doc_search(DocSearchOptions {
+        .doc().search_docs(DocSearchOptions {
             created_after: Some("2026-01-01".into()),
             created_from: Some(1),
             ..Default::default()
@@ -234,7 +234,7 @@ async fn search_folder_filter_and_validation() {
     assert!(!r.ok);
     // max_pages 只能与 page_all 一起
     let r = b
-        .doc_search(DocSearchOptions {
+        .doc().search_docs(DocSearchOptions {
             max_pages: Some(3),
             ..Default::default()
         })
@@ -250,7 +250,7 @@ async fn find_and_list() {
         ),
         _ => Ok(json!({ "nodes": [{ "id": "x", "title": "子", "type": "folder" }] })),
     });
-    let r = b.doc_find("合同", Some(5)).await;
+    let r = b.doc().find_docs("合同", Some(5)).await;
     assert!(r.ok, "{r:?}");
     let (p, t, a) = only(&c);
     assert_eq!(
@@ -267,7 +267,7 @@ async fn find_and_list() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .doc_list(DocListOptions {
+        .doc().list_children(DocListOptions {
             folder: Some("F".into()),
             limit: Some(20),
             ..Default::default()
@@ -288,14 +288,14 @@ async fn find_and_list() {
 #[tokio::test]
 async fn copy_and_move() {
     let (b, c) = bot(ok_empty());
-    assert!(b.doc_copy("N", Some("F"), None).await.ok);
-    assert!(b.doc_move("N", None, Some("W")).await.ok);
+    assert!(b.doc().copy_doc("N", Some("F"), None).await.ok);
+    assert!(b.doc().move_doc("N", None, Some("W")).await.ok);
     let calls = all(&c);
     assert_eq!(calls[0].1, "copy_document");
     assert_eq!(calls[0].2, json!({ "nodeId": "N", "targetFolderId": "F" }));
     assert_eq!(calls[1].1, "move_document");
     assert_eq!(calls[1].2, json!({ "nodeId": "N", "workspaceId": "W" }));
-    let r = b.doc_copy(" ", None, None).await;
+    let r = b.doc().copy_doc(" ", None, None).await;
     assert!(!r.ok);
 }
 
@@ -313,7 +313,7 @@ async fn fetch_by_node_markdown_and_query_resolution() {
         _ => Ok(json!({ "markdown": "# 项目周报\n\n结论：上线" })),
     });
     let r = b
-        .doc_fetch(DocFetchOptions {
+        .doc().get_content(DocFetchOptions {
             node: Some("N".into()),
             ..Default::default()
         })
@@ -324,7 +324,7 @@ async fn fetch_by_node_markdown_and_query_resolution() {
     assert_eq!(a, json!({ "nodeId": "N", "format": "markdown" }));
     c.lock().unwrap().clear();
     let r = b
-        .doc_fetch(DocFetchOptions {
+        .doc().get_content(DocFetchOptions {
             query: Some("项目周报".into()),
             scope: Some("keyword".into()),
             keyword: Some("结论".into()),
@@ -344,9 +344,9 @@ async fn fetch_by_node_markdown_and_query_resolution() {
     assert_eq!(d["target"]["matchedBy"], "exact_title");
     assert_eq!(d["content"]["count"], 1);
     // 互斥 / 校验
-    assert!(!b.doc_fetch(DocFetchOptions::default()).await.ok);
+    assert!(!b.doc().get_content(DocFetchOptions::default()).await.ok);
     assert!(
-        !b.doc_fetch(DocFetchOptions {
+        !b.doc().get_content(DocFetchOptions {
             node: Some("N".into()),
             revision: Some(1),
             ..Default::default()
@@ -355,7 +355,7 @@ async fn fetch_by_node_markdown_and_query_resolution() {
         .ok
     );
     assert!(
-        !b.doc_fetch(DocFetchOptions {
+        !b.doc().get_content(DocFetchOptions {
             node: Some("N".into()),
             scope: Some("keyword".into()),
             ..Default::default()
@@ -371,7 +371,7 @@ async fn fetch_chapter_selects_local_subtree() {
                       ["h1", { "uuid": "h2" }, "第二章"], ["p", { "uuid": "p2" }, "其他"]]);
     let (b, c) = bot(move |_, _, _| Ok(json!({ "jsonml": root.to_string() })));
     let r = b
-        .doc_fetch(DocFetchOptions {
+        .doc().get_content(DocFetchOptions {
             node: Some("N".into()),
             scope: Some("chapter".into()),
             start_block_id: Some("h1".into()),
@@ -398,7 +398,7 @@ async fn fetch_include_comments_pages() {
         }
     });
     let r = b
-        .doc_fetch(DocFetchOptions {
+        .doc().get_content(DocFetchOptions {
             node: Some("N".into()),
             include_comments: true,
             ..Default::default()
@@ -421,7 +421,7 @@ async fn inspect_and_info() {
         }
     });
     let r = b
-        .doc_inspect(DocInspectOptions {
+        .doc().inspect_doc(DocInspectOptions {
             node: "N".into(),
             include_style: true,
             include_comments: true,
@@ -439,7 +439,7 @@ async fn inspect_and_info() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .doc_inspect(DocInspectOptions {
+        .doc().inspect_doc(DocInspectOptions {
             node: "N".into(),
             include_permissions: true,
             ..Default::default()
@@ -448,7 +448,7 @@ async fn inspect_and_info() {
     assert!(!r.ok);
     assert_eq!(r.error_code.as_deref(), Some("doc_inspect_partial"));
     c.lock().unwrap().clear();
-    assert!(b.doc_info("N").await.ok);
+    assert!(b.doc().get_info("N").await.ok);
     assert_eq!(only(&c).2, json!({ "nodeId": "N" }));
 }
 
@@ -463,7 +463,7 @@ async fn create_markdown_writes_and_verifies() {
         _ => Ok(json!({ "markdown": "# 周报\n\n本周进展" })),
     });
     let r = b
-        .doc_create(DocCreateOptions {
+        .doc().create_doc(DocCreateOptions {
             name: Some("周报".into()),
             content: Some("# 周报\n本周进展".into()),
             folder: Some("F".into()),
@@ -499,7 +499,7 @@ async fn create_jsonml_overwrites_and_default_title() {
         ),
     });
     let r = b
-        .doc_create(DocCreateOptions {
+        .doc().create_doc(DocCreateOptions {
             content: Some(body.clone()),
             doc_format: Some("jsonml".into()),
             ..Default::default()
@@ -515,7 +515,7 @@ async fn create_jsonml_overwrites_and_default_title() {
     );
     // jsonml body 必须以 root 为根
     let r = b
-        .doc_create(DocCreateOptions {
+        .doc().create_doc(DocCreateOptions {
             content: Some("[\"p\",{},\"x\"]".into()),
             doc_format: Some("jsonml".into()),
             ..Default::default()
@@ -530,7 +530,7 @@ async fn create_dry_run_and_with_media_dry_run() {
     std::fs::write(dir.join("a.png"), b"png").unwrap();
     let (b, c) = make(true, Some(dir.clone()), ok_empty());
     let r = b
-        .doc_create(DocCreateOptions {
+        .doc().create_doc(DocCreateOptions {
             content: Some("# 标题\n正文".into()),
             ..Default::default()
         })
@@ -538,7 +538,7 @@ async fn create_dry_run_and_with_media_dry_run() {
     assert!(r.ok && r.dry_run, "{r:?}");
     assert_eq!(r.data.as_ref().unwrap()["data"]["create"]["name"], "标题");
     let r = b
-        .doc_create_with_media(DocCreateOptions {
+        .doc().create_doc_with_media(DocCreateOptions {
             name: Some("资料".into()),
             media_files: vec!["a.png".into()],
             ..Default::default()
@@ -550,7 +550,7 @@ async fn create_dry_run_and_with_media_dry_run() {
     assert_eq!(d["mediaFiles"], json!(["a.png"]));
     assert!(c.lock().unwrap().is_empty());
     let r = b
-        .doc_create_with_media(DocCreateOptions {
+        .doc().create_doc_with_media(DocCreateOptions {
             media_files: vec!["a.png".into(), "a.png".into()],
             ..Default::default()
         })
@@ -566,7 +566,7 @@ async fn update_append_verifies_readback() {
         _ => Ok(json!({ "markdown": "旧内容\n\n补充说明" })),
     });
     let r = b
-        .doc_update(DocUpdateOptions {
+        .doc().update_content(DocUpdateOptions {
             node: "N".into(),
             command: "append".into(),
             content: Some("补充说明".into()),
@@ -596,7 +596,7 @@ async fn update_heading_insert_and_sequence() {
         }
     });
     let r = b
-        .doc_update(DocUpdateOptions {
+        .doc().update_content(DocUpdateOptions {
             node: "N".into(),
             command: "block_insert_after".into(),
             after_block_id: Some("ref".into()),
@@ -619,7 +619,7 @@ async fn update_heading_insert_and_sequence() {
     c.lock().unwrap().clear();
     // Markdown 块替换走原子序列，不回读
     let r = b
-        .doc_update(DocUpdateOptions {
+        .doc().update_content(DocUpdateOptions {
             node: "N".into(),
             command: "block_replace".into(),
             block_id: Some("B".into()),
@@ -645,7 +645,7 @@ async fn update_delete_and_str_replace() {
         ),
     });
     let r = b
-        .doc_update(DocUpdateOptions {
+        .doc().update_content(DocUpdateOptions {
             node: "N".into(),
             command: "block_delete".into(),
             block_id: Some("x, y,x".into()),
@@ -675,7 +675,7 @@ async fn update_delete_and_str_replace() {
         }
     });
     let r = b2
-        .doc_update(DocUpdateOptions {
+        .doc().update_content(DocUpdateOptions {
             node: "N".into(),
             command: "str_replace".into(),
             old: Some("本周".into()),
@@ -693,7 +693,7 @@ async fn update_delete_and_str_replace() {
     assert_eq!(r.data.unwrap()["data"]["verified"], true);
     // 校验错误
     let r = b
-        .doc_update(DocUpdateOptions {
+        .doc().update_content(DocUpdateOptions {
             node: "N".into(),
             command: "str_replace".into(),
             old: Some("a".into()),
@@ -702,7 +702,7 @@ async fn update_delete_and_str_replace() {
         .await;
     assert!(!r.ok);
     let r = b
-        .doc_update(DocUpdateOptions {
+        .doc().update_content(DocUpdateOptions {
             node: "N".into(),
             command: "append".into(),
             content: Some("x".into()),
@@ -718,7 +718,7 @@ async fn update_delete_and_str_replace() {
 async fn update_dry_run_plans() {
     let (b, c) = make(true, None, ok_empty());
     let r = b
-        .doc_update(DocUpdateOptions {
+        .doc().update_content(DocUpdateOptions {
             node: "N".into(),
             command: "overwrite".into(),
             content: Some("x".into()),
@@ -739,7 +739,7 @@ async fn checkpoint_update_saves_then_writes() {
         _ => Ok(json!({ "markdown": "全文" })),
     });
     let r = b
-        .doc_checkpoint_update(DocCheckpointUpdateOptions {
+        .doc().update_content_with_checkpoint(DocCheckpointUpdateOptions {
             node: "N".into(),
             mode: Some("overwrite".into()),
             content: "全文".into(),
@@ -765,14 +765,14 @@ async fn checkpoint_update_saves_then_writes() {
 #[tokio::test]
 async fn append_alias_and_block_atomic_commands() {
     let (b, c) = bot(ok_empty());
-    assert!(b.doc_append("N", "补一句").await.ok);
+    assert!(b.doc().append_text("N", "补一句").await.ok);
     assert_eq!(
         only(&c).2,
         json!({ "nodeId": "N", "markdown": "补一句", "mode": "append" })
     );
     c.lock().unwrap().clear();
     assert!(
-        b.doc_block_list(DocBlockListOptions {
+        b.doc().list_blocks(DocBlockListOptions {
             node: "N".into(),
             start_index: Some(0),
             end_index: Some(5),
@@ -788,7 +788,7 @@ async fn append_alias_and_block_atomic_commands() {
     );
     c.lock().unwrap().clear();
     assert!(
-        b.doc_block_insert(DocBlockInsertOptions {
+        b.doc().insert_block(DocBlockInsertOptions {
             node: "N".into(),
             heading: Some("标题".into()),
             level: Some(9),
@@ -805,7 +805,7 @@ async fn append_alias_and_block_atomic_commands() {
     );
     c.lock().unwrap().clear();
     assert!(
-        b.doc_block_insert(DocBlockInsertOptions {
+        b.doc().insert_block(DocBlockInsertOptions {
             node: "N".into(),
             content_format: Some("markdown".into()),
             content: Some("- a\n- b".into()),
@@ -821,7 +821,7 @@ async fn append_alias_and_block_atomic_commands() {
     );
     c.lock().unwrap().clear();
     assert!(
-        b.doc_block_update(DocBlockUpdateOptions {
+        b.doc().update_block(DocBlockUpdateOptions {
             node: "N".into(),
             block_id: Some("B".into()),
             content_format: Some("jsonml".into()),
@@ -837,7 +837,7 @@ async fn append_alias_and_block_atomic_commands() {
         json!({ "nodeId": "N", "blockId": "B", "jsonml": "[\"p\",{},\"新\"]", "format": "jsonml", "suggestion": true })
     );
     c.lock().unwrap().clear();
-    assert!(b.doc_block_delete("N", "a,b", false).await.ok);
+    assert!(b.doc().delete_block("N", "a,b", false).await.ok);
     assert_eq!(
         only(&c),
         (
@@ -847,7 +847,7 @@ async fn append_alias_and_block_atomic_commands() {
         )
     );
     assert!(
-        !b.doc_block_update(DocBlockUpdateOptions {
+        !b.doc().update_block(DocBlockUpdateOptions {
             node: "N".into(),
             ..Default::default()
         })
@@ -863,7 +863,7 @@ async fn script_parse_and_init_draft() {
         Ok(json!({ "markdown": "# 标题\n\n你好 world 123" }))
     });
     let r = b
-        .doc_script(DocScriptOptions {
+        .doc().prepare_script(DocScriptOptions {
             command: "parse".into(),
             node: Some("N".into()),
             required_blocks: vec!["heading".into()],
@@ -876,7 +876,7 @@ async fn script_parse_and_init_draft() {
     assert_eq!(p["word_count"], 6);
     assert_eq!(p["blocks"]["heading"], 1);
     let r = b
-        .doc_script(DocScriptOptions {
+        .doc().prepare_script(DocScriptOptions {
             command: "parse".into(),
             content: Some("只有段落".into()),
             required_blocks: vec!["table".into()],
@@ -886,7 +886,7 @@ async fn script_parse_and_init_draft() {
     assert!(!r.ok);
     assert_eq!(r.data.unwrap()["missingBlocks"], json!(["table"]));
     let r = b
-        .doc_script(DocScriptOptions {
+        .doc().prepare_script(DocScriptOptions {
             command: "init-draft".into(),
             ..Default::default()
         })
@@ -905,7 +905,7 @@ async fn script_parse_and_init_draft() {
 async fn comment_list_reply_update_delete() {
     let (b, c) = bot(ok_empty());
     assert!(
-        b.doc_comment_list(DocCommentListOptions {
+        b.doc().list_comments(DocCommentListOptions {
             node: "N".into(),
             limit: Some(20),
             cursor: Some("t".into()),
@@ -925,7 +925,7 @@ async fn comment_list_reply_update_delete() {
     );
     c.lock().unwrap().clear();
     assert!(
-        b.doc_comment_reply(DocCommentReplyOptions {
+        b.doc().reply_comment(DocCommentReplyOptions {
             node: "N".into(),
             comment_key: "K".into(),
             content: "鼓掌".into(),
@@ -940,7 +940,7 @@ async fn comment_list_reply_update_delete() {
         json!({ "nodeId": "N", "content": "鼓掌", "replyCommentKey": "K", "emoji": true, "mentionedUserIds": ["u1", "2"] })
     );
     assert!(
-        !b.doc_comment_reply(DocCommentReplyOptions {
+        !b.doc().reply_comment(DocCommentReplyOptions {
             node: "N".into(),
             comment_key: "K".into(),
             content: "😄".into(),
@@ -952,7 +952,7 @@ async fn comment_list_reply_update_delete() {
     );
     c.lock().unwrap().clear();
     assert!(
-        b.doc_comment_update(DocCommentUpdateOptions {
+        b.doc().update_comment(DocCommentUpdateOptions {
             node: "N".into(),
             comment_key: "K".into(),
             content: "新".into(),
@@ -961,10 +961,10 @@ async fn comment_list_reply_update_delete() {
         .await
         .ok
     );
-    assert!(b.doc_comment_delete("N", "K").await.ok);
-    assert!(b.doc_comment_resolve("N", "K").await.ok);
-    assert!(b.doc_comment_restore("N", "K").await.ok);
-    assert!(b.doc_comment_react_reply("N", "K", "赞").await.ok);
+    assert!(b.doc().delete_comment("N", "K").await.ok);
+    assert!(b.doc().resolve_comment("N", "K").await.ok);
+    assert!(b.doc().restore_comment("N", "K").await.ok);
+    assert!(b.doc().react_comment("N", "K", "赞").await.ok);
     let calls = all(&c);
     assert_eq!(calls[0].1, "update_comment");
     assert_eq!(
@@ -993,7 +993,7 @@ async fn comment_create_global_selection_and_block() {
         }
     });
     let r = b
-        .doc_comment_create(DocCommentCreateOptions {
+        .doc().create_comment(DocCommentCreateOptions {
             node: "N".into(),
             content: "请补充".into(),
             ..Default::default()
@@ -1010,7 +1010,7 @@ async fn comment_create_global_selection_and_block() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .doc_comment_create(DocCommentCreateOptions {
+        .doc().create_comment(DocCommentCreateOptions {
             node: "N".into(),
             content: "确认".into(),
             selection: Some("下周".into()),
@@ -1027,7 +1027,7 @@ async fn comment_create_global_selection_and_block() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .doc_comment_create_inline(DocCommentCreateOptions {
+        .doc().create_inline_comment(DocCommentCreateOptions {
             node: "N".into(),
             content: "x".into(),
             block_id: Some("b1".into()),
@@ -1046,7 +1046,7 @@ async fn comment_create_global_selection_and_block() {
     assert_eq!(calls[1].2["selectedText"], "计划");
     // 切开代理对
     let r = b
-        .doc_comment_create_inline(DocCommentCreateOptions {
+        .doc().create_inline_comment(DocCommentCreateOptions {
             node: "N".into(),
             content: "x".into(),
             block_id: Some("b1".into()),
@@ -1058,7 +1058,7 @@ async fn comment_create_global_selection_and_block() {
     assert!(!r.ok);
     // 缺 end
     let r = b
-        .doc_comment_create_inline(DocCommentCreateOptions {
+        .doc().create_inline_comment(DocCommentCreateOptions {
             node: "N".into(),
             content: "x".into(),
             block_id: Some("b1".into()),
@@ -1078,7 +1078,7 @@ async fn comment_batch_query_and_list_replies() {
         _ => Ok(json!({ "commentList": [] })),
     });
     assert!(
-        b.doc_comment_batch_query("N", &["global:k1".into(), "t2:k2".into()])
+        b.doc().batch_get_comments("N", &["global:k1".into(), "t2:k2".into()])
             .await
             .ok
     );
@@ -1086,10 +1086,10 @@ async fn comment_batch_query_and_list_replies() {
         only(&c).2,
         json!({ "nodeId": "N", "comments": [{ "topicId": "global", "commentKey": "k1" }, { "topicId": "t2", "commentKey": "k2" }] })
     );
-    assert!(!b.doc_comment_batch_query("N", &["bad".into()]).await.ok);
+    assert!(!b.doc().batch_get_comments("N", &["bad".into()]).await.ok);
     c.lock().unwrap().clear();
     let r = b
-        .doc_comment_list_replies(DocCommentListRepliesOptions {
+        .doc().list_comment_replies(DocCommentListRepliesOptions {
             node: "N".into(),
             topic_id: "T".into(),
             comment_key: "K".into(),
@@ -1117,7 +1117,7 @@ async fn review_aggregates_unresolved() {
             Ok(json!({ "blocks": [{ "blockId": "b1", "paragraph": { "text": "计划下周发布" } }] }))
         }
     });
-    let r = b.doc_review("N").await;
+    let r = b.doc().review_comments("N").await;
     assert!(r.ok, "{r:?}");
     let calls = all(&c);
     assert_eq!(
@@ -1142,8 +1142,8 @@ async fn version_save_list_revert() {
         "revert_doc_version" => Ok(json!({ "success": true, "revertedToVersion": 3 })),
         _ => Ok(json!({ "nodeId": "N" })),
     });
-    assert!(b.doc_version_save("N").await.ok);
-    assert!(b.doc_version_list("N", Some(20), Some("c")).await.ok);
+    assert!(b.doc().save_version("N").await.ok);
+    assert!(b.doc().list_versions("N", Some(20), Some("c")).await.ok);
     let calls = all(&c);
     assert_eq!(calls[0].1, "save_doc_version");
     assert_eq!(
@@ -1151,7 +1151,7 @@ async fn version_save_list_revert() {
         json!({ "nodeId": "N", "maxResults": 20, "nextCursor": "c" })
     );
     c.lock().unwrap().clear();
-    let r = b.doc_version_revert("N", 3).await;
+    let r = b.doc().revert_version("N", 3).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         tools(&c),
@@ -1163,7 +1163,7 @@ async fn version_save_list_revert() {
     );
     assert_eq!(all(&c)[1].2, json!({ "nodeId": "N", "version": 3 }));
     c.lock().unwrap().clear();
-    let r = b.doc_version_revert("N", 9).await;
+    let r = b.doc().revert_version("N", 9).await;
     assert!(!r.ok);
     assert_eq!(tools(&c), ["doc/list_doc_versions"]);
 }
@@ -1174,7 +1174,7 @@ async fn version_revert_without_evidence_is_partial() {
         "list_doc_versions" => Ok(json!({ "items": [{ "versionNumber": "2" }] })),
         _ => Ok(json!({ "success": true })),
     });
-    let r = b.doc_version_revert("N", 2).await;
+    let r = b.doc().revert_version("N", 2).await;
     assert!(!r.ok);
     assert_eq!(
         r.error_code.as_deref(),
@@ -1200,7 +1200,7 @@ async fn templates_list_search_apply_create() {
         _ => Ok(json!({ "nodeId": "n" })),
     });
     let r = b
-        .doc_template_list(DocTemplateListOptions {
+        .doc().list_templates(DocTemplateListOptions {
             source: Some("PUBLIC".into()),
             ..Default::default()
         })
@@ -1216,7 +1216,7 @@ async fn templates_list_search_apply_create() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .doc_template_search(DocTemplateSearchOptions {
+        .doc().search_templates(DocTemplateSearchOptions {
             query: "周报".into(),
             ..Default::default()
         })
@@ -1232,7 +1232,7 @@ async fn templates_list_search_apply_create() {
     );
     c.lock().unwrap().clear();
     assert!(
-        b.doc_template_apply(DocTemplateApplyOptions {
+        b.doc().apply_template(DocTemplateApplyOptions {
             template_id: Some("t1".into()),
             name: Some("我的".into()),
             folder: Some("F".into()),
@@ -1251,7 +1251,7 @@ async fn templates_list_search_apply_create() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .doc_create_from_template(DocTemplateApplyOptions {
+        .doc().create_from_template(DocTemplateApplyOptions {
             query: Some("合同".into()),
             workspace: Some("W".into()),
             ..Default::default()
@@ -1265,7 +1265,7 @@ async fn templates_list_search_apply_create() {
         json!({ "templateId": "t9", "workspaceId": "W" })
     );
     assert!(
-        !b.doc_create_from_template(DocTemplateApplyOptions::default())
+        !b.doc().create_from_template(DocTemplateApplyOptions::default())
             .await
             .ok
     );
@@ -1278,11 +1278,11 @@ async fn templates_list_search_apply_create() {
 #[tokio::test]
 async fn style_get_cover_and_background() {
     let (b, c) = bot(ok_empty());
-    assert!(b.doc_style_get("N").await.ok);
-    assert!(b.doc_resource_delete("N").await.ok);
-    assert!(b.doc_background_update("N", "#E8F2FE").await.ok);
-    assert!(b.doc_background_delete("N").await.ok);
-    assert!(!b.doc_background_update("N", "red").await.ok);
+    assert!(b.doc().get_style("N").await.ok);
+    assert!(b.doc().delete_cover("N").await.ok);
+    assert!(b.doc().update_background("N", "#E8F2FE").await.ok);
+    assert!(b.doc().delete_background("N").await.ok);
+    assert!(!b.doc().update_background("N", "red").await.ok);
     let calls = all(&c);
     assert_eq!(calls.len(), 4);
     assert_eq!(calls[0].1, "get_document_style");
@@ -1327,7 +1327,7 @@ async fn access_grant_change_revoke() {
     let perms = json!({ "members": [{ "userId": "u1", "roleId": "READER" }] });
     let (b, c) = bot(contact_or(perms));
     let r = b
-        .doc_access_grant(DocAccessOptions {
+        .doc().grant_access(DocAccessOptions {
             node: "N".into(),
             to: vec!["张三,李四".into()],
             role: Some("editor".into()),
@@ -1344,7 +1344,7 @@ async fn access_grant_change_revoke() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .doc_access_change(DocAccessOptions {
+        .doc().change_access(DocAccessOptions {
             node: "N".into(),
             to: vec!["张三".into()],
             role: Some("EDITOR".into()),
@@ -1363,7 +1363,7 @@ async fn access_grant_change_revoke() {
     c.lock().unwrap().clear();
     // 李四不是协作者：revoke 预检失败，不写
     let r = b
-        .doc_access_revoke(DocAccessOptions {
+        .doc().revoke_access(DocAccessOptions {
             node: "N".into(),
             to: vec!["李四".into()],
             ..Default::default()
@@ -1376,7 +1376,7 @@ async fn access_grant_change_revoke() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .doc_access_revoke(DocAccessOptions {
+        .doc().revoke_access(DocAccessOptions {
             node: "N".into(),
             to: vec!["张三".into()],
             workspace: Some("W".into()),
@@ -1395,7 +1395,7 @@ async fn share_and_grant_and_share() {
     let perms = json!({ "members": [{ "userId": "u1", "roleId": "READER" }] });
     let (b, c) = bot(contact_or(perms));
     let r = b
-        .doc_share(
+        .doc().share_doc(
             &["张三".into()],
             "https://alidocs/x",
             Some("请看"),
@@ -1415,7 +1415,7 @@ async fn share_and_grant_and_share() {
     assert!(calls[1].2.get("clawType").is_none());
     c.lock().unwrap().clear();
     let r = b
-        .doc_grant_and_share(DocAccessOptions {
+        .doc().grant_and_share(DocAccessOptions {
             node: "N".into(),
             to: vec!["张三".into(), "李四".into()],
             role: Some("EDITOR".into()),
@@ -1461,7 +1461,7 @@ async fn whiteboard_insert_verifies_metadata() {
         )
     });
     let r = b
-        .doc_whiteboard_insert(DocWhiteboardInsertOptions {
+        .doc().insert_whiteboard(DocWhiteboardInsertOptions {
             node: "N".into(),
             ref_block: Some("R".into()),
             ..Default::default()
@@ -1482,7 +1482,7 @@ async fn whiteboard_insert_verifies_metadata() {
     assert_eq!(d["result"]["whiteboardId"], card[1]["metadata"]["id"]);
     assert_eq!(calls[1].2["blockId"], card[1]["uuid"]);
     assert!(
-        !b.doc_whiteboard_insert(DocWhiteboardInsertOptions {
+        !b.doc().insert_whiteboard(DocWhiteboardInsertOptions {
             node: "N".into(),
             ref_block: Some("R".into()),
             parent_block: Some("P".into()),
@@ -1503,14 +1503,14 @@ async fn export_submit_get_and_export_download_failure() {
         "submit_export_job" => Ok(json!({ "jobId": "J" })),
         _ => Ok(json!({ "status": "SUCCESS", "downloadUrl": "https://127.0.0.1:1/x.md" })),
     });
-    let r = b.doc_export_submit("N", Some("markdown")).await;
+    let r = b.doc().submit_export("N", Some("markdown")).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         only(&c).2,
         json!({ "nodeId": "N", "exportFormat": "markdown" })
     );
     c.lock().unwrap().clear();
-    let r = b.doc_export_get("J", None).await;
+    let r = b.doc().get_export("J", None).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         only(&c),
@@ -1528,7 +1528,7 @@ async fn export_submit_get_and_export_download_failure() {
         _ => Ok(json!({ "status": "SUCCESS", "downloadUrl": "https://127.0.0.1:1/x.docx" })),
     });
     let r = b2
-        .doc_export(DocExportOptions {
+        .doc().export_doc(DocExportOptions {
             node: "N".into(),
             ..Default::default()
         })
@@ -1541,7 +1541,7 @@ async fn export_submit_get_and_export_download_failure() {
         ["doc/submit_export_job", "doc/query_export_job"]
     );
     assert!(
-        !b.doc_export(DocExportOptions {
+        !b.doc().export_doc(DocExportOptions {
             node: "N".into(),
             output: Some("../x".into()),
             ..Default::default()
@@ -1572,7 +1572,7 @@ async fn import_full_flow_with_local_upload() {
         }
     });
     let r = b
-        .doc_import(DocImportOptions {
+        .doc().import_doc(DocImportOptions {
             file: "notes.md".into(),
             ..Default::default()
         })
@@ -1598,7 +1598,7 @@ async fn import_full_flow_with_local_upload() {
     assert_eq!(d["nodeId"], "NODE1");
     assert_eq!(d["targetSource"], "default_org_root");
     assert!(
-        !b.doc_import(DocImportOptions {
+        !b.doc().import_doc(DocImportOptions {
             file: "notes.md".into(),
             folder: Some("F".into()),
             workspace: Some("W".into()),
@@ -1625,7 +1625,7 @@ async fn import_fallback_upload_and_import_get() {
         _ => Ok(json!({ "nodeId": "D1", "workspaceId": "W" })),
     });
     let r = b
-        .doc_import(DocImportOptions {
+        .doc().import_doc(DocImportOptions {
             file: "a.pdf".into(),
             workspace: Some("W".into()),
             ..Default::default()
@@ -1646,7 +1646,7 @@ async fn import_fallback_upload_and_import_get() {
     assert_eq!(d["fallback"], "upload");
     assert_eq!(d["converted"], false);
     c.lock().unwrap().clear();
-    let r = b.doc_import_get("T", None, None).await;
+    let r = b.doc().get_import("T", None, None).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(only(&c).2, json!({ "taskId": "T" }));
     let _ = std::fs::remove_dir_all(dir);
@@ -1658,7 +1658,7 @@ async fn import_dry_run_plans_without_calls() {
     std::fs::write(dir.join("r.docx"), b"x").unwrap();
     let (b, c) = make(true, Some(dir.clone()), ok_empty());
     let r = b
-        .doc_import(DocImportOptions {
+        .doc().import_doc(DocImportOptions {
             file: "r.docx".into(),
             name: Some("报告".into()),
             ..Default::default()
@@ -1670,7 +1670,7 @@ async fn import_dry_run_plans_without_calls() {
     assert_eq!(d["targetSource"], "default_org_root");
     assert!(c.lock().unwrap().is_empty());
     assert!(
-        !b.doc_import(DocImportOptions {
+        !b.doc().import_doc(DocImportOptions {
             file: "../r.docx".into(),
             ..Default::default()
         })
@@ -1704,7 +1704,7 @@ async fn media_list_and_insert_with_local_upload() {
             }
         }
     });
-    let r = b.doc_media_list("N").await;
+    let r = b.doc().list_media("N").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(only(&c).2, json!({ "nodeId": "N", "format": "element" }));
     assert_eq!(
@@ -1713,7 +1713,7 @@ async fn media_list_and_insert_with_local_upload() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .doc_media_insert(DocMediaInsertOptions {
+        .doc().insert_media(DocMediaInsertOptions {
             node: "N".into(),
             file: "report.pdf".into(),
             file_view: Some("summary".into()),
@@ -1763,7 +1763,7 @@ async fn media_upload_verification_and_downloads_fail_offline() {
         _ => Ok(json!({ "downloadUrl": "https://127.0.0.1:1/i.png" })),
     });
     let r = b
-        .doc_media_upload(DocMediaUploadOptions {
+        .doc().upload_media(DocMediaUploadOptions {
             node: "N".into(),
             file: "i.png".into(),
             ..Default::default()
@@ -1783,13 +1783,13 @@ async fn media_upload_verification_and_downloads_fail_offline() {
     );
     assert_eq!(all(&c)[1].2, json!({ "nodeId": "N", "resourceId": rid }));
     c.lock().unwrap().clear();
-    let r = b.doc_media_download("N", rid, Some("out/")).await;
+    let r = b.doc().download_media("N", rid, Some("out/")).await;
     assert!(!r.ok);
     assert_eq!(r.error_code.as_deref(), Some("doc_media_download_failed"));
     assert_eq!(only(&c).1, "download_doc_attachment");
-    assert!(!b.doc_media_download("N", "not-a-uuid", None).await.ok);
+    assert!(!b.doc().download_media("N", "not-a-uuid", None).await.ok);
     c.lock().unwrap().clear();
-    let r = b.doc_resource_download("N", Some("cover.png")).await;
+    let r = b.doc().download_cover("N", Some("cover.png")).await;
     assert!(!r.ok);
     assert_eq!(
         only(&c),
@@ -1806,11 +1806,11 @@ async fn media_upload_verification_and_downloads_fail_offline() {
 async fn media_preview_and_download_overwrite_dry_run() {
     let (b, c) = make(true, None, ok_empty());
     let rid = "6f1c2c1e-8d1f-4c55-9a0e-1234567890ab";
-    let r = b.doc_media_preview("N", rid, None).await;
+    let r = b.doc().preview_media("N", rid, None).await;
     assert!(r.ok && r.dry_run, "{r:?}");
     assert_eq!(r.data.unwrap()["data"]["output"], "managed_temp_dir");
     let r = b
-        .doc_download_overwrite(DocDownloadOverwriteOptions {
+        .doc().download_media_overwrite(DocDownloadOverwriteOptions {
             node: "N".into(),
             source: Some("cover".into()),
             output: "c.png".into(),
@@ -1819,7 +1819,7 @@ async fn media_preview_and_download_overwrite_dry_run() {
         .await;
     assert!(r.ok && r.dry_run, "{r:?}");
     assert!(
-        !b.doc_download_overwrite(DocDownloadOverwriteOptions {
+        !b.doc().download_media_overwrite(DocDownloadOverwriteOptions {
             node: "N".into(),
             source: Some("cover".into()),
             resource_id: Some(rid.into()),
@@ -1831,7 +1831,7 @@ async fn media_preview_and_download_overwrite_dry_run() {
     assert!(c.lock().unwrap().is_empty());
     // 非 dry_run：preview 解析临时链接后下载失败（离线）
     let (b2, c2) = bot(|_, _, _| Ok(json!({ "downloadUrl": "https://127.0.0.1:1/p.png" })));
-    let r = b2.doc_media_preview("N", rid, None).await;
+    let r = b2.doc().preview_media("N", rid, None).await;
     assert!(!r.ok);
     assert_eq!(r.error_code.as_deref(), Some("doc_media_preview_failed"));
     assert_eq!(only(&c2).2, json!({ "nodeId": "N", "resourceId": rid }));
@@ -1850,7 +1850,7 @@ async fn resource_update_image_and_file() {
         _ => Ok(json!({ "success": true })),
     });
     assert!(
-        b.doc_resource_update(DocResourceUpdateOptions {
+        b.doc().update_cover(DocResourceUpdateOptions {
             node: "N".into(),
             image: Some("https://e/c.png".into()),
             position: Some(0.25),
@@ -1869,7 +1869,7 @@ async fn resource_update_image_and_file() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .doc_resource_update(DocResourceUpdateOptions {
+        .doc().update_cover(DocResourceUpdateOptions {
             node: "N".into(),
             file: Some("cover.png".into()),
             ..Default::default()
@@ -1889,7 +1889,7 @@ async fn resource_update_image_and_file() {
         .1
         .contains("content-type: image/png"));
     assert!(
-        !b.doc_resource_update(DocResourceUpdateOptions {
+        !b.doc().update_cover(DocResourceUpdateOptions {
             node: "N".into(),
             ..Default::default()
         })
@@ -1897,7 +1897,7 @@ async fn resource_update_image_and_file() {
         .ok
     );
     assert!(
-        !b.doc_resource_update(DocResourceUpdateOptions {
+        !b.doc().update_cover(DocResourceUpdateOptions {
             node: "N".into(),
             image: Some("https://e".into()),
             position: Some(2.0),

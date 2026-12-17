@@ -112,17 +112,27 @@ let v = dt.call_tool("contact", "get_current_user_profile", serde_json::Value::N
 | `recall` / `forward` / `add_reaction` / `remove_reaction` / `mark_read` | `im/recall_message` / `im/forward_message` / `im/add_emoji_reaction` / `im/remove_emoji_reaction` / `im/mark_message_read` |
 | `get_messages` | `chat/list_conversation_message_v2`、`chat/list_individual_chat_message`：时间范围、升降序、自动翻页（毫秒游标续页、防停滞）、`max_items`、发送人过滤、reaction / 话题补查、资源下载 |
 | `get_messages_by_ids` / `get_messages_by_ids_with` | `im/list_messages_by_ids`（无效 ID 二分隔离）+ 话题回复 / reaction 补查 |
-| `search_messages` / `at_me_messages` | `im/search_messages`（自动翻页、姓名 / 群名解析、`list_messages_by_ids` 详情补全、reaction / 话题补查、has_reactions 过滤）/ `chat/search_at_me_message`（自动翻页、max_items） |
-| `thread_replies` | `chat/list_topic_replies`（自动翻页、正序、reaction 补查） |
-| `flag_messages` / `unflag_messages` / `flag_list` | `im/add_message_favorite` / `im/remove_message_favorite` / `im/list_message_favorites`（自动翻页 + 详情 / reaction / 话题补查） |
+| `search_messages` / `list_at_me_messages` | `im/search_messages`（自动翻页、姓名 / 群名解析、`list_messages_by_ids` 详情补全、reaction / 话题补查、has_reactions 过滤）/ `chat/search_at_me_message`（自动翻页、max_items） |
+| `list_thread_replies` | `chat/list_topic_replies`（自动翻页、正序、reaction 补查） |
+| `flag_messages` / `unflag_messages` / `list_flagged_messages` | `im/add_message_favorite` / `im/remove_message_favorite` / `im/list_message_favorites`（自动翻页 + 详情 / reaction / 话题补查） |
 | `download_resource` | `im/get_resource_download_url` 或 `drive/download_file` → HTTPS 下载（校验资源属于消息、只写工作目录内、默认不覆盖、可分段续传） |
 | 读取类的 `download: DownloadTo` | 自动识别消息里的图片 / 文件并批量下载，结果挂在 `resourceDownloads` |
-| `unread_chats` / `recent_conversations` / `chat_list` / `my_groups` / `conversation_info` / `chat_members` / `top_conversations` | `chat/unread_message_conversation_list` / `chat/search_messages_by_time_range`（自动翻页、按会话聚合、总超时）/ `im/list_all_conversations`（自动翻页、类型过滤、排序）/ `im/list_my_groups_pagination`（自动翻页、类型过滤、max_items）/ `chat/get_conversation_info` / `chat/get_group_members` + `bot/list_group_bots` / `chat/list_top_conversations`（+ 逐个详情） |
-| `set_top` / `chat_create`（含 `bots`）/ `add_bot_to_group` / `chat_rename` | `im/set_top_conversation` / `im/create_group_conversation` + `bot/add_robot_to_group` / `chat/update_group_name` |
-| `event_list` / `event_status` / `event_stop` | 内置事件目录（75 个，与 dws 一致）+ `GET /dws/event/catalog` / `GET /dws/event/sublist`（状态 / 事件 / ID 过滤）/ `POST /dws/subscription/cancel` |
+| `list_unread_chats` / `list_recent_conversations` / `list_chats` / `list_my_groups` / `get_conversation_info` / `list_group_members` / `list_top_conversations` | `chat/unread_message_conversation_list` / `chat/search_messages_by_time_range`（自动翻页、按会话聚合、总超时）/ `im/list_all_conversations`（自动翻页、类型过滤、排序）/ `im/list_my_groups_pagination`（自动翻页、类型过滤、max_items）/ `chat/get_conversation_info` / `chat/get_group_members` + `bot/list_group_bots` / `chat/list_top_conversations`（+ 逐个详情） |
+| `set_conversation_top` / `create_group`（含 `bots`）/ `add_bot_to_group` / `rename_group` | `im/set_top_conversation` / `im/create_group_conversation` + `bot/add_robot_to_group` / `chat/update_group_name` |
+| `list_events` / `list_event_subscriptions` / `cancel_event_subscription` | 内置事件目录（75 个，与 dws 一致）+ `GET /dws/event/catalog` / `GET /dws/event/sublist`（状态 / 事件 / ID 过滤）/ `POST /dws/subscription/cancel` |
 | `read(product, tool, args)` / `call_tool_write(label, product, tool, args)` | 任意 MCP 工具；后者受 `dry_run` 控制并写日志 |
 
 内置中间件 `guards`：`direct_only`、`allow_groups`、`allow_senders`、`block_senders`、`block_name_keywords`、`quiet_hours`、`rate_limit`。
+
+其他产品（通讯录、日历、待办、文档、AI 表格等）的方法按产品分组，方法名是“动词_名词”：
+
+```rust
+bot.contact().search_users("张三").await;
+bot.todo().list_comments(&task_id, None, None).await;
+bot.wiki().delete_node(&space_id, &node_id).await;
+```
+
+全部方法和改名前的旧名见 [docs/reference/methods.md](docs/reference/methods.md)。
 
 ### 与 dws-bot 的 API 差异
 
@@ -142,7 +152,7 @@ cargo test
 
 - `bot.stop().await` 会取消本进程创建的订阅，并释放 `BotOptions::lock_file`（配了的话）。
 - 配了 `BotOptions::subscription_state_file` 时，进程被强杀后遗留的订阅会在下次第一次 `listen` / `consume` 时取消。
-- 也可以 `bot.event_status()` 查订阅、`bot.event_stop(Some(id))` 取消。
+- 也可以 `bot.list_event_subscriptions()` 查订阅、`bot.cancel_event_subscription(Some(id))` 取消。
 
 ## 常见问题
 

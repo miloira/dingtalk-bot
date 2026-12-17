@@ -806,10 +806,10 @@ pub struct AitableRecordCreateSubOptions {
     pub client_token: Option<String>,
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 批量更新记录（dws `aitable +record-update`）：每条须带 recordId，按 100 条分片写 `update_records`
     /// 并逐批读回验证；null 视为省略；结果不明时保持 unknown、不重放。
-    pub async fn aitable_record_update_verified(
+    pub async fn update_records_verified(
         &self,
         base_id: &str,
         table_id: &str,
@@ -837,7 +837,7 @@ impl DingTalkBot {
     /// 按 recordId 拆分 create / update（dws `aitable +record-upsert` → aitable-helper `record_upsert`）：
     /// 100 条分片并读回；含创建的批次自动生成 clientToken（显式 token 仅支持单批 ≤100 条）。
     /// 写入结果不明时 checkpoint 给出 `+record-write-result` 对账命令。dws 写前保存的 write-intent 文件未移植。
-    pub async fn aitable_record_upsert_verified(
+    pub async fn upsert_records_verified(
         &self,
         base_id: &str,
         table_id: &str,
@@ -872,7 +872,7 @@ impl DingTalkBot {
 
     /// 批量新增记录（dws `aitable +record-batch-create`）：不接受 recordId；100 条分片，每批固定 clientToken，
     /// 回执不确定时只读 `get_record_write_result` 对账，再按返回 ID 读回验证。
-    pub async fn aitable_record_batch_create(
+    pub async fn batch_create_records(
         &self,
         base_id: &str,
         table_id: &str,
@@ -905,7 +905,7 @@ impl DingTalkBot {
 
     /// 批量删除记录（dws `aitable +record-delete`）：先按 ID 预查实际存在的记录，按 100 条分片
     /// `delete_records`，每批读回确认已不存在；失败时给出 nextOffset。
-    pub async fn aitable_record_delete_verified(
+    pub async fn delete_records_verified(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1080,7 +1080,7 @@ impl DingTalkBot {
 
     /// 完整查询目标记录后批量合并同一组 cells（dws `aitable +record-bulk-patch`）：必须显式提供
     /// filters / query / record_ids / all 之一，`max_matches` 写前上限保护，按 100 条分片读回验证。
-    pub async fn aitable_record_bulk_patch(&self, o: AitableRecordBulkPatchOptions) -> ApiResult {
+    pub async fn bulk_patch_records(&self, o: AitableRecordBulkPatchOptions) -> ApiResult {
         const T: &str = "update_records";
         let r: DtResult<(Obj, Vec<Obj>)> = async {
             let patch = json_object("patch", &o.patch)?;
@@ -1162,7 +1162,7 @@ impl DingTalkBot {
 
     /// 按唯一字段值有则更新、无则创建（dws `aitable +record-upsert-by-key`）：先查键值（limit=2），
     /// 0 条创建、1 条更新、≥2 条停止；写后再按键查询并验证所有 cells。
-    pub async fn aitable_record_upsert_by_key(
+    pub async fn upsert_records_by_key(
         &self,
         o: AitableRecordUpsertByKeyOptions,
     ) -> ApiResult {
@@ -1414,7 +1414,7 @@ impl DingTalkBot {
     /// 按原 clientToken 只读核对创建分组（dws `aitable +record-write-result` → `get_record_write_result`）：
     /// 回执必须绑定原 baseId / tableId / clientToken；state=unknown 返回 `ok=true` 且 `error_code=pending`，
     /// 不代表未写入。dws 的 `--write-intent` 恢复文件校验未移植（本库不保存该文件）。
-    pub async fn aitable_record_write_result(
+    pub async fn get_write_result(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1467,7 +1467,7 @@ impl DingTalkBot {
     /// 查询记录主键文档（dws `aitable +record-primary-doc-get`）：先读字段找 primaryDoc 列、按 ID 确认记录存在，
     /// 再调用 `get_cell_doc`（工具不存在时回退 `get_base_primary_doc_id`）；返回
     /// `status`（associated / unassociated / no_primary_doc_field）、`exists`、`nodeId`。
-    pub async fn aitable_record_primary_doc_get_strict(
+    pub async fn get_record_primary_doc_strict(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1535,7 +1535,7 @@ impl DingTalkBot {
 
     /// 查询记录主键文档 nodeId（dws `aitable record primary-doc-get`）：`get_cell_doc`，工具不存在时回退
     /// `get_base_primary_doc_id`。
-    pub async fn aitable_record_primary_doc_get(
+    pub async fn get_record_primary_doc(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1562,7 +1562,7 @@ impl DingTalkBot {
 
     /// 为记录创建主键文档（dws `aitable +record-primary-doc-create` / `record primary-doc-create` →
     /// `create_cell_doc`，幂等；fieldId 须为 primaryDoc 类型）。
-    pub async fn aitable_record_primary_doc_create(
+    pub async fn create_record_primary_doc(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1597,7 +1597,7 @@ impl DingTalkBot {
 
     /// 新增记录（dws `aitable record create` → `create_records`）：records 为 JSON 数组（单次最多 100，服务端校验）；
     /// 可选 UUID v4 clientToken；回执中 `newRecordIds` 追加别名 `createdRecordIds`。
-    pub async fn aitable_record_create(
+    pub async fn create_record(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1644,7 +1644,7 @@ impl DingTalkBot {
     }
 
     /// 在父记录下创建子记录（dws `aitable record create-sub` → `create_sub_records`）：1～100 条，每项 cells 为对象。
-    pub async fn aitable_record_create_sub(&self, o: AitableRecordCreateSubOptions) -> ApiResult {
+    pub async fn create_sub_record(&self, o: AitableRecordCreateSubOptions) -> ApiResult {
         const T: &str = "create_sub_records";
         let token = o
             .client_token
@@ -1695,7 +1695,7 @@ impl DingTalkBot {
     }
 
     /// 更新记录（dws `aitable record update` → `update_records`）：records 为 `[{recordId, cells}]` 数组。
-    pub async fn aitable_record_update(
+    pub async fn update_record(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1720,7 +1720,7 @@ impl DingTalkBot {
     }
 
     /// 删除行记录（dws `aitable record delete` → `delete_records`，`confirm=true`，不可逆）。
-    pub async fn aitable_record_delete(
+    pub async fn delete_record(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1744,7 +1744,7 @@ impl DingTalkBot {
     }
 
     /// 把同一份 cells 应用到多条记录（dws `aitable record batch-update` → `update_records`）：1～100 个 recordId。
-    pub async fn aitable_record_batch_update(
+    pub async fn batch_update_records(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1788,7 +1788,7 @@ impl DingTalkBot {
 
     /// 批量创建或更新（dws `aitable record upsert` → aitable-helper `record_upsert`）：1～100 条，
     /// 可选 UUID v4 clientToken（仅作用于创建分组）。
-    pub async fn aitable_record_upsert(
+    pub async fn upsert_records(
         &self,
         base_id: &str,
         table_id: &str,

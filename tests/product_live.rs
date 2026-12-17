@@ -46,7 +46,7 @@ async fn list_my_lives_strict() {
             "liveDetailModelList": [{ "liveId": "L1", "title": "周会直播" }] } }),
         )
     });
-    let r = b.live_list_my_lives().await;
+    let r = b.live().list_my_lives().await;
     assert!(r.ok, "{r:?}");
     let v = c.lock().unwrap();
     assert_eq!(
@@ -66,7 +66,7 @@ async fn list_my_lives_rejects_contradiction() {
             json!({ "success": true, "result": { "total": 2, "hasFinish": true, "liveDetailModelList": [] } }),
         )
     });
-    let r = b.live_list_my_lives().await;
+    let r = b.live().list_my_lives().await;
     assert!(!r.ok);
     assert_eq!(r.error_code.as_deref(), Some("inconsistent_total"));
 }

@@ -425,10 +425,10 @@ fn verify_removal(actual: &[Obj], p: &RemovalPlan, name: &str) -> DtResult<()> {
     Ok(())
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 为 attachment 字段申请 OSS 直传地址（dws `aitable attachment upload` / `+attachment-upload` →
     /// `prepare_attachment_upload`）：返回 uploadUrl / uploadHeaders / fileToken；`size` 须 > 0。
-    pub async fn aitable_attachment_upload(
+    pub async fn upload_attachment(
         &self,
         base_id: &str,
         file_name: &str,
@@ -457,7 +457,7 @@ impl DingTalkBot {
 
     /// 删除记录附件（dws `aitable attachment remove` → `remove_attachments`）：至少指定 field_id 或 resource_ids；
     /// 仅 field_id 清空该字段，仅 resource_ids 在全部附件字段中删除匹配项。
-    pub async fn aitable_attachment_remove(
+    pub async fn remove_attachment(
         &self,
         base_id: &str,
         table_id: &str,
@@ -500,7 +500,7 @@ impl DingTalkBot {
     /// 上传本地文件并落到附件单元格（dws `aitable +attachment-put`）：读现有单元格（append 要求现有项都有
     /// fileToken）→ 逐个 `prepare_attachment_upload` + HTTP PUT（携带 uploadHeaders）→ 一次 `update_records`
     /// → 读回按 fileToken 或 文件名+大小 验证。
-    pub async fn aitable_attachment_put(&self, o: AitableAttachmentPutOptions) -> ApiResult {
+    pub async fn put_attachment(&self, o: AitableAttachmentPutOptions) -> ApiResult {
         const OP: &str = "prepare_attachment_upload";
         let cwd = self.options().cwd.clone();
         let mode = o.mode.clone().unwrap_or_else(|| "append".into());
@@ -726,7 +726,7 @@ impl DingTalkBot {
     /// 清空附件字段或按文件名 / resourceId 删除并读回（dws `aitable +attachment-remove`）：优先
     /// `remove_attachments`（按 resourceId）；目标缺 resourceId 时仅在剩余项都有 fileToken 时走 `update_records`
     /// 替换路径；读回验证目标已移除、其余附件身份保留。
-    pub async fn aitable_attachment_remove_verified(
+    pub async fn remove_attachment_verified(
         &self,
         o: AitableAttachmentRemoveOptions,
     ) -> ApiResult {
@@ -842,7 +842,7 @@ impl DingTalkBot {
 
     /// 按单元格中的准确 resourceId 下载附件（dws `aitable +record-download-attachment`）：重新读取该附件的
     /// 签名地址，下载到工作目录内（不覆盖），校验字节数并返回 SHA256。
-    pub async fn aitable_record_download_attachment(
+    pub async fn download_record_attachment(
         &self,
         base_id: &str,
         table_id: &str,

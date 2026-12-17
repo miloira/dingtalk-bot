@@ -10,7 +10,7 @@
 //! 快捷命令和原子命令调用同一个工具、参数一致时合并成一个方法（例如 `+thread-list` 与 `thread list`），
 //! 返回快捷命令的严格校验投影，并在 `data.raw` 里保留原始响应；方法注释里标了对应的全部 dws 命令。
 //!
-//! 只读方法走 [`DingTalkBot::read`]（不受 dry_run 影响）；写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）。
+//! 只读方法走 [`crate::DingTalkBot::read`]（不受 dry_run 影响）；写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）。
 //! 本地文件（附件上传、附件下载、EML 导出）只接受 `options().cwd` 内的相对路径。
 
 use std::collections::{BTreeSet, HashMap};
@@ -20,7 +20,7 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::files;
 use crate::dingtalk::{DtError, DtResult, ErrorKind};
 use crate::guards::StrList;
@@ -35,7 +35,7 @@ const MAIL_READ_CONCURRENCY: usize = 4;
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `mail_thread_list` 选项（`+thread-list` / `thread list`）。
+/// `list_threads` 选项（`+thread-list` / `thread list`）。
 #[derive(Debug, Clone, Default)]
 pub struct MailThreadListOptions {
     /// 会话所属邮箱地址（必填）
@@ -54,7 +54,7 @@ pub struct MailThreadListOptions {
     pub ascending: Option<bool>,
 }
 
-/// `mail_user_search` 选项（`+user-search` / `user search`）。
+/// `search_users` 选项（`+user-search` / `user search`）。
 #[derive(Debug, Clone, Default)]
 pub struct MailUserSearchOptions {
     /// 搜索关键词；显式提供时不能为空（未提供 employee_no 时必填）
@@ -69,7 +69,7 @@ pub struct MailUserSearchOptions {
     pub limit: Option<u32>,
 }
 
-/// `mail_send` 选项（`message send`）。
+/// `send_mail` 选项（`message send`）。
 #[derive(Debug, Clone, Default)]
 pub struct MailSendOptions {
     /// 发件人邮箱（必填）
@@ -88,7 +88,7 @@ pub struct MailSendOptions {
     pub inline_attachments: Vec<String>,
 }
 
-/// `mail_reply` / `mail_reply_all` / `mail_forward` 选项（`message reply|reply-all|forward`）。
+/// `reply_mail` / `reply_all_mail` / `forward_mail` 选项（`message reply|reply-all|forward`）。
 #[derive(Debug, Clone, Default)]
 pub struct MailReplyOptions {
     /// 发件人邮箱（必填）
@@ -107,7 +107,7 @@ pub struct MailReplyOptions {
     pub inline_attachments: Vec<String>,
 }
 
-/// `mail_draft_create` / `mail_draft_update` 选项（`draft create|update`）。
+/// `create_draft` / `update_draft` 选项（`draft create|update`）。
 #[derive(Debug, Clone, Default)]
 pub struct MailDraftOptions {
     /// 发件人邮箱（必填）
@@ -126,7 +126,7 @@ pub struct MailDraftOptions {
     pub inline_attachments: Vec<String>,
 }
 
-/// `mail_draft_create_verified` 选项（`+draft-create`）。
+/// `create_draft_verified` 选项（`+draft-create`）。
 #[derive(Debug, Clone, Default)]
 pub struct MailDraftCreateOptions {
     /// 发件邮箱（必填）
@@ -141,7 +141,7 @@ pub struct MailDraftCreateOptions {
     pub body: Option<String>,
 }
 
-/// `mail_draft_edit` 选项（`+draft-edit`）。Some = 显式修改该字段。
+/// `edit_draft` 选项（`+draft-edit`）。Some = 显式修改该字段。
 #[derive(Debug, Clone, Default)]
 pub struct MailDraftEditOptions {
     /// 发件邮箱（必填）
@@ -158,7 +158,7 @@ pub struct MailDraftEditOptions {
     pub body: Option<String>,
 }
 
-/// `mail_template_create` 选项（`template create`）。
+/// `create_template` 选项（`template create`）。
 #[derive(Debug, Clone, Default)]
 pub struct MailTemplateOptions {
     /// 用户邮箱地址（必填）
@@ -179,7 +179,7 @@ pub struct MailTemplateOptions {
     pub is_draft: bool,
 }
 
-/// `mail_template_create_verified` / `mail_template_update_verified` 选项（`+template-create` / `+template-update`）。
+/// `create_template_verified` / `update_template_verified` 选项（`+template-create` / `+template-update`）。
 #[derive(Debug, Clone, Default)]
 pub struct MailTemplateVerifiedOptions {
     /// 模板所属邮箱（必填）
@@ -1294,7 +1294,7 @@ fn check_employee(v: &Value) -> bool {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::MailApi<'_> {
     async fn mail_call(&self, tool: &str, args: Value) -> DtResult<Value> {
         self.caller().call(P, tool, args).await
     }
@@ -1349,7 +1349,7 @@ impl DingTalkBot {
             }
         }
         Err(DtError::validation(
-            "未找到收件箱文件夹，请用 folder 指定文件夹 ID（可通过 mail_folder_list 获取）",
+            "未找到收件箱文件夹，请用 folder 指定文件夹 ID（可通过 mail().list_folders 获取）",
         ))
     }
 
@@ -1401,18 +1401,18 @@ impl DingTalkBot {
     /* ================================================================ */
 
     /// 当前用户的邮箱地址（dws `mail mailbox list` → `mail/list_user_mailboxes`）。只读。
-    pub async fn mail_mailbox_list(&self) -> ApiResult {
+    pub async fn list_mailboxes(&self) -> ApiResult {
         self.read(P, "list_user_mailboxes", json!({})).await
     }
 
     /// 邮箱详细信息：容量、别名等（dws `mail mailbox profile` → `mail/get_mailbox_profile`）。只读。
-    pub async fn mail_mailbox_profile(&self, email: &str) -> ApiResult {
+    pub async fn get_mailbox_profile(&self, email: &str) -> ApiResult {
         let args = required(email, "email").map(|e| json!({ "email": e }));
         self.mail_read("get_mailbox_profile", args).await
     }
 
     /// 共享给我的邮箱（dws `mail mailbox shared-with-me` → `mail/list_shared_with_me`）。只读。
-    pub async fn mail_shared_with_me(&self, limit: Option<i64>, offset: Option<i64>) -> ApiResult {
+    pub async fn list_shared_mailboxes(&self, limit: Option<i64>, offset: Option<i64>) -> ApiResult {
         let mut a = Map::new();
         if let Some(l) = limit {
             a.insert("limit".into(), json!(l));
@@ -1429,7 +1429,7 @@ impl DingTalkBot {
 
     /// KQL 搜索邮件，只返回 ID 与元信息（dws `mail message search` → `mail/search_emails`）。只读。
     /// `limit` 默认 20（按 dws 以字符串传 `size`）。
-    pub async fn mail_message_search(
+    pub async fn search_mail_ids(
         &self,
         email: &str,
         query: &str,
@@ -1452,7 +1452,7 @@ impl DingTalkBot {
 
     /// 列出文件夹里的邮件（dws `mail message list`：拼 `folderId:<id>` 调 `mail/search_emails`）。只读。
     /// `folder_id` 默认 `2`（收件箱）；1=已发送 3=垃圾邮件 5=草稿 6=已删除。
-    pub async fn mail_message_list(
+    pub async fn list_mails(
         &self,
         email: &str,
         folder_id: Option<&str>,
@@ -1463,13 +1463,13 @@ impl DingTalkBot {
             .map(str::trim)
             .filter(|f| !f.is_empty())
             .unwrap_or("2");
-        self.mail_message_search(email, &format!("folderId:{folder}"), limit, cursor)
+        self.search_mail_ids(email, &format!("folderId:{folder}"), limit, cursor)
             .await
     }
 
     /// 读一封邮件的完整正文（dws `mail +message` / `mail message get` → `mail/get_email_by_message_id`）。只读。
     /// `email` 省略时取当前身份的第一个邮箱；要求返回的邮件 ID 与请求一致，`data = { value }`。
-    pub async fn mail_message(&self, id: &str, email: Option<&str>) -> ApiResult {
+    pub async fn get_mail(&self, id: &str, email: Option<&str>) -> ApiResult {
         const TOOL: &str = "get_email_by_message_id";
         let r = async {
             let id = required(id, "id")?;
@@ -1484,7 +1484,7 @@ impl DingTalkBot {
     }
 
     /// 按顺序读多封邮件并逐封校验身份（dws `mail +messages`）。只读。`ids` 1-100 个。
-    pub async fn mail_messages(&self, ids: impl StrList, email: Option<&str>) -> ApiResult {
+    pub async fn get_mails(&self, ids: impl StrList, email: Option<&str>) -> ApiResult {
         const TOOL: &str = "get_email_by_message_id";
         let ids = ids.into_vec();
         let r = async {
@@ -1515,7 +1515,7 @@ impl DingTalkBot {
 
     /// 批量获取邮件详情，最多 20 个（dws `mail message batch-get`，循环 `get_email_by_message_id`）。只读。
     /// `data = { email, messages: [{ id, result }] }`；任一封失败则整体失败。
-    pub async fn mail_batch_get(&self, email: &str, ids: impl StrList) -> ApiResult {
+    pub async fn batch_get_mails(&self, email: &str, ids: impl StrList) -> ApiResult {
         const TOOL: &str = "get_email_by_message_id";
         let ids = recipients(&ids.into_vec());
         let r = async {
@@ -1551,7 +1551,7 @@ impl DingTalkBot {
     }
 
     /// 按 internetMessageId 查邮件发送状态（dws `mail message verify` → `mail/get_email_by_internet_message_id`）。只读。
-    pub async fn mail_verify(&self, email: &str, internet_message_id: &str) -> ApiResult {
+    pub async fn verify_mail(&self, email: &str, internet_message_id: &str) -> ApiResult {
         let args = (|| {
             Ok(json!({
                 "email": required(email, "email")?,
@@ -1564,7 +1564,7 @@ impl DingTalkBot {
 
     /// 导出邮件为 EML 文件（dws `mail message export`：`get_email_by_message_id` → `export_message_mime` → 写本地）。
     /// `filename` 不含扩展名，省略用邮件主题；文件写在 `options().cwd` 下。dry_run 时不调用、不写文件。
-    pub async fn mail_export(
+    pub async fn export_mail(
         &self,
         email: &str,
         id: &str,
@@ -1812,7 +1812,7 @@ impl DingTalkBot {
 
     /// 发邮件（dws `mail message send`）。无附件时调 `mail/send_email`；有 `attachments` / `inline_attachments` 时
     /// 建草稿 → 上传附件 → `mail/send_draft`（saveToSentItems=true）。
-    pub async fn mail_send(&self, o: MailSendOptions) -> ApiResult {
+    pub async fn send_mail(&self, o: MailSendOptions) -> ApiResult {
         let args = (|| {
             let to = recipients(&o.to);
             if to.is_empty() {
@@ -1849,19 +1849,19 @@ impl DingTalkBot {
 
     /// 回复邮件（dws `mail message reply`：`create_reply_draft` → 上传附件 → `send_draft`）。
     /// 按 dws，`to` 以逗号拼接的字符串放在 `to` 字段。
-    pub async fn mail_reply(&self, o: MailReplyOptions) -> ApiResult {
+    pub async fn reply_mail(&self, o: MailReplyOptions) -> ApiResult {
         self.mail_reply_like("mailReply", "create_reply_draft", o, false)
             .await
     }
 
     /// 回复所有人（dws `mail message reply-all`：`create_replyall_draft` → 上传附件 → `send_draft`）。
-    pub async fn mail_reply_all(&self, o: MailReplyOptions) -> ApiResult {
+    pub async fn reply_all_mail(&self, o: MailReplyOptions) -> ApiResult {
         self.mail_reply_like("mailReplyAll", "create_replyall_draft", o, true)
             .await
     }
 
     /// 转发邮件（dws `mail message forward`：`create_forward_draft` → 上传附件 → `send_draft`）。
-    pub async fn mail_forward(&self, o: MailReplyOptions) -> ApiResult {
+    pub async fn forward_mail(&self, o: MailReplyOptions) -> ApiResult {
         self.mail_reply_like("mailForward", "create_forward_draft", o, true)
             .await
     }
@@ -1911,7 +1911,7 @@ impl DingTalkBot {
     /* ================================================================ */
 
     /// 批量移动邮件（dws `mail message batch-move` → `mail/batch_move_message`）。
-    pub async fn mail_batch_move(&self, email: &str, ids: impl StrList, folder: &str) -> ApiResult {
+    pub async fn batch_move_mails(&self, email: &str, ids: impl StrList, folder: &str) -> ApiResult {
         let ids = recipients(&ids.into_vec());
         let args = (|| {
             let email = required(email, "email")?;
@@ -1927,7 +1927,7 @@ impl DingTalkBot {
     }
 
     /// 批量删除邮件（dws `mail message batch-delete` → `mail/batch_delete_message`）。
-    pub async fn mail_batch_delete(&self, email: &str, ids: impl StrList) -> ApiResult {
+    pub async fn batch_delete_mails(&self, email: &str, ids: impl StrList) -> ApiResult {
         let ids = recipients(&ids.into_vec());
         let args = (|| {
             let email = required(email, "email")?;
@@ -1942,7 +1942,7 @@ impl DingTalkBot {
 
     /// 批量改邮件状态（dws `mail message batch-update` → `mail/batch_update_message`）。
     /// `action`：markRead / markUnread / addTags / removeTags；后两者 `tags` 必填。
-    pub async fn mail_batch_update(
+    pub async fn batch_update_mails(
         &self,
         email: &str,
         ids: impl StrList,
@@ -1969,7 +1969,7 @@ impl DingTalkBot {
 
     /// 把邮件分享到 IM 聊天（dws `mail message share-to-chat` → `mail/share_message_to_chat`）。
     /// 服务端第一次返回 `sign`（风险确认）时自动带上 sign 再提交一次；`riskMessage` 放在 `data.riskMessage`。
-    pub async fn mail_share_to_chat(
+    pub async fn share_mail_to_chat(
         &self,
         email: &str,
         id: &str,
@@ -2016,7 +2016,7 @@ impl DingTalkBot {
     }
 
     /// 撤回已发送的邮件（dws `mail sent-message recall` → `mail/recall_sent_message`）。
-    pub async fn mail_recall(&self, email: &str, id: &str, subject: &str) -> ApiResult {
+    pub async fn recall_mail(&self, email: &str, id: &str, subject: &str) -> ApiResult {
         let args = (|| {
             Ok(json!({
                 "email": required(email, "email")?,
@@ -2029,7 +2029,7 @@ impl DingTalkBot {
     }
 
     /// 撤回进度（dws `mail sent-message recall-detail` → `mail/get_recall_detail`）。只读。`id` 是撤回任务 ID。
-    pub async fn mail_recall_detail(&self, email: &str, id: &str) -> ApiResult {
+    pub async fn get_recall_detail(&self, email: &str, id: &str) -> ApiResult {
         let args =
             (|| Ok(json!({ "email": required(email, "email")?, "id": required(id, "id")? })))();
         self.mail_read("get_recall_detail", args).await
@@ -2079,7 +2079,7 @@ impl DingTalkBot {
 
     /// 创建草稿（dws `mail draft create` → `mail/create_draft`）。有附件时建草稿 → 上传附件 →
     /// 返回 `mail/get_email_by_message_id` 的草稿详情。
-    pub async fn mail_draft_create(&self, o: MailDraftOptions) -> ApiResult {
+    pub async fn create_draft(&self, o: MailDraftOptions) -> ApiResult {
         let args = Self::mail_draft_args(&o, None, true);
         if o.attachments.is_empty() && o.inline_attachments.is_empty() {
             return self
@@ -2101,7 +2101,7 @@ impl DingTalkBot {
 
     /// 更新草稿（dws `mail draft update` → `mail/update_draft`）。有附件时更新草稿 → 上传附件 →
     /// 返回 `mail/get_email_by_message_id` 的草稿详情。
-    pub async fn mail_draft_update(&self, id: &str, o: MailDraftOptions) -> ApiResult {
+    pub async fn update_draft(&self, id: &str, o: MailDraftOptions) -> ApiResult {
         let args = Self::mail_draft_args(&o, Some(id), false);
         if o.attachments.is_empty() && o.inline_attachments.is_empty() {
             return self
@@ -2122,7 +2122,7 @@ impl DingTalkBot {
     }
 
     /// 发送草稿（dws `mail draft send` → `mail/send_draft`，saveToSentItems=true）。
-    pub async fn mail_draft_send(&self, from: &str, id: &str) -> ApiResult {
+    pub async fn send_draft(&self, from: &str, id: &str) -> ApiResult {
         let args = (|| {
             Ok(
                 json!({ "email": required(from, "from")?, "messageId": required(id, "id")?, "saveToSentItems": true }),
@@ -2133,7 +2133,7 @@ impl DingTalkBot {
 
     /// 创建草稿并按 messageId 读回核对主题 / 正文 / 发件人 / 收件人（dws `mail +draft-create`）。
     /// 写入成功但核对失败时 `ok=false`，`data.receipt` 是写回执。
-    pub async fn mail_draft_create_verified(&self, o: MailDraftCreateOptions) -> ApiResult {
+    pub async fn create_draft_verified(&self, o: MailDraftCreateOptions) -> ApiResult {
         const OP: &str = "mail/create_draft";
         let to = recipients(&o.to);
         let cc = recipients(&o.cc);
@@ -2194,7 +2194,7 @@ impl DingTalkBot {
 
     /// 修改草稿并按原 messageId 读回核对（dws `mail +draft-edit` → `mail/update_draft`）。
     /// `to` / `cc` / `subject` / `body` 至少一个是 Some。
-    pub async fn mail_draft_edit(&self, o: MailDraftEditOptions) -> ApiResult {
+    pub async fn edit_draft(&self, o: MailDraftEditOptions) -> ApiResult {
         const OP: &str = "mail/update_draft";
         let to = o.to.as_deref().map(recipients);
         let cc = o.cc.as_deref().map(recipients);
@@ -2273,7 +2273,7 @@ impl DingTalkBot {
 
     /// 列出文件夹下的邮件会话（dws `mail +thread-list` / `mail thread list` → `mail/list_mailbox_threads`）。只读。
     /// `data = { count, threads: [{conversationId, subject, lastUpdated, isRead}], complete, nextCursor?, raw }`。
-    pub async fn mail_thread_list(&self, o: MailThreadListOptions) -> ApiResult {
+    pub async fn list_threads(&self, o: MailThreadListOptions) -> ApiResult {
         const TOOL: &str = "list_mailbox_threads";
         const OP: &str = "mail/list_mailbox_threads";
         let r = async {
@@ -2329,7 +2329,7 @@ impl DingTalkBot {
 
     /// 读完整会话并校验 conversationId（dws `mail +thread` / `mail thread get` → `mail/get_thread`）。只读。
     /// `email` 省略时取当前身份的第一个邮箱；`data = { value }`。
-    pub async fn mail_thread(&self, id: &str, email: Option<&str>) -> ApiResult {
+    pub async fn get_thread(&self, id: &str, email: Option<&str>) -> ApiResult {
         const TOOL: &str = "get_thread";
         const OP: &str = "mail/get_thread";
         let r = async {
@@ -2351,7 +2351,7 @@ impl DingTalkBot {
 
     /// 修改单个会话（dws `mail thread update` → `mail/update_mailbox_thread`）。
     /// `action`：markRead / markUnread / addTags / removeTags；后两者 `tag_ids` 必填。
-    pub async fn mail_thread_update(
+    pub async fn update_thread(
         &self,
         email: &str,
         id: &str,
@@ -2375,7 +2375,7 @@ impl DingTalkBot {
     }
 
     /// 批量修改会话，最多 100 个（dws `mail thread batch-update` → `mail/batch_update_mailbox_threads`）。
-    pub async fn mail_thread_batch_update(
+    pub async fn batch_update_threads(
         &self,
         email: &str,
         ids: impl StrList,
@@ -2411,7 +2411,7 @@ impl DingTalkBot {
     }
 
     /// 删除会话，**不可撤销**（dws `mail thread trash` → `mail/trash_mailbox_thread`）。
-    pub async fn mail_thread_trash(&self, email: &str, id: &str) -> ApiResult {
+    pub async fn trash_thread(&self, email: &str, id: &str) -> ApiResult {
         let args =
             (|| Ok(json!({ "email": required(email, "email")?, "id": required(id, "id")? })))();
         self.mail_write("mailThreadTrash", "trash_mailbox_thread", args)
@@ -2419,7 +2419,7 @@ impl DingTalkBot {
     }
 
     /// 批量删除会话，最多 100 个，**不可撤销**（dws `mail thread batch-trash` → `mail/batch_trash_mailbox_threads`）。
-    pub async fn mail_thread_batch_trash(&self, email: &str, ids: impl StrList) -> ApiResult {
+    pub async fn batch_trash_threads(&self, email: &str, ids: impl StrList) -> ApiResult {
         let ids = recipients(&ids.into_vec());
         let args = (|| {
             let email = required(email, "email")?;
@@ -2444,7 +2444,7 @@ impl DingTalkBot {
 
     /// 列出顶层或某父文件夹下的子文件夹（dws `mail +folder-list` / `mail folder list` → `mail/list_folders`）。只读。
     /// `data = { count, folders: [{id, name, parentId}], raw }`。
-    pub async fn mail_folder_list(&self, email: &str, folder: Option<&str>) -> ApiResult {
+    pub async fn list_folders(&self, email: &str, folder: Option<&str>) -> ApiResult {
         const TOOL: &str = "list_folders";
         let r = async {
             let mut a = json!({ "email": required(email, "email")? });
@@ -2473,7 +2473,7 @@ impl DingTalkBot {
     }
 
     /// 创建文件夹（dws `mail folder create` → `mail/create_mail_folder`）。`parent` 省略建顶层文件夹。
-    pub async fn mail_folder_create(
+    pub async fn create_folder(
         &self,
         email: &str,
         name: &str,
@@ -2492,7 +2492,7 @@ impl DingTalkBot {
     }
 
     /// 删除文件夹（dws `mail folder delete` → `mail/delete_mail_folder`）。
-    pub async fn mail_folder_delete(&self, email: &str, id: &str) -> ApiResult {
+    pub async fn delete_folder(&self, email: &str, id: &str) -> ApiResult {
         let args =
             (|| Ok(json!({ "email": required(email, "email")?, "id": required(id, "id")? })))();
         self.mail_write("mailFolderDelete", "delete_mail_folder", args)
@@ -2500,7 +2500,7 @@ impl DingTalkBot {
     }
 
     /// 重命名文件夹（dws `mail folder update` → `mail/update_mail_folder`）。
-    pub async fn mail_folder_update(&self, email: &str, id: &str, name: &str) -> ApiResult {
+    pub async fn update_folder(&self, email: &str, id: &str, name: &str) -> ApiResult {
         let args = (|| {
             Ok(
                 json!({ "email": required(email, "email")?, "id": required(id, "id")?, "name": required(name, "name")? }),
@@ -2512,7 +2512,7 @@ impl DingTalkBot {
 
     /// 列出邮件标签（dws `mail +tag-list` / `mail tag list` → `mail/list_tags`）。只读。
     /// `data = { count, tags: [{id, name, parentId}], raw }`。
-    pub async fn mail_tag_list(&self, email: &str) -> ApiResult {
+    pub async fn list_tags(&self, email: &str) -> ApiResult {
         const TOOL: &str = "list_tags";
         let r = async {
             let data = self
@@ -2539,7 +2539,7 @@ impl DingTalkBot {
     }
 
     /// 创建标签（dws `mail tag create` → `mail/create_mail_tag`）。`parent_id` 省略建顶层标签。
-    pub async fn mail_tag_create(
+    pub async fn create_tag(
         &self,
         email: &str,
         name: &str,
@@ -2558,7 +2558,7 @@ impl DingTalkBot {
     }
 
     /// 删除标签（dws `mail tag delete` → `mail/delete_mail_tag`）。
-    pub async fn mail_tag_delete(&self, email: &str, id: &str) -> ApiResult {
+    pub async fn delete_tag(&self, email: &str, id: &str) -> ApiResult {
         let args =
             (|| Ok(json!({ "email": required(email, "email")?, "id": required(id, "id")? })))();
         self.mail_write("mailTagDelete", "delete_mail_tag", args)
@@ -2566,7 +2566,7 @@ impl DingTalkBot {
     }
 
     /// 重命名标签（dws `mail tag update` → `mail/update_mail_tag`）。
-    pub async fn mail_tag_update(&self, email: &str, id: &str, name: &str) -> ApiResult {
+    pub async fn update_tag(&self, email: &str, id: &str, name: &str) -> ApiResult {
         let args = (|| {
             Ok(
                 json!({ "email": required(email, "email")?, "id": required(id, "id")?, "name": required(name, "name")? }),
@@ -2582,7 +2582,7 @@ impl DingTalkBot {
 
     /// 按关键词或工号搜企业邮箱用户（dws `mail +user-search` / `mail user search` → `mail/search_mail_users`）。只读。
     /// `data = { count, users: [{name, email, employeeNo, userId}], complete, nextCursor?, raw }`。
-    pub async fn mail_user_search(&self, o: MailUserSearchOptions) -> ApiResult {
+    pub async fn search_users(&self, o: MailUserSearchOptions) -> ApiResult {
         const TOOL: &str = "search_mail_users";
         const OP: &str = "mail/search_mail_users";
         let r = async {
@@ -2637,7 +2637,7 @@ impl DingTalkBot {
 
     /// 按完整企业邮箱精确查员工（dws `mail user get` → `mail/get_user_by_org_email`）。只读。
     /// 要求 `success=true`；`result.uid` 为空 / 缺失表示没找到。
-    pub async fn mail_user_get(&self, org_email: &str) -> ApiResult {
+    pub async fn get_user(&self, org_email: &str) -> ApiResult {
         const TOOL: &str = "get_user_by_org_email";
         let r = async {
             let e = required(org_email, "org_email")?;
@@ -2676,7 +2676,7 @@ impl DingTalkBot {
     /// 按 1-100 个完整企业邮箱批量查员工（dws `mail user batch-get` → `mail/batch_get_users_by_org_emails`）。只读。
     /// 全部确认时 `data = { success, result: { users, notFoundOrgEmails } }`；后端因单个非法邮箱拒绝整批时
     /// 逐个 `get_user_by_org_email` 兜底；有失败 / 无法确认的项时 `ok=false`，`data = { total, succeeded, failed, unknown }`。
-    pub async fn mail_user_batch_get(&self, org_emails: impl StrList) -> ApiResult {
+    pub async fn batch_get_users(&self, org_emails: impl StrList) -> ApiResult {
         const TOOL: &str = "batch_get_users_by_org_emails";
         let emails: Vec<String> = org_emails
             .into_vec()
@@ -2823,7 +2823,7 @@ impl DingTalkBot {
     /* ================================================================ */
 
     /// 列出邮件附件（dws `mail attachment list` → `mail/list_mail_attachments`）。只读。
-    pub async fn mail_attachment_list(&self, email: &str, message_id: &str) -> ApiResult {
+    pub async fn list_attachments(&self, email: &str, message_id: &str) -> ApiResult {
         let args = (|| {
             Ok(
                 json!({ "email": required(email, "email")?, "messageId": required(message_id, "message_id")? }),
@@ -2834,7 +2834,7 @@ impl DingTalkBot {
 
     /// 下载邮件附件（dws `mail attachment download`：查邮箱类型 → `mail/create_download_session` → HTTP GET 保存）。
     /// `output` 是工作目录内的保存目录（默认 `.`），文件名用 `name`；同名文件会被覆盖（与 dws 一致）。
-    pub async fn mail_attachment_download(
+    pub async fn download_attachment(
         &self,
         email: &str,
         message_id: &str,
@@ -2890,7 +2890,7 @@ impl DingTalkBot {
 
     /// 创建邮件模板（dws `mail template create` → `mail/create_user_message_template`）。
     /// name / subject / content 必填；`isDraft` 总是传（默认 false）。
-    pub async fn mail_template_create(&self, o: MailTemplateOptions) -> ApiResult {
+    pub async fn create_template(&self, o: MailTemplateOptions) -> ApiResult {
         let args = (|| {
             let mut a = json!({
                 "email": required(&o.email, "email")?,
@@ -2918,7 +2918,7 @@ impl DingTalkBot {
 
     /// 列出邮件模板（dws `mail +template-list` / `mail template list` → `mail/list_user_message_templates`）。只读。
     /// `limit` 必填 1-100；`data = { count, templates: [{id, name, subject}], complete, nextCursor?, raw }`。
-    pub async fn mail_template_list(
+    pub async fn list_templates(
         &self,
         email: &str,
         limit: u32,
@@ -2967,7 +2967,7 @@ impl DingTalkBot {
     }
 
     /// 模板详情（dws `mail template get` → `mail/get_user_message_template`）。只读。
-    pub async fn mail_template_get(&self, email: &str, id: &str) -> ApiResult {
+    pub async fn get_template(&self, email: &str, id: &str) -> ApiResult {
         let args =
             (|| Ok(json!({ "email": required(email, "email")?, "id": required(id, "id")? })))();
         self.mail_read("get_user_message_template", args).await
@@ -2975,7 +2975,7 @@ impl DingTalkBot {
 
     /// 更新模板（dws `mail template update` → `mail/update_user_message_template`），仅草稿模板可更新。
     /// from / subject / content / name / to / cc 至少一个非空。`o.is_draft` 不使用。
-    pub async fn mail_template_update(&self, id: &str, o: MailTemplateOptions) -> ApiResult {
+    pub async fn update_template(&self, id: &str, o: MailTemplateOptions) -> ApiResult {
         let args = (|| {
             let mut a = json!({ "email": required(&o.email, "email")?, "id": required(id, "id")? });
             let mut any = false;
@@ -3021,7 +3021,7 @@ impl DingTalkBot {
     }
 
     /// 删除模板（dws `mail template delete` → `mail/delete_user_message_template`）。
-    pub async fn mail_template_delete(&self, email: &str, id: &str) -> ApiResult {
+    pub async fn delete_template(&self, email: &str, id: &str) -> ApiResult {
         let args =
             (|| Ok(json!({ "email": required(email, "email")?, "id": required(id, "id")? })))();
         self.mail_write("mailTemplateDelete", "delete_user_message_template", args)
@@ -3029,7 +3029,7 @@ impl DingTalkBot {
     }
 
     /// 创建模板并按模板 ID 读回核对名称 / 主题 / 正文 / 草稿状态（dws `mail +template-create`）。
-    pub async fn mail_template_create_verified(&self, o: MailTemplateVerifiedOptions) -> ApiResult {
+    pub async fn create_template_verified(&self, o: MailTemplateVerifiedOptions) -> ApiResult {
         const OP: &str = "mail/create_user_message_template";
         let is_draft = o.is_draft.unwrap_or(false);
         let (name, subject, body) = (
@@ -3095,7 +3095,7 @@ impl DingTalkBot {
     }
 
     /// 更新草稿模板并按原 ID 读回核对（dws `mail +template-update`）。name / subject / body 至少一个是 Some。
-    pub async fn mail_template_update_verified(&self, o: MailTemplateVerifiedOptions) -> ApiResult {
+    pub async fn update_template_verified(&self, o: MailTemplateVerifiedOptions) -> ApiResult {
         const OP: &str = "mail/update_user_message_template";
         let id = o.id.clone().unwrap_or_default();
         let args = (|| {
@@ -3175,7 +3175,7 @@ impl DingTalkBot {
     }
 
     /// 创建邮件联系人（dws `mail contact create` → `mail/create_user_mail_contact`）。`contact_email` 必填。
-    pub async fn mail_contact_create(&self, email: &str, o: MailContactOptions) -> ApiResult {
+    pub async fn create_contact(&self, email: &str, o: MailContactOptions) -> ApiResult {
         let args = (|| {
             let mut a = json!({
                 "email": required(email, "email")?,
@@ -3190,7 +3190,7 @@ impl DingTalkBot {
 
     /// 列出邮件联系人（dws `mail +contact-list` / `mail contact list` → `mail/list_user_mail_contacts`）。只读。
     /// `limit` 必填 1-100；`data = { count, contacts: [{id, contactEmail, displayName}], complete, nextCursor?, raw }`。
-    pub async fn mail_contact_list(
+    pub async fn list_contacts(
         &self,
         email: &str,
         limit: u32,
@@ -3212,7 +3212,7 @@ impl DingTalkBot {
     }
 
     /// 更新邮件联系人（dws `mail contact update` → `mail/update_user_mail_contact`）。
-    pub async fn mail_contact_update(
+    pub async fn update_contact(
         &self,
         email: &str,
         contact_id: &str,
@@ -3231,7 +3231,7 @@ impl DingTalkBot {
     }
 
     /// 批量删除邮件联系人（dws `mail contact batch-delete` → `mail/batch_delete_user_mail_contacts`）。
-    pub async fn mail_contact_batch_delete(
+    pub async fn batch_delete_contacts(
         &self,
         email: &str,
         contact_ids: impl StrList,
@@ -3257,13 +3257,13 @@ impl DingTalkBot {
     /* ================================================================ */
 
     /// 自动回复配置（dws `mail auto-reply get` → `mail/get_auto_reply`）。只读。
-    pub async fn mail_auto_reply_get(&self, email: &str) -> ApiResult {
+    pub async fn get_auto_reply(&self, email: &str) -> ApiResult {
         let args = required(email, "email").map(|e| json!({ "email": e }));
         self.mail_read("get_auto_reply", args).await
     }
 
     /// 设置自动回复（dws `mail auto-reply update` → `mail/update_auto_reply`）。
-    pub async fn mail_auto_reply_update(&self, email: &str, o: MailAutoReplyOptions) -> ApiResult {
+    pub async fn update_auto_reply(&self, email: &str, o: MailAutoReplyOptions) -> ApiResult {
         let args = (|| {
             Ok(json!({
                 "email": required(email, "email")?,
@@ -3279,7 +3279,7 @@ impl DingTalkBot {
     }
 
     /// 个人收信规则（dws `mail rule list` → `mail/list_mail_rules`）。只读。
-    pub async fn mail_rule_list(&self, email: &str) -> ApiResult {
+    pub async fn list_rules(&self, email: &str) -> ApiResult {
         let args = required(email, "email").map(|e| json!({ "email": e }));
         self.mail_read("list_mail_rules", args).await
     }
@@ -3305,21 +3305,21 @@ impl DingTalkBot {
     /// 创建收信规则（dws `mail rule create` → `mail/create_mail_rule`）。
     /// `conditions` 每项的 object / operation 组合按 dws 校验（from/to: include|exclude|oneof|noneof，
     /// subject: include|exclude，attachment: exist，x-aliyun-size: greater|less）。
-    pub async fn mail_rule_create(&self, email: &str, o: MailRuleOptions) -> ApiResult {
+    pub async fn create_rule(&self, email: &str, o: MailRuleOptions) -> ApiResult {
         let args = Self::mail_rule_args(email, None, &o);
         self.mail_write("mailRuleCreate", "create_mail_rule", args)
             .await
     }
 
     /// 更新收信规则（dws `mail rule update` → `mail/update_mail_rule`）。
-    pub async fn mail_rule_update(&self, email: &str, id: &str, o: MailRuleOptions) -> ApiResult {
+    pub async fn update_rule(&self, email: &str, id: &str, o: MailRuleOptions) -> ApiResult {
         let args = Self::mail_rule_args(email, Some(id), &o);
         self.mail_write("mailRuleUpdate", "update_mail_rule", args)
             .await
     }
 
     /// 删除收信规则（dws `mail rule delete` → `mail/delete_mail_rule`）。
-    pub async fn mail_rule_delete(&self, email: &str, id: &str) -> ApiResult {
+    pub async fn delete_rule(&self, email: &str, id: &str) -> ApiResult {
         let args =
             (|| Ok(json!({ "email": required(email, "email")?, "id": required(id, "id")? })))();
         self.mail_write("mailRuleDelete", "delete_mail_rule", args)
@@ -3327,7 +3327,7 @@ impl DingTalkBot {
     }
 
     /// 调整收信规则顺序（dws `mail rule adjust` → `mail/adjust_mail_rule`）。`direction`：up / down。
-    pub async fn mail_rule_adjust(&self, email: &str, id: &str, direction: &str) -> ApiResult {
+    pub async fn reorder_rules(&self, email: &str, id: &str, direction: &str) -> ApiResult {
         let args = (|| {
             Ok(json!({
                 "email": required(email, "email")?,
@@ -3340,19 +3340,19 @@ impl DingTalkBot {
     }
 
     /// 个人收信白名单（dws `mail allow-list list` → `mail/list_mailbox_allowlist`）。只读。
-    pub async fn mail_allow_list(&self, email: &str) -> ApiResult {
+    pub async fn list_allowed_senders(&self, email: &str) -> ApiResult {
         let args = required(email, "email").map(|e| json!({ "email": e }));
         self.mail_read("list_mailbox_allowlist", args).await
     }
 
     /// 添加白名单（dws `mail allow-list add` → `mail/add_mailbox_allowlist`）。`entries` 是邮件地址或 `@域名`。
-    pub async fn mail_allow_list_add(&self, email: &str, entries: impl StrList) -> ApiResult {
+    pub async fn add_allowed_senders(&self, email: &str, entries: impl StrList) -> ApiResult {
         self.mail_entries("mailAllowListAdd", "add_mailbox_allowlist", email, entries)
             .await
     }
 
     /// 移除白名单（dws `mail allow-list remove` → `mail/remove_mailbox_allowlist`）。
-    pub async fn mail_allow_list_remove(&self, email: &str, entries: impl StrList) -> ApiResult {
+    pub async fn remove_allowed_senders(&self, email: &str, entries: impl StrList) -> ApiResult {
         self.mail_entries(
             "mailAllowListRemove",
             "remove_mailbox_allowlist",
@@ -3363,19 +3363,19 @@ impl DingTalkBot {
     }
 
     /// 个人收信黑名单（dws `mail block-list list` → `mail/list_mailbox_blocklist`）。只读。
-    pub async fn mail_block_list(&self, email: &str) -> ApiResult {
+    pub async fn list_blocked_senders(&self, email: &str) -> ApiResult {
         let args = required(email, "email").map(|e| json!({ "email": e }));
         self.mail_read("list_mailbox_blocklist", args).await
     }
 
     /// 添加黑名单（dws `mail block-list add` → `mail/add_mailbox_blocklist`）。
-    pub async fn mail_block_list_add(&self, email: &str, entries: impl StrList) -> ApiResult {
+    pub async fn add_blocked_senders(&self, email: &str, entries: impl StrList) -> ApiResult {
         self.mail_entries("mailBlockListAdd", "add_mailbox_blocklist", email, entries)
             .await
     }
 
     /// 移除黑名单（dws `mail block-list remove` → `mail/remove_mailbox_blocklist`）。
-    pub async fn mail_block_list_remove(&self, email: &str, entries: impl StrList) -> ApiResult {
+    pub async fn remove_blocked_senders(&self, email: &str, entries: impl StrList) -> ApiResult {
         self.mail_entries(
             "mailBlockListRemove",
             "remove_mailbox_blocklist",
@@ -3408,14 +3408,14 @@ impl DingTalkBot {
     /* ================================================================ */
 
     /// 用户可访问的邮箱日历（dws `mail calendar list` → `mail/list_mailbox_calendars`）。只读。
-    pub async fn mail_calendar_list(&self, email: &str) -> ApiResult {
+    pub async fn list_calendars(&self, email: &str) -> ApiResult {
         let args = required(email, "email").map(|e| json!({ "email": e }));
         self.mail_read("list_mailbox_calendars", args).await
     }
 
     /// 日历时间范围内的日程（dws `mail calendar-event list` → `mail/list_mailbox_calendar_events`）。只读。
     /// `id` 是日历文件夹 ID；`start` / `end` 是 UTC 时间字符串。
-    pub async fn mail_calendar_events(
+    pub async fn list_calendar_events(
         &self,
         email: &str,
         id: &str,
@@ -3445,7 +3445,7 @@ impl DingTalkBot {
     /// 收件箱摘要或按 KQL 筛选（dws `mail +triage` → `mail/search_emails`）。只读。
     /// 不给 `query` 时自动定位收件箱；`limit` 1-100，默认 20。
     /// `data = { count, messages: [{messageId, subject, from, date}], complete, nextCursor?, raw }`。
-    pub async fn mail_triage(
+    pub async fn triage_inbox(
         &self,
         query: Option<&str>,
         email: Option<&str>,
@@ -3477,7 +3477,7 @@ impl DingTalkBot {
     }
 
     /// 按 KQL 搜邮件并投影摘要（dws `mail +search-mail` → `mail/search_emails`）。只读。`size` 1-100，默认 20。
-    pub async fn mail_search(
+    pub async fn search_mails(
         &self,
         query: &str,
         email: Option<&str>,
@@ -3499,7 +3499,7 @@ impl DingTalkBot {
     }
 
     /// 未读邮件摘要（dws `mail +unread-mail`：KQL `isRead:false` 调 `mail/search_emails`）。只读，不改已读状态。
-    pub async fn mail_unread(
+    pub async fn list_unread(
         &self,
         email: Option<&str>,
         size: Option<u32>,
@@ -3556,7 +3556,7 @@ impl DingTalkBot {
     /// 近期邮件会话摘要（dws `mail +recent-mail` → `mail/list_mailbox_threads`）。只读。
     /// 不给 `folder` 时自动定位收件箱；`limit` 1-100，默认 20。
     /// `data = { count, mails: [{subject, from, date, threadId}], complete, nextCursor?, raw }`。
-    pub async fn mail_recent(
+    pub async fn list_recent(
         &self,
         email: Option<&str>,
         folder: Option<&str>,
@@ -3598,7 +3598,7 @@ impl DingTalkBot {
 
     /// 按姓名 / 花名 / 邮箱片段搜邮箱联系人并投影（dws `mail +find-mail-user` → `mail/search_mail_users`）。只读。
     /// `data = { count, users: [{name, nickname, email?, employeeNo, jobTitle, workLocation, id?}], complete, nextCursor?, raw }`。
-    pub async fn mail_find_user(
+    pub async fn find_user(
         &self,
         query: &str,
         limit: Option<u32>,

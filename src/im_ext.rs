@@ -46,7 +46,7 @@ pub struct TextEmotion {
     pub background_id: String,
 }
 
-/// `chat_search` 选项（`chat +chat-search`）。
+/// `search_groups` 选项（`chat +chat-search`）。
 #[derive(Debug, Clone, Default)]
 pub struct ChatSearchOptions {
     pub query: String,
@@ -65,7 +65,7 @@ pub struct ChatSearchOptions {
 /// 入群申请审批（`chat +chat-audit-join` / `+chat-batch-audit-join`）。
 #[derive(Debug, Clone, Default)]
 pub struct JoinAudit {
-    /// 申请记录 ID（`chat_join_requests` 返回）
+    /// 申请记录 ID（`list_join_requests` 返回）
     pub apply_record_id: i64,
     /// 单条审批的状态原样透传；批量只允许 `AuditApprove` / `AuditRefuse`
     pub status: String,
@@ -76,7 +76,7 @@ pub struct JoinAudit {
     pub description: Option<String>,
 }
 
-/// `chat_list_mine` 选项（`chat +chat-list-mine`）。
+/// `list_my_chats` 选项（`chat +chat-list-mine`）。
 #[derive(Debug, Clone, Default)]
 pub struct ChatListMineOptions {
     /// 按角色过滤（服务端 roleFilter，如 owner / admin）
@@ -346,7 +346,7 @@ impl DingTalkBot {
 
     /// 消息已读 / 未读状态（`chat +messages-read-status` → `im/query_msg_read_status`）。只读。
     /// `users` 可选：只查这些人（userId 或 openDingTalkId；userId 会先换成 openDingTalkId）。
-    pub async fn read_status(
+    pub async fn get_read_status(
         &self,
         message_id: &str,
         conversation_id: Option<&str>,
@@ -588,7 +588,7 @@ impl DingTalkBot {
     }
 
     /// 按 openTaskId 查发送状态（`chat +messages-query-send-status` → `im/query_message_send_status`）。只读。
-    pub async fn message_send_status(&self, open_task_id: &str) -> ApiResult {
+    pub async fn get_message_send_status(&self, open_task_id: &str) -> ApiResult {
         const TOOL: &str = "im/query_message_send_status";
         let task = match required(open_task_id, "open_task_id") {
             Ok(t) => t,
@@ -627,7 +627,7 @@ impl DingTalkBot {
 
     /// 只拿消息资源（图片 / 视频 / 语音）的下载链接，不下载（`chat +messages-resource-url`）。只读。
     /// `resource_type` 可省略，由服务端判断。
-    pub async fn resource_url(
+    pub async fn get_resource_url(
         &self,
         resource_id: &str,
         conversation_id: &str,
@@ -656,7 +656,7 @@ impl DingTalkBot {
 
     /// 浏览消息里钉盘文件夹的内容（`chat +messages-resource-folder` → `im/list_message_resource_folder`）。只读。
     /// `folder` 可以是文件夹 ID，也可以是钉盘文件夹链接。
-    pub async fn resource_folder(&self, folder: &str, recursive: bool) -> ApiResult {
+    pub async fn get_resource_folder(&self, folder: &str, recursive: bool) -> ApiResult {
         const TOOL: &str = "im/list_message_resource_folder";
         let f = match required(folder, "folder") {
             Ok(f) => normalize_folder_target(&f),
@@ -739,7 +739,7 @@ impl DingTalkBot {
     }
 
     /// 自定义会话分组列表（`chat +category-list` / `+feed-group-list` → `im/list_user_define_conv_categories`）。只读。
-    pub async fn category_list(&self) -> ApiResult {
+    pub async fn list_categories(&self) -> ApiResult {
         const TOOL: &str = "im/list_user_define_conv_categories";
         match self.caller().call("im", "list_user_define_conv_categories", json!({})).await {
             Ok(d) => match chatmsg::strict_collection(&d, &["categories", "categoryList", "list", "items"]) {
@@ -766,7 +766,7 @@ impl DingTalkBot {
 
     /// 某个分组里的会话（`chat +category-list-conversations` / `+feed-group-list-item`
     /// → `im/list_conversations_by_category`）。只读；服务端不分页，报告还有后续页时 `ok=false`。
-    pub async fn category_conversations(&self, category_id: i64, exclude_muted: bool) -> ApiResult {
+    pub async fn list_category_conversations(&self, category_id: i64, exclude_muted: bool) -> ApiResult {
         const TOOL: &str = "im/list_conversations_by_category";
         let mut a = json!({ "categoryId": category_id });
         if exclude_muted {
@@ -797,13 +797,13 @@ impl DingTalkBot {
 
     /// 在分组里按会话 ID 精确查询多项（`chat +feed-group-query-item`）。只读。
     /// 分组列表里找不到的会话再用 `im/list_conv_categories_by_conv` 反查确认。
-    pub async fn category_query(&self, category_id: i64, conversation_ids: impl StrList, exclude_muted: bool) -> ApiResult {
+    pub async fn query_category(&self, category_id: i64, conversation_ids: impl StrList, exclude_muted: bool) -> ApiResult {
         const TOOL: &str = "im/list_conversations_by_category";
         let ids = uniq(conversation_ids.into_vec());
         if ids.is_empty() || ids.len() > 100 {
             return ApiResult::invalid("conversation_ids 去重后必须为 1-100 个");
         }
-        let list = self.category_conversations(category_id, exclude_muted).await;
+        let list = self.list_category_conversations(category_id, exclude_muted).await;
         let Some(d) = list.data.clone().filter(|_| list.ok) else {
             return list;
         };
@@ -876,29 +876,29 @@ impl DingTalkBot {
     }
 
     /// 创建会话分组（`chat +category-create` → `im/create_conv_category`）。
-    pub async fn category_create(&self, title: &str) -> ApiResult {
+    pub async fn create_category(&self, title: &str) -> ApiResult {
         let args = required(title, "title").map(|t| json!({ "title": t }));
         self.w("categoryCreate", "im", "create_conv_category", args).await
     }
 
     /// 删除会话分组（`chat +category-delete` → `im/delete_conv_category`）。
-    pub async fn category_delete(&self, category_id: i64) -> ApiResult {
+    pub async fn delete_category(&self, category_id: i64) -> ApiResult {
         self.w("categoryDelete", "im", "delete_conv_category", Ok(json!({ "categoryId": category_id }))).await
     }
 
     /// 重命名会话分组（`chat +category-rename` → `im/rename_conv_category`）。
-    pub async fn category_rename(&self, category_id: i64, title: &str) -> ApiResult {
+    pub async fn rename_category(&self, category_id: i64, title: &str) -> ApiResult {
         let args = required(title, "title").map(|t| json!({ "categoryId": category_id, "title": t }));
         self.w("categoryRename", "im", "rename_conv_category", args).await
     }
 
     /// 把会话加入分组（`chat +category-add-conversation` → `im/add_conv_to_categories`）。`group` 可传群名。
-    pub async fn category_add_conversation(&self, group: &str, category_ids: &[i64]) -> ApiResult {
+    pub async fn add_conversation_to_category(&self, group: &str, category_ids: &[i64]) -> ApiResult {
         self.category_move("categoryAdd", "add_conv_to_categories", group, category_ids).await
     }
 
     /// 把会话移出分组（`chat +category-remove-conversation` → `im/remove_conv_from_categories`）。
-    pub async fn category_remove_conversation(&self, group: &str, category_ids: &[i64]) -> ApiResult {
+    pub async fn remove_conversation_from_category(&self, group: &str, category_ids: &[i64]) -> ApiResult {
         self.category_move("categoryRemove", "remove_conv_from_categories", group, category_ids).await
     }
 
@@ -918,7 +918,7 @@ impl DingTalkBot {
     /* ================================================================ */
 
     /// 按关键词搜群（`chat +chat-search` → `im/search_groups`），支持自动翻页。只读。
-    pub async fn chat_search(&self, o: ChatSearchOptions) -> ApiResult {
+    pub async fn search_groups(&self, o: ChatSearchOptions) -> ApiResult {
         const TOOL: &str = "im/search_groups";
         let r = async {
             let size = o.limit.unwrap_or(20);
@@ -1021,12 +1021,12 @@ impl DingTalkBot {
     }
 
     /// 按群号（数字 groupId）查群信息（`chat +chat-get-by-id` → `im/get_conv_info_by_group_id`）。只读。
-    pub async fn chat_get_by_group_id(&self, group_id: i64) -> ApiResult {
+    pub async fn get_group_by_id(&self, group_id: i64) -> ApiResult {
         self.read("im", "get_conv_info_by_group_id", json!({ "groupId": group_id })).await
     }
 
     /// 按 openDingTalkId 批量查群成员详情（`chat +chat-members-get` → `im/list_group_member_by_ids`）。只读。
-    pub async fn chat_members_get(&self, group: &str, open_dingtalk_ids: impl StrList) -> ApiResult {
+    pub async fn get_group_members(&self, group: &str, open_dingtalk_ids: impl StrList) -> ApiResult {
         const TOOL: &str = "im/list_group_member_by_ids";
         let ids = uniq(open_dingtalk_ids.into_vec());
         let r = async {
@@ -1050,7 +1050,7 @@ impl DingTalkBot {
 
     /// 只拿群邀请链接，不发给任何人（`chat +chat-invite-url` → `im/get_group_invite_url`）。
     /// `expires_seconds`：有效秒数，省略用服务端默认。只读。
-    pub async fn chat_invite_url(&self, group: &str, expires_seconds: Option<u64>) -> ApiResult {
+    pub async fn get_group_invite_url(&self, group: &str, expires_seconds: Option<u64>) -> ApiResult {
         const TOOL: &str = "im/get_group_invite_url";
         let cid = match self.cid_of(group).await {
             Ok(c) => c,
@@ -1064,7 +1064,7 @@ impl DingTalkBot {
     }
 
     /// 我创建 / 管理的群（`chat +chat-list-mine` → `im/list_owned_or_admin_groups`）。只读。
-    pub async fn chat_list_mine(&self, o: ChatListMineOptions) -> ApiResult {
+    pub async fn list_my_chats(&self, o: ChatListMineOptions) -> ApiResult {
         const TOOL: &str = "im/list_owned_or_admin_groups";
         let mut a = json!({});
         if let Some(r) = o.role.as_deref().filter(|r| !r.trim().is_empty()) {
@@ -1105,7 +1105,7 @@ impl DingTalkBot {
     }
 
     /// 入群申请记录（`chat +chat-list-join-requests` → `im/list_apply_join_group_records`）。只读。
-    pub async fn chat_join_requests(&self, limit: Option<u32>, cursor: Option<&str>) -> ApiResult {
+    pub async fn list_join_requests(&self, limit: Option<u32>, cursor: Option<&str>) -> ApiResult {
         let mut a = json!({});
         if let Some(l) = limit.filter(|l| *l > 0) {
             a["limit"] = json!(l);
@@ -1118,7 +1118,7 @@ impl DingTalkBot {
 
     /// 审批一条入群申请（`chat +chat-audit-join` → `im/audit_join_group`）。
     /// `applicant` / `inviter` 是 userId；`status` 原样透传（通过 / 拒绝 / 删除 / 忽略 / 拉黑对应的服务端取值）。
-    pub async fn chat_audit_join(&self, group: &str, item: &JoinAudit) -> ApiResult {
+    pub async fn audit_join_request(&self, group: &str, item: &JoinAudit) -> ApiResult {
         let args = async {
             let mut a = json!({
                 "openConversationId": self.cid_of(group).await?,
@@ -1138,7 +1138,7 @@ impl DingTalkBot {
 
     /// 批量审批同一个群的入群申请，1-50 条（`chat +chat-batch-audit-join` → `im/batch_audit_join_group`）。
     /// `status` 只允许 `AuditApprove` / `AuditRefuse`；同批的申请人 / 邀请人必须统一用 userId 或统一用 openDingTalkId。
-    pub async fn chat_batch_audit_join(&self, group: &str, items: &[JoinAudit]) -> ApiResult {
+    pub async fn batch_audit_join_requests(&self, group: &str, items: &[JoinAudit]) -> ApiResult {
         let args = async {
             if items.is_empty() || items.len() > 50 {
                 return Err(DtError::validation(format!("items 数量必须在 1-50 之间，当前 {}", items.len())));
@@ -1184,7 +1184,7 @@ impl DingTalkBot {
     }
 
     /// 转让群主（`chat +chat-transfer-owner` → `im/transfer_group_owner`）。`new_owner` 是 userId 或 openDingTalkId。
-    pub async fn chat_transfer_owner(&self, group: &str, new_owner: &str) -> ApiResult {
+    pub async fn transfer_group_owner(&self, group: &str, new_owner: &str) -> ApiResult {
         let args = async {
             let cid = self.cid_of(group).await?;
             let owner = required(new_owner, "new_owner")?;
@@ -1197,34 +1197,34 @@ impl DingTalkBot {
     }
 
     /// 退出群（`chat +chat-quit` → `im/quit_group`）。
-    pub async fn chat_quit(&self, group: &str) -> ApiResult {
+    pub async fn quit_group(&self, group: &str) -> ApiResult {
         let args = self.cid_of(group).await.map(|c| json!({ "openConversationId": c }));
         self.w("quitGroup", "im", "quit_group", args).await
     }
 
     /// 解散群，**不可逆**，需要群主权限（`chat +chat-dismiss` → `im/dismiss_group`）。
-    pub async fn chat_dismiss(&self, group: &str) -> ApiResult {
+    pub async fn dismiss_group(&self, group: &str) -> ApiResult {
         let args = self.cid_of(group).await.map(|c| json!({ "openConversationId": c }));
         self.w("dismissGroup", "im", "dismiss_group", args).await
     }
 
     /// 改群头像（`chat +chat-update-icon` → `im/update_group_icon`）。`icon_media_id` 是已上传图片的 mediaId。
-    pub async fn chat_update_icon(&self, group: &str, icon_media_id: &str) -> ApiResult {
+    pub async fn update_group_icon(&self, group: &str, icon_media_id: &str) -> ApiResult {
         self.group_set("updateIcon", "update_group_icon", group, "iconMediaId", icon_media_id).await
     }
 
     /// 设置自己的群昵称（`chat +chat-update-nick` → `im/update_group_nick`）。
-    pub async fn chat_update_nick(&self, group: &str, nick: &str) -> ApiResult {
+    pub async fn update_group_nick(&self, group: &str, nick: &str) -> ApiResult {
         self.group_set("updateNick", "update_group_nick", group, "nick", nick).await
     }
 
     /// 设置群备注，仅自己可见（`chat +chat-update-alias` → `im/update_user_group_alias`）。
-    pub async fn chat_update_alias(&self, group: &str, alias: &str) -> ApiResult {
+    pub async fn update_group_alias(&self, group: &str, alias: &str) -> ApiResult {
         self.group_set("updateAlias", "update_user_group_alias", group, "aliasTitle", alias).await
     }
 
     /// 新成员入群可查看的历史消息范围（`chat +chat-set-history` → `im/update_show_history_msg_option`）。
-    pub async fn chat_set_history(&self, group: &str, option: &str) -> ApiResult {
+    pub async fn set_group_history(&self, group: &str, option: &str) -> ApiResult {
         self.group_set("setHistory", "update_show_history_msg_option", group, "option", option).await
     }
 
@@ -1240,7 +1240,7 @@ impl DingTalkBot {
     }
 
     /// 更新群设置（`chat +chat-update-settings` → `im/update_group_settings`）。`setting_key` 与 `status` 原样透传。
-    pub async fn chat_update_settings(&self, group: &str, setting_key: &str, status: i64) -> ApiResult {
+    pub async fn update_group_settings(&self, group: &str, setting_key: &str, status: i64) -> ApiResult {
         let args = async {
             Ok(json!({ "openConversationId": self.cid_of(group).await?, "settingKey": required(setting_key, "setting_key")?, "status": status }))
         }
@@ -1249,7 +1249,7 @@ impl DingTalkBot {
     }
 
     /// 全员禁言 / 取消（`chat +chat-mute` → `im/set_group_mute`）。
-    pub async fn chat_mute(&self, group: &str, mute: bool) -> ApiResult {
+    pub async fn mute_group(&self, group: &str, mute: bool) -> ApiResult {
         let args = self.cid_of(group).await.map(|c| json!({ "openConversationId": c, "mute": mute }));
         self.w(if mute { "muteGroup" } else { "unmuteGroup" }, "im", "set_group_mute", args).await
     }
@@ -1257,7 +1257,7 @@ impl DingTalkBot {
     /// 指定成员禁言 / 解禁（`chat +chat-mute-member` → `im/set_group_member_mute_list`）。
     /// `users` 是 userId 或 openDingTalkId；userId 会经通讯录姓名 + 群成员列表唯一解析成 openDingTalkId。
     /// 禁言（`mute=true`）时 `mute_ms` 必填，如 3600000（1 小时）。
-    pub async fn chat_mute_members(&self, group: &str, users: impl StrList, mute: bool, mute_ms: Option<u64>) -> ApiResult {
+    pub async fn mute_group_members(&self, group: &str, users: impl StrList, mute: bool, mute_ms: Option<u64>) -> ApiResult {
         let users = users.into_vec();
         let args = async {
             if mute && mute_ms.unwrap_or(0) == 0 {
@@ -1350,7 +1350,7 @@ impl DingTalkBot {
     }
 
     /// 设置 / 取消群管理员（`chat +chat-set-admin` → `im/update_conv_member_roles`）。`users` 是 userId 或 openDingTalkId。
-    pub async fn chat_set_admin(&self, group: &str, users: impl StrList, admin: bool) -> ApiResult {
+    pub async fn set_group_admin(&self, group: &str, users: impl StrList, admin: bool) -> ApiResult {
         let users = users.into_vec();
         let args = async {
             let (uids, oids) = split_ids(&users);
@@ -1371,7 +1371,7 @@ impl DingTalkBot {
     }
 
     /// 群里的机器人（`chat +chat-bots` → `bot/list_group_bots`）。只读。
-    pub async fn chat_bots(&self, group: &str) -> ApiResult {
+    pub async fn list_group_bots(&self, group: &str) -> ApiResult {
         const TOOL: &str = "bot/list_group_bots";
         let cid = match self.cid_of(group).await {
             Ok(c) => c,
@@ -1398,7 +1398,7 @@ impl DingTalkBot {
         }
     }
 
-    /// 从群里移除机器人（`chat +chat-remove-bot` → `bot/remove_robot_in_group`）。`open_bot_id` 来自 [`Self::chat_bots`]。
+    /// 从群里移除机器人（`chat +chat-remove-bot` → `bot/remove_robot_in_group`）。`open_bot_id` 来自 [`Self::list_group_bots`]。
     pub async fn remove_bot_from_group(&self, group: &str, open_bot_id: &str) -> ApiResult {
         let args = async {
             Ok(json!({ "openConversationId": self.cid_of(group).await?, "openBotId": required(open_bot_id, "open_bot_id")? }))
@@ -1410,7 +1410,7 @@ impl DingTalkBot {
     /* ---------------- 群身份 ---------------- */
 
     /// 群身份列表（`chat +chat-role-list` → `im/list_custom_group_roles`）。只读。
-    pub async fn chat_roles(&self, group: &str) -> ApiResult {
+    pub async fn list_group_roles(&self, group: &str) -> ApiResult {
         const TOOL: &str = "im/list_custom_group_roles";
         let cid = match self.cid_of(group).await {
             Ok(c) => c,
@@ -1433,13 +1433,13 @@ impl DingTalkBot {
     }
 
     /// 添加群身份（`chat +chat-role-add` → `im/add_custom_group_role`）。
-    pub async fn chat_role_add(&self, group: &str, name: &str) -> ApiResult {
+    pub async fn add_group_role(&self, group: &str, name: &str) -> ApiResult {
         let args = async { Ok(json!({ "openConversationId": self.cid_of(group).await?, "name": required(name, "name")? })) }.await;
         self.w("roleAdd", "im", "add_custom_group_role", args).await
     }
 
     /// 改群身份名称（`chat +chat-role-update` → `im/update_custom_group_role`）。
-    pub async fn chat_role_update(&self, group: &str, open_role_id: &str, name: &str) -> ApiResult {
+    pub async fn update_group_role(&self, group: &str, open_role_id: &str, name: &str) -> ApiResult {
         let args = async {
             Ok(json!({ "openConversationId": self.cid_of(group).await?, "openRoleId": required(open_role_id, "open_role_id")?, "name": required(name, "name")? }))
         }
@@ -1448,7 +1448,7 @@ impl DingTalkBot {
     }
 
     /// 删除群身份（`chat +chat-role-remove` → `im/remove_custom_group_role`）。
-    pub async fn chat_role_remove(&self, group: &str, open_role_id: &str) -> ApiResult {
+    pub async fn remove_group_role(&self, group: &str, open_role_id: &str) -> ApiResult {
         let args = async {
             Ok(json!({ "openConversationId": self.cid_of(group).await?, "openRoleId": required(open_role_id, "open_role_id")? }))
         }
@@ -1457,7 +1457,7 @@ impl DingTalkBot {
     }
 
     /// 查询成员的群身份（`chat +chat-role-query-user` → `im/query_custom_user_roles`）。只读。
-    pub async fn chat_role_query_user(&self, group: &str, user: &str) -> ApiResult {
+    pub async fn query_user_group_roles(&self, group: &str, user: &str) -> ApiResult {
         const TOOL: &str = "im/query_custom_user_roles";
         let args = async {
             let u = required(user, "user")?;
@@ -1475,12 +1475,12 @@ impl DingTalkBot {
 
     /// 设置成员的群身份，**覆盖**该成员现有的全部群身份（`chat +chat-role-set-user` → `im/set_custom_user_roles`）。
     /// 写入后回读核对，回读结果与请求不一致时 `ok=false`。
-    pub async fn chat_role_set_user(&self, group: &str, user: &str, open_role_ids: impl StrList) -> ApiResult {
+    pub async fn set_user_group_role(&self, group: &str, user: &str, open_role_ids: impl StrList) -> ApiResult {
         self.role_user_write("set_custom_user_roles", group, user, uniq(open_role_ids.into_vec()), false).await
     }
 
     /// 移除成员的指定群身份（`chat +chat-role-remove-user` → `im/remove_custom_user_roles`），写入后回读核对。
-    pub async fn chat_role_remove_user(&self, group: &str, user: &str, open_role_ids: impl StrList) -> ApiResult {
+    pub async fn remove_user_group_role(&self, group: &str, user: &str, open_role_ids: impl StrList) -> ApiResult {
         self.role_user_write("remove_custom_user_roles", group, user, uniq(open_role_ids.into_vec()), true).await
     }
 
@@ -1538,7 +1538,7 @@ impl DingTalkBot {
     /* ---------------- 机器人 ---------------- */
 
     /// 搜索自己创建的机器人（`chat +bot-search` → `bot/search_my_robots`）。只读。`page` 从 1 开始。
-    pub async fn bot_search_mine(&self, name: Option<&str>, page: u32, size: Option<u32>) -> ApiResult {
+    pub async fn search_my_bots(&self, name: Option<&str>, page: u32, size: Option<u32>) -> ApiResult {
         const TOOL: &str = "bot/search_my_robots";
         let mut a = json!({ "currentPage": page.max(1) });
         if let Some(s) = size.filter(|s| *s > 0) {
@@ -1564,7 +1564,7 @@ impl DingTalkBot {
     }
 
     /// 搜索全部可用的机器人，含他人 / 官方（`chat +bot-find` → `bot/search_bots`）。返回 openDingTalkId 可直接发单聊。只读。
-    pub async fn bot_find(&self, keyword: &str, limit: Option<u32>, cursor: Option<&str>) -> ApiResult {
+    pub async fn find_bot(&self, keyword: &str, limit: Option<u32>, cursor: Option<&str>) -> ApiResult {
         const TOOL: &str = "bot/search_bots";
         let mut a = json!({ "keyword": keyword.trim() });
         if let Some(l) = limit.filter(|l| *l > 0) {

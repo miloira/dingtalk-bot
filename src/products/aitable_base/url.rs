@@ -581,12 +581,12 @@ async fn verify_target(bot: &DingTalkBot, t: &Value) -> DtResult<Value> {
     Ok(json!({"tool": tool_name, "entityType": entity, "id": id, "status": "verified"}))
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 解析 AI 表格表 / 视图 / 记录 / 字段 / 表单 / App Page / Application / 流程 URL（dws `aitable +url-resolve`）。
     ///
     /// 默认只做严格本地解析；`verify=true` 时调用对应只读接口确认最深层目标及所属关系
     /// （仅 App 链接没有只读验证入口，明确拒绝）。返回 `{status, target, verified, verificationStatus, verification?}`。
-    pub async fn aitable_url_resolve(&self, url: &str, verify: bool) -> ApiResult {
+    pub async fn resolve_url(&self, url: &str, verify: bool) -> ApiResult {
         let target = match parse_url(url) {
             Ok(t) => t,
             Err(e) => return ApiResult::err(&e),

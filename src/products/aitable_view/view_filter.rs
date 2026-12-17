@@ -1917,7 +1917,7 @@ async fn prepare_update_filter(
     Ok((filter, performed, types))
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 更新视图筛选（dws `aitable view update filter`）。
     ///
     /// `filter_json` 是 dws 的 `--json`：叶子条件数组、单个叶子对象，或唯一的一层 `and`/`or` 根
@@ -1926,7 +1926,7 @@ impl DingTalkBot {
     /// 写入 `aitable/update_view {baseId, tableId, viewId, config:{filter}}` 后用 `aitable/get_views`
     /// 读回核对（最多 6 次，指数退避 1/2/4/8/8 秒）；无法确认时 `ok=false`，
     /// `error_code = "view_filter_verification_unknown"`，此时不要重复执行更新。
-    pub async fn aitable_view_update_filter(
+    pub async fn update_view_filter(
         &self,
         base_id: &str,
         table_id: &str,

@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 
 use super::shortcuts::{Obj, P};
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{fail, verr};
 
@@ -51,7 +51,7 @@ fn app_id_args(id: &str) -> DtResult<Obj> {
     Ok(a)
 }
 
-impl DingTalkBot {
+impl crate::products::DevappApi<'_> {
     async fn la_write(&self, label: &str, tool: &str, args: DtResult<Obj>) -> ApiResult {
         let to = args
             .as_ref()
@@ -76,7 +76,7 @@ impl DingTalkBot {
     }
 
     /// 创建轻应用（dws `dev liteapp create`）。
-    pub async fn dev_liteapp_create(&self, o: LiteappCreateOptions) -> ApiResult {
+    pub async fn create_liteapp(&self, o: LiteappCreateOptions) -> ApiResult {
         let args = (|| {
             let mut a = Obj::new();
             for (k, v, flag) in [
@@ -109,7 +109,7 @@ impl DingTalkBot {
     }
 
     /// 修改轻应用（dws `dev liteapp update <unifiedAppId>`）。
-    pub async fn dev_liteapp_update(&self, o: LiteappUpdateOptions) -> ApiResult {
+    pub async fn update_liteapp(&self, o: LiteappUpdateOptions) -> ApiResult {
         let args = (|| {
             let mut a = app_id_args(&o.unified_app_id)?;
             for (k, v, flag) in [
@@ -145,13 +145,13 @@ impl DingTalkBot {
     }
 
     /// 删除轻应用（dws `dev liteapp delete <unifiedAppId>`）。
-    pub async fn dev_liteapp_delete(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn delete_liteapp(&self, unified_app_id: &str) -> ApiResult {
         self.la_write("删除轻应用", "delete_lite_app", app_id_args(unified_app_id))
             .await
     }
 
     /// 查询我创建的轻应用（dws `dev liteapp list`）。`size` 1-50（默认 20），`offset` >= 0。
-    pub async fn dev_liteapp_list(&self, size: Option<i64>, offset: Option<i64>) -> ApiResult {
+    pub async fn list_liteapps(&self, size: Option<i64>, offset: Option<i64>) -> ApiResult {
         let args = (|| {
             let size = size.unwrap_or(20);
             if !(1..=50).contains(&size) {
@@ -171,13 +171,13 @@ impl DingTalkBot {
     }
 
     /// 查询轻应用详情（dws `dev liteapp detail <unifiedAppId>`）。
-    pub async fn dev_liteapp_detail(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn get_liteapp(&self, unified_app_id: &str) -> ApiResult {
         self.la_read("get_lite_app_detail", app_id_args(unified_app_id))
             .await
     }
 
     /// 查询轻应用凭证（dws `dev liteapp credential <unifiedAppId>`，含密钥）。
-    pub async fn dev_liteapp_credential(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn get_liteapp_credential(&self, unified_app_id: &str) -> ApiResult {
         self.la_read("get_lite_app_credentials", app_id_args(unified_app_id))
             .await
     }

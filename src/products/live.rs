@@ -2,7 +2,7 @@
 //!
 //! 移植自 dws `internal/shortcut/live/live.go`（`live +list-my-lives`）与 `internal/helpers/live.go`
 //! （`live stream list`）。两者调用同一个 MCP 工具 `live/get_my_lives`，合并成
-//! [`DingTalkBot::live_list_my_lives`]，按快捷命令保留的严格校验门（`projectLiveList`）实现。
+//! [`crate::products::LiveApi::list_my_lives`]，按快捷命令保留的严格校验门（`projectLiveList`）实现。
 //!
 //! 说明：dws 的 `+list-my-lives` 当前声明为 unavailable（下游曾返回 total>0、hasFinish=true 但列表为空的
 //! 自相矛盾响应），执行时直接报 `capability_unavailable`；这里改为真正调用接口并用同一套严格校验，
@@ -11,7 +11,7 @@ use std::collections::HashSet;
 
 use serde_json::{json, Value};
 
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::DtResult;
 use crate::products::devdoc::rc;
 use crate::products::oa::common::{done, fail};
@@ -93,13 +93,13 @@ fn project_live_list(data: &Value) -> DtResult<Value> {
     Ok(json!({ "count": total, "lives": lives, "complete": true }))
 }
 
-impl DingTalkBot {
+impl crate::products::LiveApi<'_> {
     /// 查看当前用户发起的直播列表与基础统计（dws `live +list-my-lives` / `live stream list`）。
     ///
     /// 调用 `live/get_my_lives`（参数 `{}`），严格校验：success=true 且无失败字段、`result.total` 为非负整数、
     /// `result.hasFinish=true`、`result.liveDetailModelList` 为对象数组且条数等于 total、每项有唯一的
     /// liveId / liveUuid / uuid / id。返回 `{count, lives, complete:true}`。
-    pub async fn live_list_my_lives(&self) -> ApiResult {
+    pub async fn list_my_lives(&self) -> ApiResult {
         let r = self.read(P, TOOL, json!({})).await;
         if !r.ok {
             return r;

@@ -21,7 +21,7 @@ use crate::dingtalk::files::safe_input_path;
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::verr;
 
-/// `aitable_workflow_deploy` 选项（dws `aitable +workflow-deploy`）。
+/// `deploy_workflow` 选项（dws `aitable +workflow-deploy`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableWorkflowDeployOptions {
     /// Base ID（必填）
@@ -36,7 +36,7 @@ pub struct AitableWorkflowDeployOptions {
     pub enable: bool,
 }
 
-/// `aitable_workflow_create` 选项（dws `aitable workflow create`）。
+/// `create_workflow` 选项（dws `aitable workflow create`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableWorkflowCreateOptions {
     /// 目标 Base ID（必填）
@@ -47,7 +47,7 @@ pub struct AitableWorkflowCreateOptions {
     pub locale: Option<String>,
 }
 
-/// `aitable_workflow_update` 选项（dws `aitable workflow update`）。
+/// `update_workflow` 选项（dws `aitable workflow update`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableWorkflowUpdateOptions {
     /// 目标 Base ID（必填）
@@ -362,12 +362,12 @@ fn comp_fail(c: &Comp, tool: &str, msg: impl Into<String>, retryable: bool) -> A
     c.fail(MAIN, tool, &api_err(msg), retryable)
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 创建并发布自动化工作流（dws `aitable workflow create`）。
     ///
     /// 调 `aitable/create_workflow`（非幂等，不重试）。回包必须含 `valid=true` 与非空 `flowId`，
     /// 否则 `ok=false`（`valid=false` 时请读 `data` 里的 issues 修正 DSL）。
-    pub async fn aitable_workflow_create(&self, o: AitableWorkflowCreateOptions) -> ApiResult {
+    pub async fn create_workflow(&self, o: AitableWorkflowCreateOptions) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             if o.dsl.trim().is_empty() {
                 return Err(verr("missing required flag(s): --dsl"));
@@ -387,8 +387,8 @@ impl DingTalkBot {
 
     /// 用完整 DSL 更新并发布已有自动化工作流（dws `aitable workflow update`）。
     ///
-    /// 调 `aitable/update_workflow`，回包校验同 [`Self::aitable_workflow_create`]。
-    pub async fn aitable_workflow_update(&self, o: AitableWorkflowUpdateOptions) -> ApiResult {
+    /// 调 `aitable/update_workflow`，回包校验同 [`Self::create_workflow`]。
+    pub async fn update_workflow(&self, o: AitableWorkflowUpdateOptions) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             let mut missing = Vec::new();
             if o.workflow_id.trim().is_empty() {
@@ -427,7 +427,7 @@ impl DingTalkBot {
     /// 发布回包必须 `valid=true` 且 flowId 与目标一致，随后 `get_workflow` 读回。`enable=true` 时调
     /// `enable_workflow` 并验证 RUNNING。成功时 `data` 是 dws `aitable.composite.v1` 结果；
     /// 中途失败 `ok=false`，`data` 保留复合结果。dry_run：只做预检读，返回 `status=planned` 的计划。
-    pub async fn aitable_workflow_deploy(&self, o: AitableWorkflowDeployOptions) -> ApiResult {
+    pub async fn deploy_workflow(&self, o: AitableWorkflowDeployOptions) -> ApiResult {
         let prepared = (|| -> DtResult<(String, Map<String, Value>)> {
             let base_id = need(&o.base_id, "base-id")?;
             need(&o.dsl, "dsl")?;

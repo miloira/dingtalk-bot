@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::drive::common::{
     finish, first_string, members, members_exclusive, nested_string, obj, perm_page_size, proceed,
@@ -199,7 +199,7 @@ enum Scan {
     NotFound,
 }
 
-impl DingTalkBot {
+impl crate::products::WikiApi<'_> {
     async fn wiki_get(&self, product: &str, tool: &str, args: Value) -> FResult<Obj> {
         let d = self.caller().call(product, tool, args).await?;
         Ok(require_object(&d, &format!("{product}/{tool}"))?)
@@ -394,7 +394,7 @@ impl DingTalkBot {
     /* ---------------- wiki space ---------------- */
 
     /// 创建知识库（dws `wiki space create` → `wiki/create_wikiSpace`）。
-    pub async fn wiki_space_create(
+    pub async fn create_space(
         &self,
         name: &str,
         desc: Option<&str>,
@@ -424,7 +424,7 @@ impl DingTalkBot {
     }
 
     /// 知识库详情（dws `wiki space get` → `wiki/get_wikiSpace`）。只读。
-    pub async fn wiki_space_get(&self, workspace: &str) -> ApiResult {
+    pub async fn get_space(&self, workspace: &str) -> ApiResult {
         if workspace.trim().is_empty() {
             return finish(
                 "wiki/get_wikiSpace",
@@ -437,7 +437,7 @@ impl DingTalkBot {
 
     /// 知识库列表（dws `wiki space list`）。`space_type`：orgWikiSpace（默认）/ myWikiSpace →
     /// `wiki/list_wikiSpaces`；orgSpace / mySpace（钉盘空间）→ `drive/list_spaces`。`limit` 为 1-50 的字符串。只读。
-    pub async fn wiki_space_list(
+    pub async fn list_spaces(
         &self,
         space_type: Option<&str>,
         limit: Option<&str>,
@@ -473,7 +473,7 @@ impl DingTalkBot {
 
     /// 搜索知识库（dws `wiki space search` → `wiki/search_wikiSpaces`）。`space_type=myWikiSpace` 时直接返回
     /// 「我的文档」（`list_wikiSpaces`）。`limit` 为 1-20 的字符串。只读。
-    pub async fn wiki_space_search(
+    pub async fn search_spaces(
         &self,
         query: Option<&str>,
         space_type: Option<&str>,
@@ -502,7 +502,7 @@ impl DingTalkBot {
     }
 
     /// 删除知识库（dws `wiki space delete` → `wiki/delete_wikiSpace`）。
-    pub async fn wiki_space_delete(&self, workspace: &str) -> ApiResult {
+    pub async fn delete_space(&self, workspace: &str) -> ApiResult {
         let a = if workspace.trim().is_empty() {
             Err(verr("flag --workspace is required"))
         } else {
@@ -564,7 +564,7 @@ impl DingTalkBot {
     }
 
     /// 添加知识库成员（dws `wiki member add` → `wiki/add_member`）。OWNER 角色不可添加。
-    pub async fn wiki_member_add(&self, o: WikiMemberOptions) -> ApiResult {
+    pub async fn add_member(&self, o: WikiMemberOptions) -> ApiResult {
         let a = Self::wiki_member_args(&o, false, true);
         self.write(
             WriteMeta::new("wikiMemberAdd").to(json!({ "workspaceId": o.workspace })),
@@ -576,7 +576,7 @@ impl DingTalkBot {
     }
 
     /// 更新知识库成员角色（dws `wiki member update` → `wiki/update_member`）。
-    pub async fn wiki_member_update(&self, o: WikiMemberOptions) -> ApiResult {
+    pub async fn update_member(&self, o: WikiMemberOptions) -> ApiResult {
         let a = Self::wiki_member_args(&o, false, false);
         self.write(
             WriteMeta::new("wikiMemberUpdate").to(json!({ "workspaceId": o.workspace })),
@@ -588,7 +588,7 @@ impl DingTalkBot {
     }
 
     /// 移除知识库成员（dws `wiki member remove` → `wiki/remove_member`；`members` 只需 type / id）。
-    pub async fn wiki_member_remove(&self, o: WikiMemberOptions) -> ApiResult {
+    pub async fn remove_member(&self, o: WikiMemberOptions) -> ApiResult {
         let a = Self::wiki_member_args(&o, true, false);
         self.write(
             WriteMeta::new("wikiMemberRemove").to(json!({ "workspaceId": o.workspace })),
@@ -600,7 +600,7 @@ impl DingTalkBot {
     }
 
     /// 知识库成员列表（dws `wiki member list` → `wiki/list_member`）。`limit` 1-50；`filter_role` 逗号分隔。只读。
-    pub async fn wiki_member_list(
+    pub async fn list_members(
         &self,
         workspace: &str,
         limit: Option<i64>,
@@ -631,7 +631,7 @@ impl DingTalkBot {
 
     /// 设置知识库分享范围（dws `wiki permission set-share-scope` → `wiki/set_space_share_scope`）。
     /// PRIVATE 无其他参数；PUBLIC 不支持 partner / can_search / can_recommend 且 role 不能是 EDITOR。
-    pub async fn wiki_permission_set_share_scope(&self, o: WikiShareScopeOptions) -> ApiResult {
+    pub async fn set_share_scope(&self, o: WikiShareScopeOptions) -> ApiResult {
         let a = (|| {
             if o.workspace.trim().is_empty() {
                 return Err(verr("flag --workspace is required"));
@@ -702,7 +702,7 @@ impl DingTalkBot {
     /* ---------------- wiki node ---------------- */
 
     /// 知识库节点列表（dws `wiki node list` → `doc/list_nodes`）。只读。
-    pub async fn wiki_node_list(
+    pub async fn list_nodes(
         &self,
         workspace: &str,
         folder: Option<&str>,
@@ -734,7 +734,7 @@ impl DingTalkBot {
 
     /// 创建节点（dws `wiki node create` → `doc/create_file`）。`node_type` 默认 adoc：
     /// adoc / axls / able / appt / adraw / amind / folder。
-    pub async fn wiki_node_create(
+    pub async fn create_node(
         &self,
         workspace: &str,
         name: &str,
@@ -784,7 +784,7 @@ impl DingTalkBot {
     }
 
     /// 复制节点（dws `wiki node copy` → `doc/copy_document`）。
-    pub async fn wiki_node_copy(
+    pub async fn copy_node(
         &self,
         workspace: &str,
         node: &str,
@@ -801,7 +801,7 @@ impl DingTalkBot {
     }
 
     /// 移动节点（dws `wiki node move` → `doc/move_document`）。
-    pub async fn wiki_node_move(
+    pub async fn move_node(
         &self,
         workspace: &str,
         node: &str,
@@ -818,7 +818,7 @@ impl DingTalkBot {
     }
 
     /// 删除节点（dws `wiki node delete` → `doc/delete_document`；`workspace` 必填，仅用于确认范围）。
-    pub async fn wiki_node_delete(&self, workspace: &str, node: &str) -> ApiResult {
+    pub async fn delete_node(&self, workspace: &str, node: &str) -> ApiResult {
         let a = if workspace.trim().is_empty() {
             Err(verr("flag --workspace is required"))
         } else if node.trim().is_empty() {
@@ -836,7 +836,7 @@ impl DingTalkBot {
     }
 
     /// 知识库内搜索（dws `wiki node search` → `doc/search_documents`，`workspaceIds=[workspace]`）。只读。
-    pub async fn wiki_node_search(&self, o: WikiNodeSearchOptions) -> ApiResult {
+    pub async fn search_nodes(&self, o: WikiNodeSearchOptions) -> ApiResult {
         if o.workspace.trim().is_empty() {
             return finish(
                 "doc/search_documents",
@@ -864,7 +864,7 @@ impl DingTalkBot {
 
     /// 知识库动态（dws `wiki feed list` → `wiki/list_workspace_feeds`）。为每条动态补 `timeFormatted`
     /// （东八区 `YYYY-MM-DD HH:MM`）与 `typeLabel`。`limit` 默认 10，最大 20。只读。
-    pub async fn wiki_feed_list(
+    pub async fn list_feeds(
         &self,
         workspace: &str,
         limit: Option<i64>,
@@ -911,7 +911,7 @@ impl DingTalkBot {
 
     /// 严格分页列出知识库（dws `wiki +space-list` → `wiki/list_wikiSpaces`）。只读。
     /// `space_type`：orgWikiSpace（默认）| myWikiSpace；`limit` 为 1-50 的字符串（默认 20）。
-    pub async fn wiki_space_list_strict(
+    pub async fn list_spaces_strict(
         &self,
         space_type: Option<&str>,
         limit: Option<&str>,
@@ -962,7 +962,7 @@ impl DingTalkBot {
     }
 
     /// 严格搜索知识库（dws `wiki +space-search` → `wiki/search_wikiSpaces`）。`limit` 为 1-20 的字符串（默认 10）。只读。
-    pub async fn wiki_space_search_strict(&self, query: &str, limit: Option<&str>) -> ApiResult {
+    pub async fn search_spaces_strict(&self, query: &str, limit: Option<&str>) -> ApiResult {
         const OP: &str = "wiki/search_wikiSpaces";
         let r = async {
             let size = string_int("limit", limit, 10, 1, 20)?;
@@ -995,7 +995,7 @@ impl DingTalkBot {
     }
 
     /// 知识库详情并校验 workspaceId（dws `wiki +space-get` → `wiki/get_wikiSpace`）。只读。
-    pub async fn wiki_space_get_strict(&self, workspace: &str) -> ApiResult {
+    pub async fn get_space_strict(&self, workspace: &str) -> ApiResult {
         const OP: &str = "wiki/get_wikiSpace";
         let r = async {
             let o = self
@@ -1012,7 +1012,7 @@ impl DingTalkBot {
 
     /// 创建知识库并读回验证空间类型（dws `wiki +space-create`）。`name` ≤ 32 字符，`desc` ≤ 500 字符。
     /// 类型验证未完成时 `ok=false`，`data` 带 workspaceId（不要重复创建）。
-    pub async fn wiki_space_create_verified(
+    pub async fn create_space_verified(
         &self,
         name: &str,
         desc: Option<&str>,
@@ -1116,7 +1116,7 @@ impl DingTalkBot {
     }
 
     /// 删除知识库（dws `wiki +delete-space` / `+space-delete`）：先读取目标，删除响应必须 `success=true`。
-    pub async fn wiki_delete_space_verified(&self, workspace: &str) -> ApiResult {
+    pub async fn delete_space_verified(&self, workspace: &str) -> ApiResult {
         const OP: &str = "wiki/delete_wikiSpace";
         let pre = match self
             .wiki_get("wiki", "get_wikiSpace", json!({ "workspaceId": workspace }))
@@ -1197,7 +1197,7 @@ impl DingTalkBot {
     }
 
     /// 添加知识库成员（dws `wiki +member-add` → `wiki/add_member`，1-30 个 userId，以 `success=true` 为终态证据）。
-    pub async fn wiki_member_add_verified(
+    pub async fn add_member_verified(
         &self,
         workspace: &str,
         users: &[String],
@@ -1214,7 +1214,7 @@ impl DingTalkBot {
     }
 
     /// 更新知识库成员角色（dws `wiki +member-update` → `wiki/update_member`）。
-    pub async fn wiki_member_update_verified(
+    pub async fn update_member_verified(
         &self,
         workspace: &str,
         users: &[String],
@@ -1231,7 +1231,7 @@ impl DingTalkBot {
     }
 
     /// 移除知识库成员（dws `wiki +member-remove` → `wiki/remove_member`）。
-    pub async fn wiki_member_remove_verified(
+    pub async fn remove_member_verified(
         &self,
         workspace: &str,
         users: &[String],
@@ -1241,7 +1241,7 @@ impl DingTalkBot {
     }
 
     /// 严格列出知识库成员（dws `wiki +member-list` → `wiki/list_member`，`limit` 1-50 默认 30）。只读。
-    pub async fn wiki_member_list_strict(
+    pub async fn list_members_strict(
         &self,
         workspace: &str,
         limit: Option<i64>,
@@ -1282,7 +1282,7 @@ impl DingTalkBot {
     }
 
     /// 严格分页列出知识库节点（dws `wiki +node-list` → `doc/list_nodes`，保留原字段并补规范字段）。只读。
-    pub async fn wiki_node_list_strict(&self, o: WikiNodeListOptions) -> ApiResult {
+    pub async fn list_nodes_strict(&self, o: WikiNodeListOptions) -> ApiResult {
         let r = async {
             validate_page(&o.page)?;
             let mut base = Map::new();
@@ -1314,7 +1314,7 @@ impl DingTalkBot {
     }
 
     /// 节点详情（dws `wiki +node-get` → `doc/get_document_info`，要求有 nodeId，补规范字段）。只读。
-    pub async fn wiki_node_get(&self, node: &str) -> ApiResult {
+    pub async fn get_node(&self, node: &str) -> ApiResult {
         const OP: &str = "doc/get_document_info";
         let r = async {
             let o = self
@@ -1330,7 +1330,7 @@ impl DingTalkBot {
     }
 
     /// 严格分页搜索知识库节点（dws `wiki +node-search` → `doc/search_documents`，`limit` 1-30 默认 10）。只读。
-    pub async fn wiki_node_search_strict(&self, o: WikiNodeSearchStrictOptions) -> ApiResult {
+    pub async fn search_nodes_strict(&self, o: WikiNodeSearchStrictOptions) -> ApiResult {
         let r = async {
             let size = o.limit.unwrap_or(10);
             if !(1..=30).contains(&size) {
@@ -1444,7 +1444,7 @@ impl DingTalkBot {
 
     /// 创建知识库节点并严格读回（dws `wiki +node-create` → `doc/create_file`）：nodeId、workspace、名称、类型、
     /// 显式父文件夹都要一致。`node_type` 默认 adoc（adoc / axls / able / appt / adraw / amind / folder）。
-    pub async fn wiki_node_create_verified(
+    pub async fn create_node_verified(
         &self,
         workspace: &str,
         name: &str,
@@ -1512,7 +1512,7 @@ impl DingTalkBot {
     }
 
     /// 复制知识库节点并验证独立副本（dws `wiki +node-copy` → `doc/copy_document`）。`node` 必须是稳定节点 ID（不接受 URL）。
-    pub async fn wiki_node_copy_verified(
+    pub async fn copy_node_verified(
         &self,
         workspace: &str,
         node: &str,
@@ -1732,7 +1732,7 @@ impl DingTalkBot {
     }
 
     /// 移动节点到知识库并读回验证（dws `wiki +move` / `+node-move` → `doc/move_document`）。
-    pub async fn wiki_move_verified(
+    pub async fn move_node_verified(
         &self,
         workspace: &str,
         node: &str,
@@ -1744,7 +1744,7 @@ impl DingTalkBot {
 
     /// 移动 Wiki 节点到「我的文档」并验证目标域（dws `wiki +move-to-drive`）。
     /// `workspace` 可选，用于断言来源知识库；移动后要求 workspace 变化且属于 myWikiSpace。
-    pub async fn wiki_move_to_drive(
+    pub async fn move_node_to_drive(
         &self,
         node: &str,
         workspace: Option<&str>,
@@ -1754,7 +1754,7 @@ impl DingTalkBot {
     }
 
     /// 删除知识库节点（dws `wiki +node-delete`）：预读确认节点属于 `workspace`，删除响应必须 `success=true`。
-    pub async fn wiki_node_delete_verified(&self, workspace: &str, node: &str) -> ApiResult {
+    pub async fn delete_node_verified(&self, workspace: &str, node: &str) -> ApiResult {
         const OP: &str = "doc/delete_document";
         let pre = async {
             let p = self
@@ -1825,7 +1825,7 @@ impl DingTalkBot {
     }
 
     /// 严格分页列出知识库动态（dws `wiki +feed-list` → `wiki/list_workspace_feeds`，`limit` 默认 10）。只读。
-    pub async fn wiki_feed_list_strict(&self, o: WikiFeedListStrictOptions) -> ApiResult {
+    pub async fn list_feeds_strict(&self, o: WikiFeedListStrictOptions) -> ApiResult {
         let r = async {
             validate_page(&o.page)?;
             let mut base = Map::new();
@@ -1867,7 +1867,7 @@ impl DingTalkBot {
 
     /// 按名称解析知识库 spaceId（dws `wiki +resolve-space` → `wiki/search_wikiSpaces`）。只读。
     /// 唯一命中 `{resolved: true, spaceId, name}`；多个 `{resolved: false, count, candidates}`；零命中报错。
-    pub async fn wiki_resolve_space(&self, name: &str) -> ApiResult {
+    pub async fn resolve_space(&self, name: &str) -> ApiResult {
         const OP: &str = "wiki/search_wikiSpaces";
         let r = async {
             let d = self
@@ -1893,7 +1893,7 @@ impl DingTalkBot {
 
     /// 在指定名称的知识库根目录新建文档（dws `wiki +wiki-new-doc`）：`search_wikiSpaces` 只接受精确同名
     /// （忽略大小写）的唯一候选 → `doc/create_file`（type=adoc）→ `doc/get_document_info` 读回 nodeId。
-    pub async fn wiki_new_doc(&self, space: &str, title: &str) -> ApiResult {
+    pub async fn create_doc(&self, space: &str, title: &str) -> ApiResult {
         const OP: &str = "doc/create_file";
         let (space, title) = (space.trim(), title.trim());
         if space.is_empty() {

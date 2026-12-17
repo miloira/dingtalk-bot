@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use super::attachment::put_bytes;
 use super::common::*;
 use super::query::unified_data;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{files, DtError, DtResult};
 
 const EXPORT_HOP_MS: i64 = 5000;
@@ -319,11 +319,11 @@ fn validate_import_url(raw: &str) -> DtResult<()> {
     Ok(())
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 导出 AI 表格数据（dws `aitable export data` / `+export-data` → `export_data`）：不传 task_id 时按 scope /
     /// format 创建任务；未显式 `timeout_ms` 时每跳等待 5000ms，返回 pending + taskId 则在 `timeout`（默认 45s）
     /// 预算内按 taskId 续等，预算将尽时返回最后的 pending 回执。
-    pub async fn aitable_export_data(&self, o: AitableExportDataOptions) -> ApiResult {
+    pub async fn export_data(&self, o: AitableExportDataOptions) -> ApiResult {
         const T: &str = "export_data";
         let mut a = obj(json!({ "baseId": o.base_id }));
         let check = (|| {
@@ -441,7 +441,7 @@ impl DingTalkBot {
 
     /// 为导入任务申请 OSS 直传地址（dws `aitable import upload` / `+import-upload` → `prepare_import_upload`）：
     /// `file_size` 必须 > 0；可选 tableNames。
-    pub async fn aitable_import_upload(
+    pub async fn create_import_upload(
         &self,
         base_id: &str,
         file_name: &str,
@@ -473,7 +473,7 @@ impl DingTalkBot {
     /// 将已上传文件导入（dws `aitable import data` / `+import-data` → `import_data`）：status=success 成功；
     /// pending 返回 `ok=true`、`error_code=pending`（用同一 importId 续等）；partial_failure / 失败状态返回 `ok=false`
     /// 且回执保留在 `data`，不自动重放。
-    pub async fn aitable_import_data(&self, o: AitableImportDataOptions) -> ApiResult {
+    pub async fn import_data(&self, o: AitableImportDataOptions) -> ApiResult {
         const T: &str = "import_data";
         let mut a = obj(json!({ "importId": o.import_id }));
         let args = (|| {
@@ -547,7 +547,7 @@ impl DingTalkBot {
     /// 本地文件导入闭环（dws `aitable +import-file`）：`prepare_import_upload` → PUT 文件（只接受审阅过的 OSS
     /// 主机与对象路径，不跟随重定向）→ 同一 importId `import_data`；`resume_import_id` 只续等。结果中的签名 URL /
     /// 凭据字段被脱敏；pending 时 `status=pending` 并给出续等命令。dws 的 DNS 固定公网 IP 拨号未移植。
-    pub async fn aitable_import_file(&self, o: AitableImportFileOptions) -> ApiResult {
+    pub async fn import_file(&self, o: AitableImportFileOptions) -> ApiResult {
         const T: &str = "import_data";
         let resume = o
             .resume_import_id

@@ -86,7 +86,7 @@ async fn list_sheets_strict_projection() {
             { "sheetId": "s2", "title": "汇总", "columnCount": 3 }
         ] }))
     });
-    let r = b.sheet_list_sheets("node1", None).await;
+    let r = b.sheet().list_sheets("node1", None).await;
     assert!(r.ok, "{r:?}");
     expect(&c, "sheet", "get_all_sheets", json!({ "nodeId": "node1" }));
     let d = r.data.unwrap();
@@ -95,12 +95,12 @@ async fn list_sheets_strict_projection() {
         d["sheets"][0],
         json!({ "sheetId": "s1", "title": "Sheet1", "index": 0, "visibility": false, "rowCount": 10 })
     );
-    let r = b.sheet_list_sheets("node1", Some("汇总")).await;
+    let r = b.sheet().list_sheets("node1", Some("汇总")).await;
     assert_eq!(
         r.data.unwrap()["sheets"],
         json!([{ "sheetId": "s2", "title": "汇总", "columnCount": 3 }])
     );
-    assert!(!b.sheet_list_sheets(" ", None).await.ok);
+    assert!(!b.sheet().list_sheets(" ", None).await.ok);
 
     let (b, _) = bot(|_, _| {
         Ok(
@@ -108,7 +108,7 @@ async fn list_sheets_strict_projection() {
         )
     });
     assert_eq!(
-        b.sheet_list_sheets("n", None).await.error_code.as_deref(),
+        b.sheet().list_sheets("n", None).await.error_code.as_deref(),
         Some("duplicate_sheet_id")
     );
 }
@@ -122,7 +122,7 @@ fn cells(has_more: bool, reasons: Value) -> Value {
 async fn read_strict_and_raw_range_read() {
     let (b, c) = bot(|_, _| Ok(cells(false, json!([]))));
     let r = b
-        .sheet_read(SheetReadOptions {
+        .sheet().read_range_strict(SheetReadOptions {
             node: "n".into(),
             sheet_id: Some("s1".into()),
             range: Some("A1:B1".into()),
@@ -141,7 +141,7 @@ async fn read_strict_and_raw_range_read() {
     assert_eq!(d["rowIndices"], json!([1]));
     assert_eq!(d["resolvedRange"], "A1:B1");
     assert!(
-        !b.sheet_read(SheetReadOptions {
+        !b.sheet().read_range_strict(SheetReadOptions {
             node: "n".into(),
             range: Some(" ".into()),
             ..Default::default()
@@ -152,7 +152,7 @@ async fn read_strict_and_raw_range_read() {
 
     let (b, _) = bot(|_, _| Ok(cells(true, json!(["MAX_CELLS"]))));
     let r = b
-        .sheet_read(SheetReadOptions {
+        .sheet().read_range_strict(SheetReadOptions {
             node: "n".into(),
             ..Default::default()
         })
@@ -166,7 +166,7 @@ async fn read_strict_and_raw_range_read() {
         )
     });
     let r = b
-        .sheet_range_read(SheetReadOptions {
+        .sheet().read_range(SheetReadOptions {
             node: "n".into(),
             range: Some("A1:B1".into()),
             ..Default::default()
@@ -196,18 +196,18 @@ async fn workbook_commands() {
             _ => json!({ "success": true }),
         })
     });
-    assert!(b.sheet_create("预算", Some("F1"), None).await.ok);
+    assert!(b.sheet().create_spreadsheet("预算", Some("F1"), None).await.ok);
     expect(
         &c,
         "sheet",
         "create_workspace_sheet",
         json!({ "name": "预算", "folderId": "F1" }),
     );
-    assert!(b.sheet_list("n").await.ok);
+    assert!(b.sheet().list_sheets_atomic("n").await.ok);
     expect(&c, "sheet", "get_all_sheets", json!({ "nodeId": "n" }));
 
     let r = b
-        .sheet_info(SheetInfoOptions {
+        .sheet().get_sheet_info(SheetInfoOptions {
             node: "n".into(),
             sheet_id: Some("s1".into()),
             include: vec!["groups,frozen".into()],
@@ -226,7 +226,7 @@ async fn workbook_commands() {
     );
     assert!(d.get("lastNonEmptyRow").is_none() && d.get("nonEmptyRangeA1").is_none());
 
-    assert!(b.sheet_new("n", "新表").await.ok);
+    assert!(b.sheet().create_sheet("n", "新表").await.ok);
     expect(
         &c,
         "sheet",
@@ -235,7 +235,7 @@ async fn workbook_commands() {
     );
 
     let r = b
-        .sheet_update(SheetUpdateOptions {
+        .sheet().update_sheet(SheetUpdateOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             name: Some("改名".into()),
@@ -252,7 +252,7 @@ async fn workbook_commands() {
         json!({ "sheetId": "s1", "title": "改名", "frozenRowCount": 1, "tabColor": "", "nodeId": "n" }),
     );
     assert!(
-        !b.sheet_update(SheetUpdateOptions {
+        !b.sheet().update_sheet(SheetUpdateOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             ..Default::default()
@@ -261,7 +261,7 @@ async fn workbook_commands() {
         .ok
     );
     assert!(
-        !b.sheet_update(SheetUpdateOptions {
+        !b.sheet().update_sheet(SheetUpdateOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             index: Some(-1),
@@ -271,28 +271,28 @@ async fn workbook_commands() {
         .ok
     );
 
-    assert!(b.sheet_copy("n", "s1", Some("副本"), Some(2)).await.ok);
+    assert!(b.sheet().copy_sheet("n", "s1", Some("副本"), Some(2)).await.ok);
     expect(
         &c,
         "sheet",
         "copy_sheet",
         json!({ "nodeId": "n", "sheetId": "s1", "title": "副本", "index": 2 }),
     );
-    assert!(b.sheet_delete_sheet("n", "s1").await.ok);
+    assert!(b.sheet().delete_sheet("n", "s1").await.ok);
     expect(
         &c,
         "sheet",
         "delete_sheet",
         json!({ "sheetId": "s1", "nodeId": "n" }),
     );
-    assert!(b.sheet_show_gridline("n", "s1").await.ok);
+    assert!(b.sheet().show_gridline("n", "s1").await.ok);
     expect(
         &c,
         "sheet",
         "set_gridline_visibility",
         json!({ "sheetId": "s1", "visibility": "visible", "nodeId": "n" }),
     );
-    assert!(b.sheet_hide_gridline("n", "s1").await.ok);
+    assert!(b.sheet().hide_gridline("n", "s1").await.ok);
     expect(
         &c,
         "sheet",
@@ -307,7 +307,7 @@ async fn workbook_commands() {
 async fn range_commands() {
     let (b, c) = ok_bot();
     let values = r#"[[{"type":"text","text":"a"},{}],[{"type":"richText","texts":[{"type":"link","text":"x","link":"https://x"}]},{"cellStyles":{"fontWeight":"bold"}}]]"#;
-    assert!(b.sheet_range_update("n", "s1", "A1:B2", values).await.ok);
+    assert!(b.sheet().update_range("n", "s1", "A1:B2", values).await.ok);
     let (_, t, a) = last(&c);
     assert_eq!(t, "set_cell_range");
     assert_eq!(a["rangeAddress"], "A1:B2");
@@ -320,14 +320,14 @@ async fn range_commands() {
         r#"[[{"type":"richText","texts":[]}]]"#,
     ] {
         assert!(
-            !b.sheet_range_update("n", "s1", "A1", bad).await.ok,
+            !b.sheet().update_range("n", "s1", "A1", bad).await.ok,
             "{bad}"
         );
     }
     assert_eq!(count(&c), before, "校验失败不发请求");
 
     assert!(
-        b.sheet_range_clear("n", "s1", "A1:B3", Some("all"))
+        b.sheet().clear_range("n", "s1", "A1:B3", Some("all"))
             .await
             .ok
     );
@@ -338,7 +338,7 @@ async fn range_commands() {
         json!({ "nodeId": "n", "sheetId": "s1", "range": "A1:B3", "type": "all" }),
     );
     assert!(
-        b.sheet_range_sort(
+        b.sheet().sort_range(
             "n",
             "s1",
             "A1:D10",
@@ -354,9 +354,9 @@ async fn range_commands() {
         "sort_range",
         json!({ "sheetId": "s1", "range": "A1:D10", "sortKeys": [{ "column": "A", "ascending": true }], "hasHeader": true, "nodeId": "n" }),
     );
-    assert!(!b.sheet_range_sort("n", "s1", "A1", "[1]", false).await.ok);
+    assert!(!b.sheet().sort_range("n", "s1", "A1", "[1]", false).await.ok);
     assert!(
-        b.sheet_range_fill("n", "s1", "A1:A5", "A6:A20", Some("copy"))
+        b.sheet().fill_range("n", "s1", "A1:A5", "A6:A20", Some("copy"))
             .await
             .ok
     );
@@ -375,14 +375,14 @@ async fn range_commands() {
         target_sheet_id: Some("s2".into()),
         paste_type: Some("values".into()),
     };
-    assert!(b.sheet_range_copy_to(t.clone()).await.ok);
+    assert!(b.sheet().copy_range(t.clone()).await.ok);
     expect(
         &c,
         "sheet",
         "copy_range",
         json!({ "nodeId": "n", "sheetId": "s1", "sourceRange": "A1:C5", "destinationRange": "D1", "targetSheetId": "s2", "pasteType": "values" }),
     );
-    assert!(b.sheet_range_move_to(t).await.ok);
+    assert!(b.sheet().move_range(t).await.ok);
     expect(
         &c,
         "sheet",
@@ -408,7 +408,7 @@ async fn style_commands() {
         ..Default::default()
     };
     let r = b
-        .sheet_range_set_style(SheetSetStyleOptions {
+        .sheet().set_range_style(SheetSetStyleOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             range: "A1:B1".into(),
@@ -430,7 +430,7 @@ async fn style_commands() {
         ..Default::default()
     };
     assert!(
-        !b.sheet_range_set_style(SheetSetStyleOptions {
+        !b.sheet().set_range_style(SheetSetStyleOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             range: "A1".into(),
@@ -444,7 +444,7 @@ async fn style_commands() {
         ..Default::default()
     };
     assert!(
-        b.sheet_range_set_style(SheetSetStyleOptions {
+        b.sheet().set_range_style(SheetSetStyleOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             range: "A1:B1".into(),
@@ -459,7 +459,7 @@ async fn style_commands() {
     );
 
     let r = b
-        .sheet_range_batch_set_style(SheetBatchSetStyleOptions {
+        .sheet().batch_set_range_styles(SheetBatchSetStyleOptions {
             node: "n".into(),
             ranges: Some(r#"["Sheet1!A1:A2","Sheet2!B1"]"#.into()),
             style,
@@ -482,7 +482,7 @@ async fn style_commands() {
     )
     .unwrap();
     let r = b
-        .sheet_range_batch_set_style(SheetBatchSetStyleOptions {
+        .sheet().batch_set_range_styles(SheetBatchSetStyleOptions {
             node: "n".into(),
             batch: Some("batch.json".into()),
             ..Default::default()
@@ -494,7 +494,7 @@ async fn style_commands() {
         json!([[{ "cellStyles": { "fontWeight": "bold" } }]])
     );
     let r = b
-        .sheet_range_batch_set_style(SheetBatchSetStyleOptions {
+        .sheet().batch_set_range_styles(SheetBatchSetStyleOptions {
             node: "n".into(),
             batch: Some("batch.json".into()),
             style: SheetStyle {
@@ -506,7 +506,7 @@ async fn style_commands() {
         .await;
     assert!(!r.ok, "--batch 模式不能再给样式参数");
     assert!(
-        !b.sheet_range_batch_set_style(SheetBatchSetStyleOptions {
+        !b.sheet().batch_set_range_styles(SheetBatchSetStyleOptions {
             node: "n".into(),
             ranges: Some(r#"["A1"]"#.into()),
             ..Default::default()
@@ -526,7 +526,7 @@ async fn batch_update_and_batch_clear() {
         {"toolName":"cond-format create","input":{"sheet-id":"s1","ranges":["A1:A9"],"condition":{"numberCondition":{"operator":"greater","value1":"80"}}}},
         {"toolName":"replace","input":{"sheet-id":"s1","find":"a","replacement":""}}
     ]"#;
-    let r = b.sheet_batch_update("n", ops, false).await;
+    let r = b.sheet().batch_update("n", ops, false).await;
     assert!(r.ok, "{r:?}");
     let a = last(&c).2;
     assert_eq!(a["nodeId"], "n");
@@ -558,12 +558,12 @@ async fn batch_update_and_batch_clear() {
         r#"[{"toolName":"range sort","input":{"sheet_id":"s1"}}]"#,
         r#"[{"toolName":"create-float-image","input":{"file":"a.png"}}]"#,
     ] {
-        let r = b.sheet_batch_update("n", bad, false).await;
+        let r = b.sheet().batch_update("n", bad, false).await;
         assert!(!r.ok, "{bad}");
     }
     assert_eq!(count(&c), before);
     let r = b
-        .sheet_batch_update(
+        .sheet().batch_update(
             "n",
             r#"[{"toolName":"range sort","input":{"sheet_id":"s1"}}]"#,
             false,
@@ -572,7 +572,7 @@ async fn batch_update_and_batch_clear() {
     assert!(r.error.unwrap().contains("拼写不符合契约"));
 
     assert!(
-        b.sheet_range_batch_clear("n", r#"["Sheet1!A1:B3"," Sheet2 ! C1 "]"#, None)
+        b.sheet().batch_clear_ranges("n", r#"["Sheet1!A1:B3"," Sheet2 ! C1 "]"#, None)
             .await
             .ok
     );
@@ -583,7 +583,7 @@ async fn batch_update_and_batch_clear() {
             { "toolName": "clear_range", "input": { "sheetId": "Sheet2", "range": "C1", "type": "content" } }
         ])
     );
-    assert!(!b.sheet_range_batch_clear("n", r#"["A1"]"#, None).await.ok);
+    assert!(!b.sheet().batch_clear_ranges("n", r#"["A1"]"#, None).await.ok);
 }
 
 /* ---------------- 数据 ---------------- */
@@ -600,7 +600,7 @@ async fn data_commands() {
         |_, _| Ok(json!({ "success": true })),
     );
     assert!(
-        b.sheet_find(SheetFindOptions {
+        b.sheet().find_cells(SheetFindOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             query: "张".into(),
@@ -617,7 +617,7 @@ async fn data_commands() {
         json!({ "nodeId": "n", "sheetId": "s1", "text": "张", "matchCase": true, "matchEntireCell": false, "useRegExp": true, "matchFormulaText": false, "includeHidden": false }),
     );
     assert!(
-        b.sheet_replace(SheetReplaceOptions {
+        b.sheet().replace_text(SheetReplaceOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             find: "a".into(),
@@ -635,7 +635,7 @@ async fn data_commands() {
         "replace_all",
         json!({ "sheetId": "s1", "text": "a", "replaceText": "b", "range": "A1:D9", "matchCase": true, "matchEntireCell": false, "useRegExp": false, "matchFormulaText": false, "includeHidden": false, "nodeId": "n" }),
     );
-    assert!(b.sheet_append("n", "s1", r#"[["x",1]]"#).await.ok);
+    assert!(b.sheet().append_rows("n", "s1", r#"[["x",1]]"#).await.ok);
     expect(
         &c,
         "sheet",
@@ -643,7 +643,7 @@ async fn data_commands() {
         json!({ "nodeId": "n", "sheetId": "s1", "values": [["x", 1]] }),
     );
     let r = b
-        .sheet_csv_put(SheetCsvPutOptions {
+        .sheet().put_csv(SheetCsvPutOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             csv: "@a.csv".into(),
@@ -660,7 +660,7 @@ async fn data_commands() {
         json!({ "nodeId": "n", "sheetId": "s1", "csv": "a,b\n1,2\n", "startCell": "A1", "autoConvert": false }),
     );
     assert!(
-        !b.sheet_csv_put(SheetCsvPutOptions {
+        !b.sheet().put_csv(SheetCsvPutOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             csv: "-".into(),
@@ -671,7 +671,7 @@ async fn data_commands() {
         .ok
     );
     assert!(
-        b.sheet_csv_get(SheetCsvGetOptions {
+        b.sheet().get_csv(SheetCsvGetOptions {
             node: "n".into(),
             range: Some("A1:B2".into()),
             max_chars: Some(100),
@@ -694,7 +694,7 @@ async fn data_commands() {
 async fn dimension_commands() {
     let (b, c) = ok_bot();
     assert!(
-        b.sheet_insert_dimension("n", "s1", "ROWS", "3", "2")
+        b.sheet().insert_dimension("n", "s1", "ROWS", "3", "2")
             .await
             .ok
     );
@@ -705,17 +705,17 @@ async fn dimension_commands() {
         json!({ "sheetId": "s1", "dimension": "ROWS", "position": "3", "length": 2, "nodeId": "n" }),
     );
     assert!(
-        !b.sheet_insert_dimension("n", "s1", "ROWS", "3", "5001")
+        !b.sheet().insert_dimension("n", "s1", "ROWS", "3", "5001")
             .await
             .ok
     );
     assert!(
-        !b.sheet_insert_dimension("n", "s1", "rows", "3", "1")
+        !b.sheet().insert_dimension("n", "s1", "rows", "3", "1")
             .await
             .ok
     );
     assert!(
-        b.sheet_move_dimension(SheetMoveDimensionOptions {
+        b.sheet().move_dimension(SheetMoveDimensionOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             dimension: "COLUMN".into(),
@@ -732,21 +732,21 @@ async fn dimension_commands() {
         "move_dimension",
         json!({ "nodeId": "n", "sheetId": "s1", "dimension": "COLUMNS", "startIndex": "A", "endIndex": "B", "destinationIndex": "E" }),
     );
-    assert!(b.sheet_add_dimension("n", "s1", "COLUMNS", 3).await.ok);
+    assert!(b.sheet().add_dimension("n", "s1", "COLUMNS", 3).await.ok);
     expect(
         &c,
         "sheet",
         "add_dimension",
         json!({ "nodeId": "n", "sheetId": "s1", "dimension": "COLUMNS", "length": 3 }),
     );
-    assert!(b.sheet_merge_cells("n", "s1", "A1:B2", None).await.ok);
+    assert!(b.sheet().merge_cells("n", "s1", "A1:B2", None).await.ok);
     expect(
         &c,
         "sheet",
         "merge_cells",
         json!({ "nodeId": "n", "sheetId": "s1", "rangeAddress": "A1:B2" }),
     );
-    assert!(b.sheet_unmerge_cells("n", "s1", "A1:B2").await.ok);
+    assert!(b.sheet().unmerge_cells("n", "s1", "A1:B2").await.ok);
     expect(
         &c,
         "sheet",
@@ -754,7 +754,7 @@ async fn dimension_commands() {
         json!({ "nodeId": "n", "sheetId": "s1", "rangeAddress": "A1:B2" }),
     );
     assert!(
-        b.sheet_delete_dimension("n", "s1", "ROWS", "3", "1")
+        b.sheet().delete_dimension("n", "s1", "ROWS", "3", "1")
             .await
             .ok
     );
@@ -774,11 +774,11 @@ async fn dimension_commands() {
         ..Default::default()
     };
     assert!(
-        !b.sheet_update_dimension(u.clone()).await.ok,
+        !b.sheet().update_dimension(u.clone()).await.ok,
         "hidden / pixel-size 至少一个"
     );
     assert!(
-        b.sheet_update_dimension(SheetUpdateDimensionOptions {
+        b.sheet().update_dimension(SheetUpdateDimensionOptions {
             size_type: Some("Auto".into()),
             ..u.clone()
         })
@@ -792,7 +792,7 @@ async fn dimension_commands() {
         json!({ "nodeId": "n", "sheetId": "s1", "dimension": "ROWS", "startIndex": "3", "length": 2, "sizeType": "auto" }),
     );
     assert!(
-        b.sheet_update_dimension(SheetUpdateDimensionOptions {
+        b.sheet().update_dimension(SheetUpdateDimensionOptions {
             pixel_size: Some(30),
             hidden: Some(false),
             ..u.clone()
@@ -807,7 +807,7 @@ async fn dimension_commands() {
         json!({ "nodeId": "n", "sheetId": "s1", "dimension": "ROWS", "startIndex": "3", "length": 2, "hidden": false, "pixelSize": 30 }),
     );
     assert!(
-        !b.sheet_update_dimension(SheetUpdateDimensionOptions {
+        !b.sheet().update_dimension(SheetUpdateDimensionOptions {
             dimension: "COLUMNS".into(),
             size_type: Some("auto".into()),
             ..u
@@ -816,7 +816,7 @@ async fn dimension_commands() {
         .ok
     );
 
-    assert!(b.sheet_group_dimension("n", "s1", "3:7", None).await.ok);
+    assert!(b.sheet().group_dimension("n", "s1", "3:7", None).await.ok);
     expect(
         &c,
         "sheet",
@@ -824,11 +824,11 @@ async fn dimension_commands() {
         json!({ "nodeId": "n", "sheetId": "s1", "range": "3:7", "groupState": "expand" }),
     );
     assert!(
-        !b.sheet_group_dimension("n", "s1", "3:7", Some("open"))
+        !b.sheet().group_dimension("n", "s1", "3:7", Some("open"))
             .await
             .ok
     );
-    assert!(b.sheet_ungroup_dimension("n", "s1", "C:F").await.ok);
+    assert!(b.sheet().ungroup_dimension("n", "s1", "C:F").await.ok);
     expect(
         &c,
         "sheet",
@@ -844,7 +844,7 @@ async fn dimension_commands() {
         multi_select: true,
         ..Default::default()
     };
-    assert!(b.sheet_set_dropdown(d.clone()).await.ok);
+    assert!(b.sheet().set_dropdown(d.clone()).await.ok);
     expect(
         &c,
         "sheet",
@@ -858,7 +858,7 @@ async fn dimension_commands() {
         multi_select: false,
         ..d.clone()
     };
-    assert!(b.sheet_set_dropdown(src).await.ok);
+    assert!(b.sheet().set_dropdown(src).await.ok);
     expect(
         &c,
         "sheet",
@@ -866,7 +866,7 @@ async fn dimension_commands() {
         json!({ "nodeId": "n", "sheetId": "s1", "range": "A2:A9", "sourceRange": { "sheetId": "s2", "a1Notation": "T1:T3" } }),
     );
     assert!(
-        !b.sheet_set_dropdown(SheetSetDropdownOptions {
+        !b.sheet().set_dropdown(SheetSetDropdownOptions {
             options: Some(r#"[{"value":"a,b"}]"#.into()),
             ..d.clone()
         })
@@ -874,7 +874,7 @@ async fn dimension_commands() {
         .ok
     );
     assert!(
-        !b.sheet_set_dropdown(SheetSetDropdownOptions {
+        !b.sheet().set_dropdown(SheetSetDropdownOptions {
             options: None,
             source_sheet_id: Some("s2".into()),
             source_range: Some("s2!T1".into()),
@@ -883,14 +883,14 @@ async fn dimension_commands() {
         .await
         .ok
     );
-    assert!(b.sheet_get_dropdown("n", "s1", "A1:A9").await.ok);
+    assert!(b.sheet().get_dropdown("n", "s1", "A1:A9").await.ok);
     expect(
         &c,
         "sheet",
         "get_dropdown_lists",
         json!({ "nodeId": "n", "sheetId": "s1", "range": "A1:A9" }),
     );
-    assert!(b.sheet_delete_dropdown("n", "s1", "A1:A9").await.ok);
+    assert!(b.sheet().delete_dropdown("n", "s1", "A1:A9").await.ok);
     expect(
         &c,
         "sheet",
@@ -930,7 +930,7 @@ async fn float_image_and_media() {
         offset_x: Some(5),
         ..Default::default()
     };
-    assert!(b.sheet_create_float_image(o.clone()).await.ok);
+    assert!(b.sheet().create_float_image(o.clone()).await.ok);
     expect(
         &c,
         "sheet",
@@ -938,7 +938,7 @@ async fn float_image_and_media() {
         json!({ "sheetId": "s1", "src": "/r/1", "range": "B3", "width": 100, "height": 80, "offsetX": 5, "nodeId": "n" }),
     );
     assert!(
-        !b.sheet_create_float_image(SheetCreateFloatImageOptions {
+        !b.sheet().create_float_image(SheetCreateFloatImageOptions {
             file: Some("a.png".into()),
             ..o.clone()
         })
@@ -947,7 +947,7 @@ async fn float_image_and_media() {
         "file 与 src 二选一"
     );
     let r = b
-        .sheet_create_float_image(SheetCreateFloatImageOptions {
+        .sheet().create_float_image(SheetCreateFloatImageOptions {
             src: None,
             file: Some("a.png".into()),
             ..o.clone()
@@ -961,14 +961,14 @@ async fn float_image_and_media() {
         json!({ "nodeId": "n", "fileName": "a.png", "fileSize": 8.0, "mimeType": "image/png" }),
     );
 
-    assert!(b.sheet_get_float_image("n", "s1", "f1").await.ok);
+    assert!(b.sheet().get_float_image("n", "s1", "f1").await.ok);
     expect(
         &c,
         "sheet",
         "get_float_image",
         json!({ "nodeId": "n", "sheetId": "s1", "floatImageId": "f1" }),
     );
-    assert!(b.sheet_list_float_images("n", "s1").await.ok);
+    assert!(b.sheet().list_float_images("n", "s1").await.ok);
     expect(
         &c,
         "sheet",
@@ -982,7 +982,7 @@ async fn float_image_and_media() {
         width: Some(50),
         ..Default::default()
     };
-    assert!(b.sheet_update_float_image(u.clone()).await.ok);
+    assert!(b.sheet().update_float_image(u.clone()).await.ok);
     expect(
         &c,
         "sheet",
@@ -990,14 +990,14 @@ async fn float_image_and_media() {
         json!({ "sheetId": "s1", "floatImageId": "f1", "width": 50, "nodeId": "n" }),
     );
     assert!(
-        !b.sheet_update_float_image(SheetUpdateFloatImageOptions {
+        !b.sheet().update_float_image(SheetUpdateFloatImageOptions {
             width: None,
             ..u.clone()
         })
         .await
         .ok
     );
-    assert!(b.sheet_delete_float_image("n", "s1", "f1").await.ok);
+    assert!(b.sheet().delete_float_image("n", "s1", "f1").await.ok);
     expect(
         &c,
         "sheet",
@@ -1013,7 +1013,7 @@ async fn float_image_and_media() {
         },
         |_, _| Ok(json!({ "uploadUrl": "https://oss/u" })),
     );
-    let r = b.sheet_media_upload("n", "a.png", Some("截图"), None).await;
+    let r = b.sheet().upload_media("n", "a.png", Some("截图"), None).await;
     assert!(!r.ok);
     expect(
         &c,
@@ -1022,7 +1022,7 @@ async fn float_image_and_media() {
         json!({ "nodeId": "n", "fileName": "截图.png", "fileSize": 8.0, "mimeType": "image/png" }),
     );
     let r = b
-        .sheet_write_image(SheetWriteImageOptions {
+        .sheet().write_image(SheetWriteImageOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             range: "A1".into(),
@@ -1033,7 +1033,7 @@ async fn float_image_and_media() {
     assert!(!r.ok);
     assert_eq!(last(&c).1, "get_doc_attachment_upload_info");
     assert!(
-        !b.sheet_media_upload("n", "../x.png", None, None).await.ok,
+        !b.sheet().upload_media("n", "../x.png", None, None).await.ok,
         "不能越出 cwd"
     );
 
@@ -1047,7 +1047,7 @@ async fn float_image_and_media() {
         |_, _| Ok(json!({})),
     );
     let r = b
-        .sheet_create_float_image(SheetCreateFloatImageOptions {
+        .sheet().create_float_image(SheetCreateFloatImageOptions {
             src: None,
             file: Some("a.png".into()),
             ..o
@@ -1055,9 +1055,9 @@ async fn float_image_and_media() {
         .await;
     assert!(r.ok && r.dry_run);
     assert_eq!(r.arguments.unwrap()["src"], "<resourceUrl-after-upload>");
-    assert!(b.sheet_media_upload("n", "a.png", None, None).await.dry_run);
+    assert!(b.sheet().upload_media("n", "a.png", None, None).await.dry_run);
     assert!(
-        b.sheet_write_image(SheetWriteImageOptions {
+        b.sheet().write_image(SheetWriteImageOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             range: "A1".into(),
@@ -1089,20 +1089,20 @@ async fn chart_pivot_cond_format() {
         |_, _| Ok(json!({ "success": true })),
     );
     let props = r#"{"position":{"row":0,"col":0},"dimensions":{"width":400,"height":300},"chart":{"type":"columnStacked","series":[{"value":["A1:A5"]}]}}"#;
-    assert!(b.sheet_chart_list("n", "s1", Some("c1")).await.ok);
+    assert!(b.sheet().list_charts("n", "s1", Some("c1")).await.ok);
     expect(
         &c,
         "sheet",
         "list_float_charts",
         json!({ "nodeId": "n", "sheetId": "s1", "floatChartId": "c1" }),
     );
-    assert!(b.sheet_chart_create("n", "s1", props).await.ok);
+    assert!(b.sheet().create_chart("n", "s1", props).await.ok);
     assert_eq!(last(&c).1, "create_float_chart");
     assert_eq!(last(&c).2["properties"]["chart"]["type"], "columnStacked");
-    assert!(b.sheet_chart_update("n", "s1", "c1", props).await.ok);
+    assert!(b.sheet().update_chart("n", "s1", "c1", props).await.ok);
     assert_eq!(last(&c).2["floatChartId"], "c1");
     assert!(
-        !b.sheet_chart_create(
+        !b.sheet().create_chart(
             "n",
             "s1",
             r#"{"position":{"row":0,"col":0},"dimensions":{"width":0,"height":1},"chart":{}}"#
@@ -1111,11 +1111,11 @@ async fn chart_pivot_cond_format() {
         .ok
     );
     assert!(
-        !b.sheet_chart_create("n", "s1", &props.replace("columnStacked", "gantt"))
+        !b.sheet().create_chart("n", "s1", &props.replace("columnStacked", "gantt"))
             .await
             .ok
     );
-    assert!(b.sheet_chart_delete("n", "s1", "c1").await.ok);
+    assert!(b.sheet().delete_chart("n", "s1", "c1").await.ok);
     expect(
         &c,
         "sheet",
@@ -1123,7 +1123,7 @@ async fn chart_pivot_cond_format() {
         json!({ "sheetId": "s1", "floatChartId": "c1", "nodeId": "n" }),
     );
 
-    assert!(b.sheet_pivot_table_list("n", "s1", None).await.ok);
+    assert!(b.sheet().list_pivot_tables("n", "s1", None).await.ok);
     expect(
         &c,
         "sheet",
@@ -1131,7 +1131,7 @@ async fn chart_pivot_cond_format() {
         json!({ "nodeId": "n", "sheetId": "s1" }),
     );
     let r = b
-        .sheet_pivot_table_create(SheetPivotCreateOptions {
+        .sheet().create_pivot_table(SheetPivotCreateOptions {
             node: "n".into(),
             source: "Sheet1!A1:D9".into(),
             properties: "@pivot.json".into(),
@@ -1148,7 +1148,7 @@ async fn chart_pivot_cond_format() {
         "properties": { "values": [{ "field": "金额", "summarize_by": "sum" }], "rows": [{ "field": "部门" }] }, "targetPosition": "A1" }),
     );
     assert!(
-        !b.sheet_pivot_table_create(SheetPivotCreateOptions {
+        !b.sheet().create_pivot_table(SheetPivotCreateOptions {
             node: "n".into(),
             source: "S!A1".into(),
             properties: r#"{"rows":[]}"#.into(),
@@ -1158,7 +1158,7 @@ async fn chart_pivot_cond_format() {
         .ok
     );
     assert!(
-        b.sheet_pivot_table_update("n", "s1", "p1", r#"{"rows":[{"field":"x"}]}"#)
+        b.sheet().update_pivot_table("n", "s1", "p1", r#"{"rows":[{"field":"x"}]}"#)
             .await
             .ok
     );
@@ -1168,7 +1168,7 @@ async fn chart_pivot_cond_format() {
         "update_pivot_table",
         json!({ "nodeId": "n", "sheetId": "s1", "pivotTableId": "p1", "properties": { "rows": [{ "field": "x" }] } }),
     );
-    assert!(b.sheet_pivot_table_delete("n", "s1", "p1").await.ok);
+    assert!(b.sheet().delete_pivot_table("n", "s1", "p1").await.ok);
     expect(
         &c,
         "sheet",
@@ -1176,7 +1176,7 @@ async fn chart_pivot_cond_format() {
         json!({ "sheetId": "s1", "pivotTableId": "p1", "nodeId": "n" }),
     );
 
-    assert!(b.sheet_cond_format_list("n", "s1", Some("r1")).await.ok);
+    assert!(b.sheet().list_cond_formats("n", "s1", Some("r1")).await.ok);
     expect(
         &c,
         "sheet",
@@ -1191,7 +1191,7 @@ async fn chart_pivot_cond_format() {
         cell_style: Some(r#"{"bold":true}"#.into()),
         ..Default::default()
     };
-    assert!(b.sheet_cond_format_create(cf.clone()).await.ok);
+    assert!(b.sheet().create_cond_format(cf.clone()).await.ok);
     expect(
         &c,
         "sheet",
@@ -1199,7 +1199,7 @@ async fn chart_pivot_cond_format() {
         json!({ "sheetId": "s1", "ranges": ["A1:E10"], "textCondition": { "operator": "contains", "value": "x" }, "cellStyle": { "bold": true }, "nodeId": "n" }),
     );
     assert!(
-        !b.sheet_cond_format_create(SheetCondFormatOptions {
+        !b.sheet().create_cond_format(SheetCondFormatOptions {
             condition: Some(r#"{"fooCondition":{}}"#.into()),
             ..cf.clone()
         })
@@ -1213,7 +1213,7 @@ async fn chart_pivot_cond_format() {
         data_bar_style: Some(r#"{"isGradient":true}"#.into()),
         ..Default::default()
     };
-    assert!(b.sheet_cond_format_update(up).await.ok);
+    assert!(b.sheet().update_cond_format(up).await.ok);
     expect(
         &c,
         "sheet",
@@ -1221,7 +1221,7 @@ async fn chart_pivot_cond_format() {
         json!({ "sheetId": "s1", "ruleId": "r1", "dataBarStyle": { "isGradient": true }, "nodeId": "n" }),
     );
     assert!(
-        !b.sheet_cond_format_update(SheetCondFormatOptions {
+        !b.sheet().update_cond_format(SheetCondFormatOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             rule_id: Some("r1".into()),
@@ -1230,7 +1230,7 @@ async fn chart_pivot_cond_format() {
         .await
         .ok
     );
-    assert!(b.sheet_cond_format_delete("n", "s1", "r1").await.ok);
+    assert!(b.sheet().delete_cond_format("n", "s1", "r1").await.ok);
     expect(
         &c,
         "sheet",
@@ -1251,7 +1251,7 @@ async fn filter_and_filter_view() {
             _ => json!({ "success": true }),
         })
     });
-    assert!(b.sheet_filter_get("n", "s1").await.ok);
+    assert!(b.sheet().get_filter("n", "s1").await.ok);
     expect(
         &c,
         "sheet",
@@ -1259,7 +1259,7 @@ async fn filter_and_filter_view() {
         json!({ "nodeId": "n", "sheetId": "s1" }),
     );
     assert!(
-        b.sheet_filter_create("n", "s1", "A1:E10", Some(r#"[{"column":0}]"#))
+        b.sheet().create_filter("n", "s1", "A1:E10", Some(r#"[{"column":0}]"#))
             .await
             .ok
     );
@@ -1269,28 +1269,28 @@ async fn filter_and_filter_view() {
         "create_filter",
         json!({ "sheetId": "s1", "range": "A1:E10", "criteria": [{ "column": 0 }], "nodeId": "n" }),
     );
-    assert!(b.sheet_filter_delete("n", "s1").await.ok);
+    assert!(b.sheet().delete_filter("n", "s1").await.ok);
     expect(
         &c,
         "sheet",
         "delete_filter",
         json!({ "sheetId": "s1", "nodeId": "n" }),
     );
-    assert!(b.sheet_filter_update("n", "s1", "[]").await.ok);
+    assert!(b.sheet().update_filter("n", "s1", "[]").await.ok);
     expect(
         &c,
         "sheet",
         "update_filter",
         json!({ "sheetId": "s1", "criteria": [], "nodeId": "n" }),
     );
-    assert!(b.sheet_filter_clear_criteria("n", "s1", 2).await.ok);
+    assert!(b.sheet().clear_filter_criteria("n", "s1", 2).await.ok);
     expect(
         &c,
         "sheet",
         "clear_filter_criteria",
         json!({ "nodeId": "n", "sheetId": "s1", "column": 2 }),
     );
-    assert!(b.sheet_filter_sort("n", "s1", 1, None).await.ok);
+    assert!(b.sheet().sort_by_filter("n", "s1", 1, None).await.ok);
     expect(
         &c,
         "sheet",
@@ -1298,7 +1298,7 @@ async fn filter_and_filter_view() {
         json!({ "nodeId": "n", "sheetId": "s1", "field": { "column": 1, "ascending": true } }),
     );
 
-    assert!(b.sheet_filter_view_list("n", "s1").await.ok);
+    assert!(b.sheet().list_filter_views("n", "s1").await.ok);
     expect(
         &c,
         "sheet",
@@ -1312,7 +1312,7 @@ async fn filter_and_filter_view() {
         range: Some("A1:E10".into()),
         ..Default::default()
     };
-    assert!(b.sheet_filter_view_create(fv).await.ok);
+    assert!(b.sheet().create_filter_view(fv).await.ok);
     expect(
         &c,
         "sheet",
@@ -1326,7 +1326,7 @@ async fn filter_and_filter_view() {
         criteria: Some("[]".into()),
         ..Default::default()
     };
-    assert!(b.sheet_filter_view_update(up).await.ok);
+    assert!(b.sheet().update_filter_view(up).await.ok);
     expect(
         &c,
         "sheet",
@@ -1334,7 +1334,7 @@ async fn filter_and_filter_view() {
         json!({ "sheetId": "s1", "filterViewId": "fv1", "criteria": [], "nodeId": "n" }),
     );
     assert!(
-        !b.sheet_filter_view_update(SheetFilterViewOptions {
+        !b.sheet().update_filter_view(SheetFilterViewOptions {
             node: "n".into(),
             sheet_id: "s1".into(),
             filter_view_id: Some("fv1".into()),
@@ -1343,7 +1343,7 @@ async fn filter_and_filter_view() {
         .await
         .ok
     );
-    assert!(b.sheet_filter_view_delete("n", "s1", "fv1").await.ok);
+    assert!(b.sheet().delete_filter_view("n", "s1", "fv1").await.ok);
     expect(
         &c,
         "sheet",
@@ -1351,7 +1351,7 @@ async fn filter_and_filter_view() {
         json!({ "sheetId": "s1", "filterViewId": "fv1", "nodeId": "n" }),
     );
     assert!(
-        b.sheet_filter_view_update_criteria("n", "s1", "fv1", 2, r#"{"type":"values"}"#)
+        b.sheet().update_filter_view_criteria("n", "s1", "fv1", 2, r#"{"type":"values"}"#)
             .await
             .ok
     );
@@ -1362,12 +1362,12 @@ async fn filter_and_filter_view() {
         json!({ "nodeId": "n", "sheetId": "s1", "filterViewId": "fv1", "column": 2, "filterCriteria": { "type": "values" } }),
     );
     assert!(
-        !b.sheet_filter_view_update_criteria("n", "s1", "fv1", -1, "{}")
+        !b.sheet().update_filter_view_criteria("n", "s1", "fv1", -1, "{}")
             .await
             .ok
     );
     assert!(
-        b.sheet_filter_view_delete_criteria("n", "s1", "fv1", 2)
+        b.sheet().delete_filter_view_criteria("n", "s1", "fv1", 2)
             .await
             .ok
     );
@@ -1379,39 +1379,39 @@ async fn filter_and_filter_view() {
     );
 
     assert_eq!(
-        b.sheet_filter_view_info("n", "s1", "fv2")
+        b.sheet().get_filter_view("n", "s1", "fv2")
             .await
             .data
             .unwrap(),
         json!({ "filterViewId": "fv2" })
     );
     assert_eq!(
-        b.sheet_filter_view_list_criteria("n", "s1", "fv1")
+        b.sheet().list_filter_view_criteria("n", "s1", "fv1")
             .await
             .data
             .unwrap(),
         json!({ "2": { "type": "values" } })
     );
     assert_eq!(
-        b.sheet_filter_view_list_criteria("n", "s1", "fv2")
+        b.sheet().list_filter_view_criteria("n", "s1", "fv2")
             .await
             .data
             .unwrap(),
         json!({})
     );
     assert_eq!(
-        b.sheet_filter_view_get_criteria("n", "s1", "fv1", 2)
+        b.sheet().get_filter_view_criteria("n", "s1", "fv1", 2)
             .await
             .data
             .unwrap(),
         json!({ "type": "values" })
     );
     assert!(
-        !b.sheet_filter_view_get_criteria("n", "s1", "fv1", 3)
+        !b.sheet().get_filter_view_criteria("n", "s1", "fv1", 3)
             .await
             .ok
     );
-    assert!(!b.sheet_filter_view_info("n", "s1", "nope").await.ok);
+    assert!(!b.sheet().get_filter_view("n", "s1", "nope").await.ok);
     expect(
         &c,
         "sheet",
@@ -1434,7 +1434,7 @@ async fn comments() {
         })
     });
     assert!(
-        b.sheet_comment_list(SheetCommentListOptions {
+        b.sheet().list_comments(SheetCommentListOptions {
             node: "n".into(),
             limit: Some(20),
             resolve_status: Some("unresolved".into()),
@@ -1450,7 +1450,7 @@ async fn comments() {
         json!({ "nodeId": "n", "pageSize": 20, "resolveStatus": "unresolved" }),
     );
     assert!(
-        b.sheet_comment_create("n", "s1", "B2", "请核对", Some("u1, u2"))
+        b.sheet().create_comment("n", "s1", "B2", "请核对", Some("u1, u2"))
             .await
             .ok
     );
@@ -1460,22 +1460,22 @@ async fn comments() {
         "create_sheet_comment",
         json!({ "nodeId": "n", "content": "请核对", "sheetId": "s1", "range": "B2", "mentionedUserIds": ["u1", "u2"] }),
     );
-    assert!(b.sheet_comment_reply("n", "k1", "赞", true, None).await.ok);
+    assert!(b.sheet().reply_comment("n", "k1", "赞", true, None).await.ok);
     expect(
         &c,
         "doc-comment",
         "reply_comment",
         json!({ "nodeId": "n", "content": "赞", "replyCommentKey": "k1", "emoji": true }),
     );
-    assert!(!b.sheet_comment_reply("n", "k1", "👍", true, None).await.ok);
-    assert!(b.sheet_comment_update("n", "k1", "改").await.ok);
+    assert!(!b.sheet().reply_comment("n", "k1", "👍", true, None).await.ok);
+    assert!(b.sheet().update_comment("n", "k1", "改").await.ok);
     expect(
         &c,
         "doc-comment",
         "update_comment",
         json!({ "nodeId": "n", "commentKey": "k1", "content": "改" }),
     );
-    assert!(b.sheet_comment_delete("n", "k1").await.ok);
+    assert!(b.sheet().delete_comment("n", "k1").await.ok);
     expect(
         &c,
         "doc-comment",
@@ -1483,7 +1483,7 @@ async fn comments() {
         json!({ "nodeId": "n", "commentKey": "k1" }),
     );
     assert!(
-        b.sheet_comment_batch_query("n", &["global:k1".into(), " t1 : k2 ".into()])
+        b.sheet().batch_get_comments("n", &["global:k1".into(), " t1 : k2 ".into()])
             .await
             .ok
     );
@@ -1493,22 +1493,22 @@ async fn comments() {
         "batch_query_comments",
         json!({ "nodeId": "n", "comments": [{ "topicId": "global", "commentKey": "k1" }, { "topicId": "t1", "commentKey": "k2" }] }),
     );
-    assert!(!b.sheet_comment_batch_query("n", &["k1".into()]).await.ok);
-    assert!(b.sheet_comment_resolve("n", "k1").await.ok);
+    assert!(!b.sheet().batch_get_comments("n", &["k1".into()]).await.ok);
+    assert!(b.sheet().resolve_comment("n", "k1").await.ok);
     expect(
         &c,
         "doc-comment",
         "resolve_comment",
         json!({ "nodeId": "n", "commentKey": "k1" }),
     );
-    assert!(b.sheet_comment_restore("n", "k1").await.ok);
+    assert!(b.sheet().restore_comment("n", "k1").await.ok);
     expect(
         &c,
         "doc-comment",
         "restore_comment",
         json!({ "nodeId": "n", "commentKey": "k1" }),
     );
-    assert!(b.sheet_comment_react_reply("n", "k1", "憨笑").await.ok);
+    assert!(b.sheet().react_comment("n", "k1", "憨笑").await.ok);
     expect(
         &c,
         "doc-comment",
@@ -1517,7 +1517,7 @@ async fn comments() {
     );
 
     let r = b
-        .sheet_comment_list_replies(SheetCommentListRepliesOptions {
+        .sheet().list_comment_replies(SheetCommentListRepliesOptions {
             node: "n".into(),
             topic_id: "t1".into(),
             comment_key: "k1".into(),
@@ -1541,7 +1541,7 @@ async fn comments() {
         (json!(false), json!("t2"))
     );
     let r = b
-        .sheet_comment_list_replies(SheetCommentListRepliesOptions {
+        .sheet().list_comment_replies(SheetCommentListRepliesOptions {
             node: "n".into(),
             topic_id: "t1".into(),
             comment_key: "k1".into(),
@@ -1555,7 +1555,7 @@ async fn comments() {
         "游标未前进"
     );
     assert!(
-        !b.sheet_comment_list_replies(SheetCommentListRepliesOptions {
+        !b.sheet().list_comment_replies(SheetCommentListRepliesOptions {
             node: "n".into(),
             topic_id: "t".into(),
             comment_key: "k".into(),
@@ -1592,7 +1592,7 @@ async fn template_table_version_formula() {
         },
     );
     assert!(
-        b.sheet_template_list(SheetTemplateListOptions {
+        b.sheet().list_templates(SheetTemplateListOptions {
             source: Some("PUBLIC".into()),
             limit: Some(5),
             ..Default::default()
@@ -1607,7 +1607,7 @@ async fn template_table_version_formula() {
         json!({ "templateSource": "PUBLIC", "maxResults": 5 }),
     );
     assert!(
-        b.sheet_template_search(SheetTemplateListOptions {
+        b.sheet().search_templates(SheetTemplateListOptions {
             query: Some("周报".into()),
             cursor: Some("c".into()),
             ..Default::default()
@@ -1622,12 +1622,12 @@ async fn template_table_version_formula() {
         json!({ "searchName": "周报", "nextCursor": "c" }),
     );
     assert!(
-        !b.sheet_template_search(SheetTemplateListOptions::default())
+        !b.sheet().search_templates(SheetTemplateListOptions::default())
             .await
             .ok
     );
     assert!(
-        b.sheet_template_apply(SheetTemplateApplyOptions {
+        b.sheet().apply_template(SheetTemplateApplyOptions {
             template_id: "tp1".into(),
             name: Some("新".into()),
             workspace: Some("w".into()),
@@ -1644,7 +1644,7 @@ async fn template_table_version_formula() {
     );
 
     assert!(
-        b.sheet_table_get(SheetTableGetOptions {
+        b.sheet().get_table(SheetTableGetOptions {
             node: "n".into(),
             range: Some("Sheet1!A1:D9".into()),
             no_header: Some(true),
@@ -1659,25 +1659,25 @@ async fn template_table_version_formula() {
         "table_get",
         json!({ "nodeId": "n", "range": "Sheet1!A1:D9", "noHeader": true }),
     );
-    assert!(b.sheet_table_put("n", "@t.json").await.ok);
+    assert!(b.sheet().put_table("n", "@t.json").await.ok);
     expect(
         &c,
         "sheet",
         "table_put",
         json!({ "nodeId": "n", "sheets": [{ "name": "S1", "columns": ["a"], "data": [[1]] }] }),
     );
-    assert!(!b.sheet_table_put("n", r#"{"sheets":[]}"#).await.ok);
+    assert!(!b.sheet().put_table("n", r#"{"sheets":[]}"#).await.ok);
 
-    assert!(b.sheet_version_save("n").await.ok);
+    assert!(b.sheet().save_version("n").await.ok);
     expect(&c, "doc", "save_doc_version", json!({ "nodeId": "n" }));
-    assert!(b.sheet_version_list("n", Some(10), Some("c")).await.ok);
+    assert!(b.sheet().list_versions("n", Some(10), Some("c")).await.ok);
     expect(
         &c,
         "doc",
         "list_doc_versions",
         json!({ "nodeId": "n", "maxResults": 10, "nextCursor": "c" }),
     );
-    assert!(b.sheet_version_revert("n", 3).await.ok);
+    assert!(b.sheet().revert_version("n", 3).await.ok);
     expect(
         &c,
         "doc",
@@ -1692,7 +1692,7 @@ async fn template_table_version_formula() {
         max_cells: Some(1000),
         ..Default::default()
     };
-    let r = b.sheet_formula_verify(f.clone()).await;
+    let r = b.sheet().verify_formula(f.clone()).await;
     assert!(r.ok);
     expect(
         &c,
@@ -1701,14 +1701,14 @@ async fn template_table_version_formula() {
         json!({ "nodeId": "n", "targets": [{ "sheetId": "s1", "range": "A1:D9" }], "maxCells": 1000 }),
     );
     let r = b
-        .sheet_formula_verify(SheetFormulaVerifyOptions {
+        .sheet().verify_formula(SheetFormulaVerifyOptions {
             exit_on_error: true,
             ..f.clone()
         })
         .await;
     assert!(!r.ok && r.data.is_some());
     assert!(
-        !b.sheet_formula_verify(SheetFormulaVerifyOptions {
+        !b.sheet().verify_formula(SheetFormulaVerifyOptions {
             targets: Some("[]".into()),
             ..f
         })
@@ -1743,10 +1743,10 @@ async fn revision_and_changeset() {
             }
         })
     });
-    let r = b.sheet_revision_get(" n ").await;
+    let r = b.sheet().get_revision(" n ").await;
     assert!(r.ok, "{r:?}");
     expect(&c, "sheet", "get_sheet_revision", json!({ "nodeId": "n" }));
-    let r = b.sheet_changeset_get("n", "5", Some("7")).await;
+    let r = b.sheet().get_changeset("n", "5", Some("7")).await;
     assert!(r.ok, "{r:?}");
     expect(
         &c,
@@ -1757,21 +1757,21 @@ async fn revision_and_changeset() {
     let d = r.data.unwrap();
     assert_eq!(d["changesets"].as_array().unwrap().len(), 2);
     assert!(d.get("changesetsJson").is_none());
-    let r = b.sheet_changeset_get("n", "99", None).await;
+    let r = b.sheet().get_changeset("n", "99", None).await;
     assert_eq!(
         r.error_code.as_deref(),
         Some("invalid_tool_response"),
         "summary 与 changesets 不一致"
     );
-    let r = b.sheet_changeset_get("n", "5", Some("6")).await;
+    let r = b.sheet().get_changeset("n", "5", Some("6")).await;
     assert!(!r.ok, "响应区间与请求不一致");
     let before = count(&c);
-    assert!(!b.sheet_changeset_get("n", "5", Some("26")).await.ok);
-    assert!(!b.sheet_changeset_get("n", "-1", None).await.ok);
+    assert!(!b.sheet().get_changeset("n", "5", Some("26")).await.ok);
+    assert!(!b.sheet().get_changeset("n", "-1", None).await.ok);
     assert_eq!(count(&c), before);
 
     let (b, _) = bot(|_, _| Ok(json!({ "success": true, "logId": "", "revision": 1 })));
-    assert!(!b.sheet_revision_get("n").await.ok);
+    assert!(!b.sheet().get_revision("n").await.ok);
 }
 
 /* ---------------- 流程：导出 / 导入 / 建表带数据 ---------------- */
@@ -1799,7 +1799,7 @@ async fn export_csv_and_export() {
         },
     );
     let r = b
-        .sheet_export_csv(SheetExportCsvOptions {
+        .sheet().export_csv(SheetExportCsvOptions {
             node: "n".into(),
             value_render_option: Some("RAW_VALUE".into()),
             output: Some("out.csv".into()),
@@ -1818,7 +1818,7 @@ async fn export_csv_and_export() {
         "a,b\n1,2\n"
     );
     let r = b
-        .sheet_export_csv(SheetExportCsvOptions {
+        .sheet().export_csv(SheetExportCsvOptions {
             node: "n".into(),
             range: Some("A1:Z9".into()),
             ..Default::default()
@@ -1826,7 +1826,7 @@ async fn export_csv_and_export() {
         .await;
     assert!(!r.ok, "截断默认报错");
     let r = b
-        .sheet_export_csv(SheetExportCsvOptions {
+        .sheet().export_csv(SheetExportCsvOptions {
             node: "n".into(),
             range: Some("A1:Z9".into()),
             allow_truncated: true,
@@ -1835,7 +1835,7 @@ async fn export_csv_and_export() {
         .await;
     assert_eq!(r.data.unwrap(), json!({ "csv": "a,b\n", "hasMore": true }));
 
-    let r = b.sheet_export("n", None).await;
+    let r = b.sheet().export_xlsx("n", None).await;
     assert!(r.ok, "{r:?}");
     let v = c.lock().unwrap().clone();
     let n = v.len();
@@ -1877,7 +1877,7 @@ async fn import_and_import_get() {
         },
     );
     let r = b
-        .sheet_import(SheetImportOptions {
+        .sheet().import_xlsx(SheetImportOptions {
             file: "预算.xlsx".into(),
             folder_token: Some("F1".into()),
             ..Default::default()
@@ -1891,7 +1891,7 @@ async fn import_and_import_get() {
         json!({ "fileName": "预算", "suffix": "xlsx", "fileSize": 6, "targetFolderId": "F1" }),
     );
     assert!(
-        !b.sheet_import(SheetImportOptions {
+        !b.sheet().import_xlsx(SheetImportOptions {
             file: "预算.xlsx".into(),
             ..Default::default()
         })
@@ -1900,7 +1900,7 @@ async fn import_and_import_get() {
         "必须给目标位置"
     );
     assert!(
-        !b.sheet_import(SheetImportOptions {
+        !b.sheet().import_xlsx(SheetImportOptions {
             file: "a.txt".into(),
             workspace: Some("W".into()),
             ..Default::default()
@@ -1909,7 +1909,7 @@ async fn import_and_import_get() {
         .ok
     );
 
-    let r = b.sheet_import_get("T1").await;
+    let r = b.sheet().get_import("T1").await;
     assert!(r.ok);
     expect(&c, "doc", "query_import_task", json!({ "taskId": "T1" }));
     assert_eq!(r.data.unwrap()["nodeId"], "NODE9");
@@ -1923,7 +1923,7 @@ async fn import_and_import_get() {
         |_, _| Ok(json!({})),
     );
     let r = b
-        .sheet_import(SheetImportOptions {
+        .sheet().import_xlsx(SheetImportOptions {
             file: "预算.xlsx".into(),
             workspace: Some("W".into()),
             name: Some("新名".into()),
@@ -1935,7 +1935,7 @@ async fn import_and_import_get() {
     assert_eq!(count(&c), 0);
 
     let (b, _) = bot(|_, _| Ok(json!({ "status": "failed", "message": "格式错误" })));
-    let r = b.sheet_import_get("T1").await;
+    let r = b.sheet().get_import("T1").await;
     assert!(!r.ok && r.error.unwrap().contains("格式错误"));
 }
 
@@ -1952,7 +1952,7 @@ async fn create_with_data_flows() {
         })
     });
     let r = b
-        .sheet_create_with_data(SheetCreateWithDataOptions {
+        .sheet().create_spreadsheet_with_data(SheetCreateWithDataOptions {
             name: "报表".into(),
             values: Some(r#"[["姓名","分数"],["张三",90.5]]"#.into()),
             styles: Some(r#"{"styles":[{"cell_styles":[{"range":"A1:B1","font_weight":"bold"}],"col_sizes":[{"range":"A:B","size":120}],"cell_merges":[{"range":"A3:B3"}]}]}"#.into()),
@@ -1999,7 +1999,7 @@ async fn create_with_data_flows() {
 
     c.lock().unwrap().clear();
     let r = b
-        .sheet_create_with_data(SheetCreateWithDataOptions {
+        .sheet().create_spreadsheet_with_data(SheetCreateWithDataOptions {
             name: "报表".into(),
             sheets: Some(r#"[{"name":"销售","columns":["月","额"],"data":[[1,2]]},{"name":"成本","columns":["x"]}]"#.into()),
             ..Default::default()
@@ -2062,7 +2062,7 @@ async fn create_with_data_flows() {
             ..Default::default()
         },
     ] {
-        assert!(!b.sheet_create_with_data(o).await.ok);
+        assert!(!b.sheet().create_spreadsheet_with_data(o).await.ok);
     }
     assert_eq!(count(&c), before, "校验失败不发请求");
 
@@ -2076,7 +2076,7 @@ async fn create_with_data_flows() {
         })
     });
     let r = b
-        .sheet_create_with_data(SheetCreateWithDataOptions {
+        .sheet().create_spreadsheet_with_data(SheetCreateWithDataOptions {
             name: "x".into(),
             values: Some(r#"[["a"]]"#.into()),
             ..Default::default()

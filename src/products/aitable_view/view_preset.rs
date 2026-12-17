@@ -18,7 +18,7 @@ use crate::products::oa::common::{rerr, verr};
 /// dws `viewPresetReadbackAttempts`。
 const READBACK_ATTEMPTS: usize = 8;
 
-/// `aitable_view_preset_apply` 选项（dws `aitable +view-preset-apply`）。
+/// `apply_view_preset` 选项（dws `aitable +view-preset-apply`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableViewPresetApplyOptions {
     /// Base ID（必填）
@@ -495,7 +495,7 @@ fn prepare(o: &AitableViewPresetApplyOptions) -> DtResult<PresetInput> {
     })
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 按视图精确名称幂等创建或更新预设（dws `aitable +view-preset-apply`）。
     ///
     /// 同名唯一则 `update_view`、无同名则 `create_view`，写后反复读 `get_views` 核对类型 / config；
@@ -503,7 +503,7 @@ impl DingTalkBot {
     /// 已满足预设时返回 `status=unchanged` 不写。成功时 `data` 是 dws `aitable.composite.v1` 结果；
     /// 中途失败返回 `ok=false`，`data` 里保留复合结果（status 为 partial_success / unknown 等）。
     /// dry_run：照常读 `get_views`，返回 `status=planned` 的计划，不写。
-    pub async fn aitable_view_preset_apply(&self, o: AitableViewPresetApplyOptions) -> ApiResult {
+    pub async fn apply_view_preset(&self, o: AitableViewPresetApplyOptions) -> ApiResult {
         let input = match prepare(&o) {
             Ok(i) => i,
             Err(e) => return fail_at(MAIN, "get_views", &e),

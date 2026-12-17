@@ -98,7 +98,7 @@ fn detail(id: &str, extra: Value) -> Value {
 async fn task_create_builds_vo() {
     let (b, c) = ok_bot();
     let r = b
-        .todo_task_create(TodoTaskCreateOptions {
+        .todo().create_task_atomic(TodoTaskCreateOptions {
             title: "修复Bug".into(),
             executors: vec!["u1, u2".into(), " ".into()],
             due: Some("2026-03-10T18:00:00+08:00".into()),
@@ -120,7 +120,7 @@ async fn task_create_builds_vo() {
 async fn task_create_validates_and_flex_time() {
     let (b, c) = ok_bot();
     let r = b
-        .todo_task_create(TodoTaskCreateOptions {
+        .todo().create_task_atomic(TodoTaskCreateOptions {
             title: "x".into(),
             executors: vec![" , ".into()],
             ..Default::default()
@@ -130,7 +130,7 @@ async fn task_create_validates_and_flex_time() {
     assert!(tools(&c).is_empty());
     // 无时区按东八区
     let r = b
-        .todo_task_create(TodoTaskCreateOptions {
+        .todo().create_task_atomic(TodoTaskCreateOptions {
             title: "x".into(),
             executors: vec!["u".into()],
             due: Some("2026-03-10 18:00".into()),
@@ -152,9 +152,9 @@ async fn task_create_sub_requires_numeric_parent() {
         executors: vec!["u1".into()],
         ..Default::default()
     };
-    let r = b.todo_task_create_sub("abc", o.clone()).await;
+    let r = b.todo().create_subtask("abc", o.clone()).await;
     assert!(!r.ok && r.error.unwrap().contains("纯数字"));
-    let r = b.todo_task_create_sub("123", o).await;
+    let r = b.todo().create_subtask("123", o).await;
     assert!(r.ok);
     assert_eq!(
         only(&c, "create_personal_sub_todo"),
@@ -166,7 +166,7 @@ async fn task_create_sub_requires_numeric_parent() {
 async fn task_list_single_page_and_query_all() {
     let (b, c) = ok_bot();
     let r = b
-        .todo_task_list(TodoTaskListOptions {
+        .todo().list_tasks(TodoTaskListOptions {
             status: Some(false),
             priority: vec![40, 30],
             role_types: vec!["creator,executor".into()],
@@ -181,7 +181,7 @@ async fn task_list_single_page_and_query_all() {
                 "roleTypes": ["creator", "executor"], "planFinishDateStart": 1773136800000i64 })
     );
     let (b, c) = ok_bot();
-    b.todo_task_list(TodoTaskListOptions {
+    b.todo().list_tasks(TodoTaskListOptions {
         query_all: true,
         ..Default::default()
     })
@@ -191,7 +191,7 @@ async fn task_list_single_page_and_query_all() {
         json!({ "pageNum": "1", "pageSize": "20", "roleTypes": ["executor"] })
     );
     let r = b
-        .todo_task_list(TodoTaskListOptions {
+        .todo().list_tasks(TodoTaskListOptions {
             role_types: vec!["boss".into()],
             ..Default::default()
         })
@@ -210,7 +210,7 @@ async fn task_list_auto_pages_over_20() {
         Ok(json!({ "result": { "todoCards": cards } }))
     });
     let r = b
-        .todo_task_list(TodoTaskListOptions {
+        .todo().list_tasks(TodoTaskListOptions {
             size: Some(50),
             ..Default::default()
         })
@@ -237,20 +237,20 @@ async fn task_list_auto_pages_over_20() {
 #[tokio::test]
 async fn task_list_sub_get_delete() {
     let (b, c) = ok_bot();
-    b.todo_task_list_sub("t1").await;
+    b.todo().list_subtasks_atomic("t1").await;
     assert_eq!(
         only(&c, "list_sub_tasks"),
         json!({ "todoSubTaskListRequest": { "taskId": "t1" } })
     );
     let (b, c) = ok_bot();
-    b.todo_task_delete("t1").await;
+    b.todo().delete_task("t1").await;
     assert_eq!(only(&c, "delete_todo"), json!({ "taskId": "t1" }));
 
     let (b, c) = bot(false, |_, _| {
         Ok(json!({ "result": { "todoDetailModel": { "taskId": "t1",
             "detailUrl": { "appUrl": "https://a.b/c?x=1 2", "pcUrl": "" } } } }))
     });
-    let r = b.todo_task_get("t1").await;
+    let r = b.todo().get_task_atomic("t1").await;
     assert_eq!(only(&c, "get_todo_detail"), json!({ "taskId": "t1" }));
     let du = &r.data.unwrap()["result"]["todoDetailModel"]["detailUrl"];
     assert_eq!(
@@ -266,7 +266,7 @@ async fn task_list_sub_get_delete() {
 async fn task_update_sends_given_fields() {
     let (b, c) = ok_bot();
     let r = b
-        .todo_task_update(
+        .todo().update_task_atomic(
             "t1",
             TodoTaskUpdateOptions {
                 title: Some("新".into()),
@@ -291,7 +291,7 @@ async fn task_done_checks_existence_first() {
             _ => json!({ "success": true }),
         })
     });
-    let r = b.todo_task_done("t1", true).await;
+    let r = b.todo().set_task_done("t1", true).await;
     assert!(r.ok);
     assert_eq!(
         tools(&c),
@@ -303,12 +303,12 @@ async fn task_done_checks_existence_first() {
     );
     // 详情 taskId 不匹配 → 不写
     let (b, c) = bot(false, |_, _| Ok(detail("other", json!({}))));
-    let r = b.todo_task_done("t1", false).await;
+    let r = b.todo().set_task_done("t1", false).await;
     assert!(!r.ok);
     assert_eq!(tools(&c), vec!["get_todo_detail"]);
     // dry_run 不读不写
     let (b, c) = bot(true, |_, _| Ok(json!({})));
-    let r = b.todo_task_done("t1", false).await;
+    let r = b.todo().set_task_done("t1", false).await;
     assert!(r.ok && r.dry_run);
     assert_eq!(
         r.arguments.unwrap(),
@@ -320,37 +320,37 @@ async fn task_done_checks_existence_first() {
 #[tokio::test]
 async fn task_executors_and_participants() {
     let (b, c) = ok_bot();
-    b.todo_task_add_executor("t1", ["u1", "u2"]).await;
+    b.todo().add_task_executor("t1", ["u1", "u2"]).await;
     assert_eq!(
         only(&c, "add_task_executors"),
         json!({ "todoExecutorsAddRequest": { "taskId": "t1", "executorIds": ["u1", "u2"] } })
     );
     let (b, c) = ok_bot();
-    b.todo_task_remove_executor("t1", ["u1"]).await;
+    b.todo().remove_task_executor("t1", ["u1"]).await;
     assert_eq!(
         only(&c, "remove_task_executors"),
         json!({ "todoExecutorsRemoveRequest": { "taskId": "t1", "executorIds": ["u1"] } })
     );
     let (b, c) = ok_bot();
-    b.todo_task_add_participant("t1", ["p1,p2"]).await;
+    b.todo().add_task_participant("t1", ["p1,p2"]).await;
     assert_eq!(
         only(&c, "add_task_participants"),
         json!({ "todoParticipantsAddRequest": { "taskId": "t1", "participantIds": ["p1", "p2"] } })
     );
     let (b, c) = ok_bot();
-    b.todo_task_remove_participant("t1", ["p1"]).await;
+    b.todo().remove_task_participant("t1", ["p1"]).await;
     assert_eq!(
         only(&c, "remove_task_participants"),
         json!({ "todoParticipantsRemoveRequest": { "taskId": "t1", "participantIds": ["p1"] } })
     );
-    let r = b.todo_task_add_executor("t1", Vec::<String>::new()).await;
+    let r = b.todo().add_task_executor("t1", Vec::<String>::new()).await;
     assert!(!r.ok);
 }
 
 #[tokio::test]
 async fn task_add_reminder_modes() {
     let (b, c) = ok_bot();
-    b.todo_task_add_reminder(
+    b.todo().add_task_reminder(
         "t1",
         TodoAddReminderOptions {
             base_time: "dueTime".into(),
@@ -365,7 +365,7 @@ async fn task_add_reminder_modes() {
             "dueDateOffset": "-30", "reminderTimeStamp": null } })
     );
     let (b, c) = ok_bot();
-    b.todo_task_add_reminder(
+    b.todo().add_task_reminder(
         "t1",
         TodoAddReminderOptions {
             base_time: "customTime".into(),
@@ -379,7 +379,7 @@ async fn task_add_reminder_modes() {
         json!(1773136800000i64)
     );
     let r = b
-        .todo_task_add_reminder(
+        .todo().add_task_reminder(
             "t1",
             TodoAddReminderOptions {
                 base_time: "dueTime".into(),
@@ -393,13 +393,13 @@ async fn task_add_reminder_modes() {
 #[tokio::test]
 async fn task_reset_reminder_rules() {
     let (b, c) = ok_bot();
-    b.todo_task_reset_reminder("t1", None).await;
+    b.todo().reset_task_reminder("t1", None).await;
     assert_eq!(
         only(&c, "reset_todo_reminder"),
         json!({ "todoReminderUpdateRequest": { "taskId": "t1", "reminderRules": null } })
     );
     let (b, c) = ok_bot();
-    b.todo_task_reset_reminder(
+    b.todo().reset_task_reminder(
         "t1",
         Some(json!(r#"[{"dueDateOffset":-30,"baseTime":"dueTime"},{"reminderTimeStamp":"2026-03-10T18:00:00+08:00","baseTime":" customTime "}]"#)),
     )
@@ -416,7 +416,7 @@ async fn task_reset_reminder_rules() {
         json!([{ "baseTime": "x" }]),
     ] {
         let (b, c) = ok_bot();
-        let r = b.todo_task_reset_reminder("t1", Some(bad)).await;
+        let r = b.todo().reset_task_reminder("t1", Some(bad)).await;
         assert!(!r.ok);
         assert!(tools(&c).is_empty());
     }
@@ -487,7 +487,7 @@ async fn task_add_attachment_uploads_then_attaches() {
             _ => json!({ "success": true }),
         })
     });
-    let r = b.todo_task_add_attachment("t1", "report.pdf").await;
+    let r = b.todo().add_task_attachment("t1", "report.pdf").await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(*got.lock().unwrap(), vec![1234]);
     assert_eq!(
@@ -513,11 +513,11 @@ async fn task_add_attachment_uploads_then_attaches() {
     );
     // dry_run：只校验文件
     let (b, c) = bot_in(dir.clone(), true, |_, _| Ok(json!({})));
-    let r = b.todo_task_add_attachment("t1", "report.pdf").await;
+    let r = b.todo().add_task_attachment("t1", "report.pdf").await;
     assert!(r.ok && r.dry_run);
     assert_eq!(r.data.unwrap()["fileSize"], json!(1234));
     assert!(tools(&c).is_empty());
-    let r = b.todo_task_add_attachment("t1", "../x.pdf").await;
+    let r = b.todo().add_task_attachment("t1", "../x.pdf").await;
     assert!(!r.ok);
 }
 
@@ -529,7 +529,7 @@ async fn task_list_and_remove_attachment() {
             _ => json!({ "result": { "list": [] } }),
         })
     });
-    let r = b.todo_task_list_attachment("t1").await;
+    let r = b.todo().list_attachments_atomic("t1").await;
     assert!(r.ok);
     assert_eq!(tools(&c), vec!["get_todo_detail", "list_todo_attachment"]);
     assert_eq!(
@@ -537,7 +537,7 @@ async fn task_list_and_remove_attachment() {
         json!({ "todoAttachmentListRequest": { "taskId": "t1" } })
     );
     let (b, c) = ok_bot();
-    b.todo_task_remove_attachment("t1", "a1").await;
+    b.todo().remove_task_attachment("t1", "a1").await;
     assert_eq!(
         only(&c, "remove_todo_attachment"),
         json!({ "todoAttachmentRemoveRequest": { "taskId": "t1", "attachmentId": "a1" } })
@@ -549,19 +549,19 @@ async fn task_list_and_remove_attachment() {
 #[tokio::test]
 async fn comment_add_list_delete() {
     let (b, c) = ok_bot();
-    b.todo_comment_add("t1", "已处理").await;
+    b.todo().add_comment_atomic("t1", "已处理").await;
     assert_eq!(
         only(&c, "add_todo_comment"),
         json!({ "taskId": "t1", "content": "已处理" })
     );
     let (b, c) = ok_bot();
-    b.todo_comment_list("t1", None, Some(5)).await;
+    b.todo().list_comments_atomic("t1", None, Some(5)).await;
     assert_eq!(
         only(&c, "list_todo_comment"),
         json!({ "taskId": "t1", "page": "1", "pageSize": "5" })
     );
     let (b, c) = ok_bot();
-    b.todo_comment_delete("t1", "c1").await;
+    b.todo().delete_comment("t1", "c1").await;
     assert_eq!(
         only(&c, "delete_todo_comment"),
         json!({ "taskId": "t1", "commentId": "c1" })
@@ -571,31 +571,31 @@ async fn comment_add_list_delete() {
 #[tokio::test]
 async fn tag_commands() {
     let (b, c) = ok_bot();
-    b.todo_tag_add("t1", ["a,b"]).await;
+    b.todo().add_tag_to_task("t1", ["a,b"]).await;
     assert_eq!(
         only(&c, "tag_todo"),
         json!({ "TodoTagRequest": { "taskId": "t1", "tagCodes": ["a", "b"] } })
     );
     let (b, c) = ok_bot();
-    b.todo_tag_delete(["a"]).await;
+    b.todo().delete_tag(["a"]).await;
     assert_eq!(
         only(&c, "delete_todo_tag"),
         json!({ "UserTagDeleteRequest": { "tagCodes": ["a"] } })
     );
     let (b, c) = ok_bot();
-    b.todo_tag_update(json!(r#"[{"code":"a","name":"新"}]"#))
+    b.todo().update_tag(json!(r#"[{"code":"a","name":"新"}]"#))
         .await;
     assert_eq!(
         only(&c, "update_todo_tag"),
         json!({ "UserTagAddRequest": { "userTags": [{ "code": "a", "name": "新" }] } })
     );
-    let r = b.todo_tag_update(json!({ "code": "a" })).await;
+    let r = b.todo().update_tag(json!({ "code": "a" })).await;
     assert!(!r.ok);
     let (b, c) = ok_bot();
-    b.todo_tag_list().await;
+    b.todo().list_tags().await;
     assert_eq!(only(&c, "list_todo_tags"), json!({}));
     let (b, c) = ok_bot();
-    b.todo_tag_create("  项目 ").await;
+    b.todo().create_tag("  项目 ").await;
     assert_eq!(
         only(&c, "create_todo_tag"),
         json!({ "UserTagAddRequest": { "userTags": [{ "name": "项目" }] } })
@@ -614,7 +614,7 @@ async fn get_my_tasks_page_projection() {
         )
     });
     let r = b
-        .todo_get_my_tasks(TodoGetMyTasksOptions {
+        .todo().list_my_tasks(TodoGetMyTasksOptions {
             status: Some(false),
             priority: vec![40, 30],
             plan_finish_end: Some(99),
@@ -664,7 +664,7 @@ async fn get_my_tasks_validation_and_all() {
             ..Default::default()
         },
     ] {
-        assert!(!b.todo_get_my_tasks(o).await.ok);
+        assert!(!b.todo().list_my_tasks(o).await.ok);
     }
     assert!(tools(&c).is_empty());
 
@@ -675,7 +675,7 @@ async fn get_my_tasks_validation_and_all() {
         )
     });
     let r = b
-        .todo_get_my_tasks(TodoGetMyTasksOptions {
+        .todo().list_my_tasks(TodoGetMyTasksOptions {
             all: true,
             ..Default::default()
         })
@@ -691,7 +691,7 @@ async fn get_my_tasks_validation_and_all() {
         Ok(json!({ "hasMore": true, "todoCards": [] }))
     });
     let r = b
-        .todo_get_my_tasks(TodoGetMyTasksOptions {
+        .todo().list_my_tasks(TodoGetMyTasksOptions {
             all: true,
             max_pages: Some(2),
             ..Default::default()
@@ -705,7 +705,7 @@ async fn shortcut_list_sub_attachment_comment_get() {
     let (b, c) = bot(false, |_, _| {
         Ok(json!({ "result": { "list": [{ "id": "s1", "title": "子", "deadline": 5 }] } }))
     });
-    let r = b.todo_list_sub("t1").await;
+    let r = b.todo().list_subtasks("t1").await;
     assert_eq!(
         only(&c, "list_sub_tasks"),
         json!({ "todoSubTaskListRequest": { "taskId": "t1" } })
@@ -720,7 +720,7 @@ async fn shortcut_list_sub_attachment_comment_get() {
             json!({ "result": { "attachmentList": [{ "fileId": "f1", "name": "a.pdf", "size": 3 }] } }),
         )
     });
-    let r = b.todo_list_attachment("t1").await;
+    let r = b.todo().list_attachments("t1").await;
     assert_eq!(
         only(&c, "list_todo_attachment"),
         json!({ "todoAttachmentListRequest": { "taskId": "t1" } })
@@ -733,7 +733,7 @@ async fn shortcut_list_sub_attachment_comment_get() {
     let (b, c) = bot(false, |_, _| {
         Ok(json!({ "result": { "comments": [{ "commentId": 7, "text": "hi", "userId": "u" }] } }))
     });
-    let r = b.todo_list_comment("t1", Some(2), Some(10)).await;
+    let r = b.todo().list_comments("t1", Some(2), Some(10)).await;
     assert_eq!(
         only(&c, "list_todo_comment"),
         json!({ "taskId": "t1", "page": "2", "pageSize": "10" })
@@ -742,15 +742,15 @@ async fn shortcut_list_sub_attachment_comment_get() {
         r.data.unwrap()["comments"],
         json!([{ "commentId": "7", "content": "hi", "creatorId": "u" }])
     );
-    assert!(!b.todo_list_comment("t1", None, Some(21)).await.ok);
+    assert!(!b.todo().list_comments("t1", None, Some(21)).await.ok);
 
     let (b, c) = bot(false, |_, _| Ok(detail("t1", json!({ "subject": "S" }))));
-    let r = b.todo_get("t1").await;
+    let r = b.todo().get_task("t1").await;
     assert_eq!(only(&c, "get_todo_detail"), json!({ "taskId": "t1" }));
     assert_eq!(r.data.unwrap(), json!({ "taskId": "t1", "subject": "S" }));
     let (b, _) = bot(false, |_, _| Ok(detail("t2", json!({}))));
     assert_eq!(
-        b.todo_get("t1").await.error_code.as_deref(),
+        b.todo().get_task("t1").await.error_code.as_deref(),
         Some("identity_mismatch")
     );
 }
@@ -764,7 +764,7 @@ async fn shortcut_create_verifies_readback() {
         })
     });
     let r = b
-        .todo_create(TodoWriteOptions {
+        .todo().create_task(TodoWriteOptions {
             title: Some("提交报告".into()),
             executors: vec!["u1".into()],
             due: Some("2026-03-10T18:00:00+08:00".into()),
@@ -786,7 +786,7 @@ async fn shortcut_create_verifies_readback() {
     // 没有 success 回执 → 失败
     let (b, _) = bot(false, |_, _| Ok(json!({ "result": { "taskId": "1" } })));
     let r = b
-        .todo_create(TodoWriteOptions {
+        .todo().create_task(TodoWriteOptions {
             title: Some("x".into()),
             executors: vec!["u".into()],
             ..Default::default()
@@ -813,7 +813,7 @@ async fn shortcut_create_verifies_readback() {
             ..Default::default()
         },
     ] {
-        assert!(!b.todo_create(o).await.ok);
+        assert!(!b.todo().create_task(o).await.ok);
     }
     assert!(tools(&c).is_empty());
 }
@@ -827,7 +827,7 @@ async fn shortcut_update_verifies_fields() {
         })
     });
     let r = b
-        .todo_update(
+        .todo().update_task(
             "t1",
             TodoWriteOptions {
                 title: Some("新".into()),
@@ -848,7 +848,7 @@ async fn shortcut_update_verifies_fields() {
         })
     });
     let r = b
-        .todo_update(
+        .todo().update_task(
             "t1",
             TodoWriteOptions {
                 title: Some("新".into()),
@@ -857,7 +857,7 @@ async fn shortcut_update_verifies_fields() {
         )
         .await;
     assert_eq!(r.error_code.as_deref(), Some("verification_mismatch"));
-    assert!(!b.todo_update("t1", TodoWriteOptions::default()).await.ok);
+    assert!(!b.todo().update_task("t1", TodoWriteOptions::default()).await.ok);
 }
 
 #[tokio::test]
@@ -873,7 +873,7 @@ async fn shortcut_complete_and_reopen() {
             _ => detail("t1", json!({ "isDone": *s.lock().unwrap() })),
         })
     });
-    let r = b.todo_complete("t1").await;
+    let r = b.todo().complete_task("t1").await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         tools(&c),
@@ -889,10 +889,10 @@ async fn shortcut_complete_and_reopen() {
     );
     assert_eq!(r.data.unwrap()["alreadyInTargetState"], json!(false));
     // 已经是完成状态 → 不写
-    let r = b.todo_complete("t1").await;
+    let r = b.todo().complete_task("t1").await;
     assert_eq!(r.data.unwrap()["alreadyInTargetState"], json!(true));
     assert_eq!(tools(&c).len(), 4);
-    let r = b.todo_reopen("t1").await;
+    let r = b.todo().reopen_task("t1").await;
     assert!(r.ok);
     assert_eq!(
         arg(&c, "update_todo_done_status", 1),
@@ -900,7 +900,7 @@ async fn shortcut_complete_and_reopen() {
     );
     // dry_run：只预览
     let (b, c) = bot(true, |_, _| Ok(json!({})));
-    let r = b.todo_reopen("t1").await;
+    let r = b.todo().reopen_task("t1").await;
     assert!(r.dry_run);
     assert!(tools(&c).is_empty());
 }
@@ -916,7 +916,7 @@ async fn shortcut_search_filters_subject() {
         };
         Ok(json!({ "result": { "hasMore": p == "1", "todoCards": cards } }))
     });
-    let r = b.todo_search("周报", Some(false), None).await;
+    let r = b.todo().search_tasks("周报", Some(false), None).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         arg(&c, "get_user_todos_in_current_org", 0),
@@ -926,7 +926,7 @@ async fn shortcut_search_filters_subject() {
     let d = r.data.unwrap();
     assert_eq!(d["count"], json!(2));
     assert_eq!(d["complete"], json!(true));
-    assert!(!b.todo_search("", None, None).await.ok);
+    assert!(!b.todo().search_tasks("", None, None).await.ok);
 }
 
 #[tokio::test]
@@ -948,7 +948,7 @@ async fn shortcut_comment_identifies_new_comment() {
             }
         })
     });
-    let r = b.todo_comment("t1", "已处理").await;
+    let r = b.todo().add_comment("t1", "已处理").await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         tools(&c),
@@ -969,7 +969,7 @@ async fn shortcut_comment_identifies_new_comment() {
 async fn shortcut_reminder_set_and_clear() {
     let (b, c) = ok_bot();
     let r = b
-        .todo_reminder(
+        .todo().set_reminder(
             "t1",
             TodoReminderOptions {
                 base_time: Some("dueTime".into()),
@@ -989,7 +989,7 @@ async fn shortcut_reminder_set_and_clear() {
     );
     let (b, c) = ok_bot();
     let r = b
-        .todo_reminder(
+        .todo().set_reminder(
             "t1",
             TodoReminderOptions {
                 clear: true,
@@ -1003,7 +1003,7 @@ async fn shortcut_reminder_set_and_clear() {
         json!({ "todoReminderUpdateRequest": { "taskId": "t1", "reminderRules": [] } })
     );
     let (b, c) = ok_bot();
-    b.todo_reminder(
+    b.todo().set_reminder(
         "t1",
         TodoReminderOptions {
             base_time: Some("customTime".into()),
@@ -1028,6 +1028,6 @@ async fn shortcut_reminder_set_and_clear() {
             ..Default::default()
         },
     ] {
-        assert!(!b.todo_reminder("t1", o).await.ok);
+        assert!(!b.todo().set_reminder("t1", o).await.ok);
     }
 }

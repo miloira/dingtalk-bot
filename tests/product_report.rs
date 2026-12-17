@@ -72,7 +72,7 @@ fn entries(has_more: bool, next: i64) -> Value {
 async fn inbox_list_args_and_projection() {
     let (b, c) = bot(|_, _| Ok(entries(true, 20)));
     let r = b
-        .report_inbox_list(ReportInboxListOptions {
+        .report().list_received_reports(ReportInboxListOptions {
             start: "2026-03-10T00:00:00+08:00".into(),
             end: "2026-03-10T23:59:59+08:00".into(),
             sender_user_ids: vec!["s1".into()],
@@ -124,7 +124,7 @@ async fn inbox_list_validates_locally() {
             ..Default::default()
         },
     ] {
-        assert!(!b.report_inbox_list(o).await.ok);
+        assert!(!b.report().list_received_reports(o).await.ok);
     }
     assert!(c.lock().unwrap().is_empty());
 }
@@ -133,7 +133,7 @@ async fn inbox_list_validates_locally() {
 async fn outbox_list_default_window_and_stalled_cursor() {
     let (b, c) = bot(|_, _| Ok(entries(true, 5)));
     let r = b
-        .report_outbox_list(ReportOutboxListOptions {
+        .report().list_sent_reports(ReportOutboxListOptions {
             cursor: Some(5),
             template_name: Some(" 周报 ".into()),
             ..Default::default()
@@ -149,7 +149,7 @@ async fn outbox_list_default_window_and_stalled_cursor() {
     assert_eq!(span, 20 * 24 * 3600 * 1000);
     // 修改时间必须成对
     let r = b
-        .report_outbox_list(ReportOutboxListOptions {
+        .report().list_sent_reports(ReportOutboxListOptions {
             modified_start: Some("2026-03-10T00:00:00+08:00".into()),
             ..Default::default()
         })
@@ -166,13 +166,13 @@ async fn template_search_filters_locally() {
             { "report_template_id": "t2", "report_template_name": "销售周报" }
         ] }))
     });
-    let r = b.report_template_search("日报").await;
+    let r = b.report().search_templates("日报").await;
     assert_eq!(only(&c).1, "get_available_report_templates");
     assert_eq!(
         r.data.unwrap(),
         json!({ "count": 1, "templates": [{ "templateId": "t1", "name": "研发日报", "lastModifiedTime": 1 }] })
     );
-    assert!(!b.report_template_search(" ").await.ok);
+    assert!(!b.report().search_templates(" ").await.ok);
 }
 
 #[tokio::test]
@@ -192,7 +192,7 @@ async fn latest_picks_unique_newest_then_reads_detail() {
         })
     });
     let r = b
-        .report_latest(ReportLatestOptions {
+        .report().get_latest_report(ReportLatestOptions {
             keyword: Some("日报".into()),
             ..Default::default()
         })
@@ -226,10 +226,10 @@ async fn latest_rejects_ties_and_half_ranges() {
         Ok(json!({ "success": true, "hasMore": false,
             "result": [{ "reportId": "r1", "createTime": 100 }, { "reportId": "r2", "createTime": 100 }] }))
     });
-    let r = b.report_latest(ReportLatestOptions::default()).await;
+    let r = b.report().get_latest_report(ReportLatestOptions::default()).await;
     assert_eq!(r.error_code.as_deref(), Some("ambiguous_latest_order"));
     let r = b
-        .report_latest(ReportLatestOptions {
+        .report().get_latest_report(ReportLatestOptions {
             start: Some("2026-03-10T00:00:00+08:00".into()),
             ..Default::default()
         })
@@ -250,14 +250,14 @@ async fn scheduled_list_and_cancel() {
             _ => json!({ "success": true, "cancelResult": "CANCELLED", "reportId": "r9" }),
         })
     });
-    let r = b.report_scheduled_list(None, Some(10)).await;
+    let r = b.report().list_scheduled_reports(None, Some(10)).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         r.data.unwrap()["reports"][0],
         json!({ "reportId": "r9", "scheduledSendTime": 1792000000000i64, "title": "明日计划",
                 "templateId": "t1", "templateName": "日报" })
     );
-    let r = b.report_scheduled_cancel(" r9 ").await;
+    let r = b.report().cancel_scheduled_report(" r9 ").await;
     assert_eq!(
         r.data.unwrap(),
         json!({ "success": true, "reportId": "r9", "cancelResult": "CANCELLED" })
@@ -278,7 +278,7 @@ async fn scheduled_cancel_rejects_identity_mismatch() {
     let (b, _) = bot(|_, _| {
         Ok(json!({ "success": true, "cancelResult": "CANCELLED", "reportId": "other" }))
     });
-    let r = b.report_scheduled_cancel("r9").await;
+    let r = b.report().cancel_scheduled_report("r9").await;
     assert!(!r.ok);
     assert_eq!(r.error_code.as_deref(), Some("identity_mismatch"));
 }
@@ -286,11 +286,11 @@ async fn scheduled_cancel_rejects_identity_mismatch() {
 #[tokio::test]
 async fn raw_reads() {
     let (b, c) = bot(|_, _| Ok(json!({ "success": true, "result": {} })));
-    assert!(b.report_template_list().await.ok);
-    assert!(b.report_template_get("日报").await.ok);
-    assert!(b.report_entry_get("r1").await.ok);
-    assert!(b.report_entry_stats("r1").await.ok);
-    assert!(!b.report_entry_get(" ").await.ok);
+    assert!(b.report().list_templates().await.ok);
+    assert!(b.report().get_template("日报").await.ok);
+    assert!(b.report().get_report("r1").await.ok);
+    assert!(b.report().get_report_stats("r1").await.ok);
+    assert!(!b.report().get_report(" ").await.ok);
     let v = c.lock().unwrap();
     let got: Vec<(&str, &Value)> = v.iter().map(|x| (x.1.as_str(), &x.2)).collect();
     assert_eq!(
@@ -317,7 +317,7 @@ async fn submit_normalizes_contents_and_attaches_link() {
         })
     });
     let r = b
-        .report_entry_submit(ReportSubmitOptions {
+        .report().submit_report(ReportSubmitOptions {
             template_id: "T1".into(),
             contents: Some(json!([{ "key": "今日", "sort": 0, "content": "写代码", "contentType": "TEXT", "type": "text" }])),
             to_user_ids: vec!["u1, u2".into()],
@@ -351,7 +351,7 @@ async fn submit_validation_file_and_scheduled_receipt() {
     let (b, c) = bot_in(dir, false, |_, _| Ok(json!({})));
     // 无接收人
     let r = b
-        .report_entry_submit(ReportSubmitOptions {
+        .report().submit_report(ReportSubmitOptions {
             template_id: "T1".into(),
             contents_file: Some("c.json".into()),
             ..Default::default()
@@ -361,7 +361,7 @@ async fn submit_validation_file_and_scheduled_receipt() {
     assert!(c.lock().unwrap().is_empty());
     // 定时创建返回空响应 → 失败
     let r = b
-        .report_entry_submit(ReportSubmitOptions {
+        .report().submit_report(ReportSubmitOptions {
             template_id: "T1".into(),
             contents_file: Some("c.json".into()),
             to_user_ids: vec!["u1".into()],
@@ -382,7 +382,7 @@ async fn submit_validation_file_and_scheduled_receipt() {
 async fn submit_respects_dry_run() {
     let (b, c) = bot_in(std::env::temp_dir(), true, |_, _| Ok(json!({})));
     let r = b
-        .report_entry_submit(ReportSubmitOptions {
+        .report().submit_report(ReportSubmitOptions {
             template_id: "T1".into(),
             contents: Some(json!([{ "key": "a", "sort": 1, "content": "x", "contentType": "markdown", "type": 1 }])),
             to_user_ids: vec!["u1".into()],

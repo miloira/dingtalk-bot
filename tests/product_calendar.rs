@@ -77,7 +77,7 @@ async fn event_list_args_sort_and_filter() {
         ], "nextCursor": "NC" } }))
     });
     let r = b
-        .calendar_event_list(CalendarEventListOptions {
+        .calendar().list_events(CalendarEventListOptions {
             start: Some("2026-03-10T00:00:00+08:00".into()),
             end: Some("2026-03-10 23:59:59".into()),
             calendar_id: Some("primary".into()),
@@ -111,7 +111,7 @@ async fn event_list_args_sort_and_filter() {
 #[tokio::test]
 async fn event_list_defaults_to_today_and_validates_range() {
     let (b, c) = ok_bot();
-    let r = b.calendar_event_list(Default::default()).await;
+    let r = b.calendar().list_events(Default::default()).await;
     assert!(r.ok);
     let a = last(&c).2;
     assert_eq!(
@@ -120,7 +120,7 @@ async fn event_list_defaults_to_today_and_validates_range() {
     );
     assert!(a.get("limit").is_none());
     let r = b
-        .calendar_event_list(CalendarEventListOptions {
+        .calendar().list_events(CalendarEventListOptions {
             start: Some("2026-03-10T10:00:00+08:00".into()),
             end: Some("2026-03-10T09:00:00+08:00".into()),
             ..Default::default()
@@ -133,17 +133,17 @@ async fn event_list_defaults_to_today_and_validates_range() {
 #[tokio::test]
 async fn event_get_delete_share_info() {
     let (b, c) = ok_bot();
-    assert!(b.calendar_event_get("E1", Some("cal")).await.ok);
+    assert!(b.calendar().get_event_atomic("E1", Some("cal")).await.ok);
     assert_eq!(last(&c).1, "get_calendar_detail");
     assert_eq!(last(&c).2, json!({ "eventId": "E1", "calendarId": "cal" }));
-    assert!(!b.calendar_event_get(" ", None).await.ok);
+    assert!(!b.calendar().get_event_atomic(" ", None).await.ok);
 
-    assert!(b.calendar_event_delete("E1", None).await.ok);
+    assert!(b.calendar().delete_event("E1", None).await.ok);
     assert_eq!(last(&c).1, "delete_calendar_event");
     assert_eq!(last(&c).2, json!({ "eventId": "E1" }));
 
     assert!(
-        b.calendar_event_share_info("E1", None, Some("zh-CN"))
+        b.calendar().get_event_share_info("E1", None, Some("zh-CN"))
             .await
             .ok
     );
@@ -155,7 +155,7 @@ async fn event_get_delete_share_info() {
 async fn event_create_full_args() {
     let (b, c) = ok_bot();
     let r = b
-        .calendar_event_create(CalendarEventCreateOptions {
+        .calendar().create_event_atomic(CalendarEventCreateOptions {
             title: "周会".into(),
             start: "2030-01-01T09:00:00+08:00".into(),
             end: "2030-01-01T10:00:00+08:00".into(),
@@ -202,7 +202,7 @@ async fn event_create_validation_does_not_call() {
     let (b, c) = ok_bot();
     // 不完整的循环规则
     let r = b
-        .calendar_event_create(CalendarEventCreateOptions {
+        .calendar().create_event_atomic(CalendarEventCreateOptions {
             title: "t".into(),
             start: "2030-01-01T09:00:00+08:00".into(),
             end: "2030-01-01T10:00:00+08:00".into(),
@@ -217,7 +217,7 @@ async fn event_create_validation_does_not_call() {
     assert!(r.error.unwrap().contains("recurrence 结构不完整"));
     // 全天但给了带时间的串
     let r = b
-        .calendar_event_create(CalendarEventCreateOptions {
+        .calendar().create_event_atomic(CalendarEventCreateOptions {
             title: "t".into(),
             start: "2030-01-01T09:00:00+08:00".into(),
             end: "2030-01-02".into(),
@@ -229,7 +229,7 @@ async fn event_create_validation_does_not_call() {
     assert!(calls(&c).is_empty());
     // 全天 OK
     let r = b
-        .calendar_event_create(CalendarEventCreateOptions {
+        .calendar().create_event_atomic(CalendarEventCreateOptions {
             title: "t".into(),
             start: "2030-01-01".into(),
             end: "2030-01-02".into(),
@@ -245,7 +245,7 @@ async fn event_create_validation_does_not_call() {
 async fn event_create_dry_run_not_called() {
     let (b, c) = bot(true, |_, _| Ok(json!({})));
     let r = b
-        .calendar_event_create(CalendarEventCreateOptions {
+        .calendar().create_event_atomic(CalendarEventCreateOptions {
             title: "t".into(),
             start: "2030-01-01T09:00:00+08:00".into(),
             end: "2030-01-01T10:00:00+08:00".into(),
@@ -261,7 +261,7 @@ async fn event_create_dry_run_not_called() {
 async fn event_update_args() {
     let (b, c) = ok_bot();
     let r = b
-        .calendar_event_update(CalendarEventUpdateOptions {
+        .calendar().update_event_atomic(CalendarEventUpdateOptions {
             id: "E1".into(),
             title: Some("新标题".into()),
             timezone: Some("Asia/Tokyo".into()),
@@ -288,7 +288,7 @@ async fn event_update_args() {
     assert_eq!(a["recurrence"]["range"]["endDate"], json!(1798732799000i64));
     // is_all_day 需要 start/end
     let r = b
-        .calendar_event_update(CalendarEventUpdateOptions {
+        .calendar().update_event_atomic(CalendarEventUpdateOptions {
             id: "E1".into(),
             is_all_day: Some(true),
             ..Default::default()
@@ -302,7 +302,7 @@ async fn event_update_args() {
 async fn event_suggest_respond_instances() {
     let (b, c) = ok_bot();
     assert!(
-        b.calendar_event_suggest(CalendarEventSuggestOptions {
+        b.calendar().suggest_event_times(CalendarEventSuggestOptions {
             users: s(&["u1", "u2"]),
             duration: Some(60),
             timezone: Some("Asia/Tokyo".into()),
@@ -317,17 +317,17 @@ async fn event_suggest_respond_instances() {
         json!({ "attendeeUserIds": ["u1", "u2"], "durationMinutes": "60", "timeZone": "Asia/Tokyo" })
     );
 
-    assert!(b.calendar_event_respond("E1", "accepted", None).await.ok);
+    assert!(b.calendar().respond_event_atomic("E1", "accepted", None).await.ok);
     assert_eq!(last(&c).1, "respond");
     assert_eq!(
         last(&c).2,
         json!({ "eventId": "E1", "responseStatus": "accepted" })
     );
-    assert!(!b.calendar_event_respond("E1", "accept", None).await.ok);
+    assert!(!b.calendar().respond_event_atomic("E1", "accept", None).await.ok);
     assert_eq!(tools(&c).iter().filter(|t| *t == "respond").count(), 1);
 
     assert!(
-        b.calendar_event_instances(CalendarEventInstancesOptions {
+        b.calendar().list_event_instances(CalendarEventInstancesOptions {
             id: "S1".into(),
             start: Some("1773072000000".into()),
             end: Some("1773158399".into()),
@@ -348,12 +348,12 @@ async fn event_suggest_respond_instances() {
 #[tokio::test]
 async fn attendee_atomic() {
     let (b, c) = ok_bot();
-    assert!(b.calendar_attendee_list("E1", None).await.ok);
+    assert!(b.calendar().list_attendees("E1", None).await.ok);
     assert_eq!(last(&c).1, "get_calendar_participants");
     assert_eq!(last(&c).2, json!({ "eventId": "E1" }));
 
     assert!(
-        b.calendar_attendee_add("E1", &s(&["u1", "u2"]), true, Some("cal"))
+        b.calendar().add_attendee("E1", &s(&["u1", "u2"]), true, Some("cal"))
             .await
             .ok
     );
@@ -363,14 +363,14 @@ async fn attendee_atomic() {
         json!({ "eventId": "E1", "attendeesToAdd": ["u1", "u2"], "optional": true, "calendarId": "cal" })
     );
 
-    assert!(b.calendar_attendee_delete("E1", &s(&["u1"]), None).await.ok);
+    assert!(b.calendar().delete_attendee("E1", &s(&["u1"]), None).await.ok);
     assert_eq!(last(&c).1, "remove_calendar_participant");
     assert_eq!(
         last(&c).2,
         json!({ "eventId": "E1", "attendeesToRemove": ["u1"] })
     );
 
-    assert!(!b.calendar_attendee_delete("E1", &[], None).await.ok);
+    assert!(!b.calendar().delete_attendee("E1", &[], None).await.ok);
     assert_eq!(calls(&c).len(), 3);
 }
 
@@ -378,7 +378,7 @@ async fn attendee_atomic() {
 async fn room_search_by_name_mode() {
     let (b, c) = bot(false, |_, _| Ok(json!({ "result": { "rooms": [] } })));
     let r = b
-        .calendar_room_search(CalendarRoomSearchOptions {
+        .calendar().search_rooms(CalendarRoomSearchOptions {
             room_name: Some(" 永澄亭 ".into()),
             ..Default::default()
         })
@@ -394,7 +394,7 @@ async fn room_search_availability_mode() {
     let (b, c) = bot(false, |_, _| Ok(json!({ "result": { "rooms": [] } })));
     // 过去的 start 自动修正
     let r = b
-        .calendar_room_search(CalendarRoomSearchOptions {
+        .calendar().search_rooms(CalendarRoomSearchOptions {
             start: Some("2020-01-01T10:00:00+08:00".into()),
             end: Some("2099-01-01T10:00:00+08:00".into()),
             available: true,
@@ -422,7 +422,7 @@ async fn room_search_availability_mode() {
         .contains("自动修正"));
     // 过去的 end 报错
     let r = b
-        .calendar_room_search(CalendarRoomSearchOptions {
+        .calendar().search_rooms(CalendarRoomSearchOptions {
             end: Some("2020-01-01T10:00:00+08:00".into()),
             ..Default::default()
         })
@@ -434,14 +434,14 @@ async fn room_search_availability_mode() {
 #[tokio::test]
 async fn room_add_delete_groups() {
     let (b, c) = ok_bot();
-    assert!(b.calendar_room_add("E1", &s(&["r1", "r2"]), None).await.ok);
+    assert!(b.calendar().add_room("E1", &s(&["r1", "r2"]), None).await.ok);
     assert_eq!(last(&c).1, "add_meeting_room");
     assert_eq!(
         last(&c).2,
         json!({ "eventId": "E1", "roomIds": ["r1", "r2"] })
     );
     assert!(
-        b.calendar_room_delete("E1", &s(&["r1"]), Some("cal"))
+        b.calendar().delete_room("E1", &s(&["r1"]), Some("cal"))
             .await
             .ok
     );
@@ -450,7 +450,7 @@ async fn room_add_delete_groups() {
         last(&c).2,
         json!({ "eventId": "E1", "roomIds": ["r1"], "calendarId": "cal" })
     );
-    assert!(b.calendar_room_list_groups(Some(20), None).await.ok);
+    assert!(b.calendar().list_room_groups(Some(20), None).await.ok);
     assert_eq!(last(&c).1, "list_meeting_room_groups");
     assert_eq!(last(&c).2, json!({ "pageSize": "20" }));
 }
@@ -460,7 +460,7 @@ async fn room_disabled_hint() {
     let (b, _) = bot(false, |_, _| {
         Err(DtError::business("所选组织不支持预定钉钉会议室"))
     });
-    let r = b.calendar_room_list_groups(None, None).await;
+    let r = b.calendar().list_room_groups(None, None).await;
     assert!(!r.ok);
     assert!(r.error.unwrap().contains("企业自建会议室系统"));
 }
@@ -473,7 +473,7 @@ async fn busy_search_filters_items() {
         ] } ] }))
     });
     let r = b
-        .calendar_busy_search(CalendarBusySearchOptions {
+        .calendar().query_busy(CalendarBusySearchOptions {
             users: s(&["u1"]),
             rooms: vec![],
             start: "2026-03-10T14:00:00+08:00".into(),
@@ -495,7 +495,7 @@ async fn busy_search_filters_items() {
         1
     );
     let r = b
-        .calendar_busy_search(CalendarBusySearchOptions {
+        .calendar().query_busy(CalendarBusySearchOptions {
             start: "2026-03-10T14:00:00+08:00".into(),
             end: "2026-03-10T18:00:00+08:00".into(),
             ..Default::default()
@@ -509,7 +509,7 @@ async fn busy_search_filters_items() {
 async fn attachment_add() {
     let (b, c) = ok_bot();
     assert!(
-        b.calendar_attachment_add("E1", &s(&["f1:report.pdf", "f2: slides.pptx"]), None)
+        b.calendar().add_attachment("E1", &s(&["f1:report.pdf", "f2: slides.pptx"]), None)
             .await
             .ok
     );
@@ -519,24 +519,24 @@ async fn attachment_add() {
         json!({ "eventId": "E1", "attachments": [
             { "id": "f1", "name": "report.pdf" }, { "id": "f2", "name": "slides.pptx" } ] })
     );
-    assert!(!b.calendar_attachment_add("E1", &s(&["bad"]), None).await.ok);
-    assert!(!b.calendar_attachment_add("E1", &s(&[":x"]), None).await.ok);
+    assert!(!b.calendar().add_attachment("E1", &s(&["bad"]), None).await.ok);
+    assert!(!b.calendar().add_attachment("E1", &s(&[":x"]), None).await.ok);
     assert_eq!(calls(&c).len(), 1);
 }
 
 #[tokio::test]
 async fn acl_commands() {
     let (b, c) = ok_bot();
-    assert!(b.calendar_acl_list().await.ok);
+    assert!(b.calendar().list_acls().await.ok);
     assert_eq!(last(&c).1, "list_acls");
-    assert!(b.calendar_acl_add("u1", "writer", true).await.ok);
+    assert!(b.calendar().add_acl("u1", "writer", true).await.ok);
     assert_eq!(last(&c).1, "add_acl");
     assert_eq!(
         last(&c).2,
         json!({ "userId": "u1", "privilege": "writer", "sendNotification": false })
     );
-    assert!(!b.calendar_acl_add("u1", "owner", false).await.ok);
-    assert!(b.calendar_acl_delete("A1").await.ok);
+    assert!(!b.calendar().add_acl("u1", "owner", false).await.ok);
+    assert!(b.calendar().delete_acl("A1").await.ok);
     assert_eq!(last(&c).1, "delete_acl");
     assert_eq!(last(&c).2, json!({ "aclId": "A1" }));
     assert_eq!(calls(&c).len(), 3);
@@ -545,16 +545,16 @@ async fn acl_commands() {
 #[tokio::test]
 async fn book_commands() {
     let (b, c) = ok_bot();
-    assert!(b.calendar_book_list().await.ok);
+    assert!(b.calendar().list_books().await.ok);
     assert_eq!(last(&c).1, "list_calendars");
-    assert!(b.calendar_book_get("primary").await.ok);
+    assert!(b.calendar().get_book("primary").await.ok);
     assert_eq!(last(&c).1, "get_calendar");
     assert_eq!(last(&c).2, json!({ "calendarId": "primary" }));
-    assert!(b.calendar_book_search("项目").await.ok);
+    assert!(b.calendar().search_books("项目").await.ok);
     assert_eq!(last(&c).1, "search_calendar");
     assert_eq!(last(&c).2, json!({ "query": "项目" }));
     assert!(
-        b.calendar_book_update("C1", Some("新名"), Some("描述"))
+        b.calendar().update_book("C1", Some("新名"), Some("描述"))
             .await
             .ok
     );
@@ -576,7 +576,7 @@ async fn agenda_projects_and_paginates() {
         ], "hasMore": true, "nextCursor": "N2" } }))
     });
     let r = b
-        .calendar_agenda(CalendarAgendaOptions {
+        .calendar().get_agenda(CalendarAgendaOptions {
             start: Some("2026-03-10T00:00:00+08:00".into()),
             end: Some("2026-03-31T23:59:59+08:00".into()),
             limit: Some(50),
@@ -598,7 +598,7 @@ async fn agenda_projects_and_paginates() {
     assert_eq!(d["nextCursor"], "N2");
     // 非 RFC3339 拒绝；limit 越界拒绝
     assert!(
-        !b.calendar_agenda(CalendarAgendaOptions {
+        !b.calendar().get_agenda(CalendarAgendaOptions {
             start: Some("2026-03-10".into()),
             ..Default::default()
         })
@@ -606,7 +606,7 @@ async fn agenda_projects_and_paginates() {
         .ok
     );
     assert!(
-        !b.calendar_agenda(CalendarAgendaOptions {
+        !b.calendar().get_agenda(CalendarAgendaOptions {
             limit: Some(0),
             ..Default::default()
         })
@@ -619,7 +619,7 @@ async fn agenda_projects_and_paginates() {
 #[tokio::test]
 async fn agenda_missing_pagination_and_empty_sentinel() {
     let (b, _) = bot(false, |_, _| Ok(json!({ "result": { "events": [] } })));
-    let r = b.calendar_agenda(Default::default()).await;
+    let r = b.calendar().get_agenda(Default::default()).await;
     assert!(!r.ok);
     assert_eq!(r.data.unwrap()["reason"], "missing_pagination");
     let (b, _) = bot(false, |_, _| {
@@ -627,7 +627,7 @@ async fn agenda_missing_pagination_and_empty_sentinel() {
             { "attendees": null, "categories": null, "meetingRooms": null, "reminders": null }
         ], "hasMore": false } }))
     });
-    let r = b.calendar_agenda(Default::default()).await;
+    let r = b.calendar().get_agenda(Default::default()).await;
     assert!(r.ok, "{:?}", r.error);
     let d = r.data.unwrap();
     assert_eq!(d["count"], 0);
@@ -639,17 +639,17 @@ async fn get_strict() {
     let (b, c) = bot(false, |_, a| {
         Ok(json!({ "result": { "id": a["eventId"], "summary": "s" } }))
     });
-    let r = b.calendar_get("E1", Some("cal")).await;
+    let r = b.calendar().get_event("E1", Some("cal")).await;
     assert!(r.ok);
     assert_eq!(last(&c).2, json!({ "eventId": "E1", "calendarId": "cal" }));
     assert_eq!(r.data.unwrap()["event"]["eventId"], "E1");
     let (b, _) = bot(false, |_, _| Ok(json!({ "result": { "id": "OTHER" } })));
-    let r = b.calendar_get("E1", None).await;
+    let r = b.calendar().get_event("E1", None).await;
     assert_eq!(r.data.unwrap()["reason"], "event_id_mismatch");
     let (b, _) = bot(false, |_, _| {
         Ok(json!({ "success": false, "errorMsg": "无权限" }))
     });
-    let r = b.calendar_get("E1", None).await;
+    let r = b.calendar().get_event("E1", None).await;
     assert_eq!(r.error.unwrap(), "无权限");
 }
 
@@ -665,7 +665,7 @@ async fn create_with_readback() {
         _ => unreachable!(),
     });
     let r = b
-        .calendar_create(CalendarCreateOptions {
+        .calendar().create_event(CalendarCreateOptions {
             title: "评审".into(),
             start: "2026-03-10T14:00:00+08:00".into(),
             end: "2026-03-10T15:00:00+08:00".into(),
@@ -702,7 +702,7 @@ async fn create_readback_mismatch_reports_receipt() {
             "start": "2026-03-10T14:00:00+08:00", "end": "2026-03-10T15:00:00+08:00" } })),
     });
     let r = b
-        .calendar_create(CalendarCreateOptions {
+        .calendar().create_event(CalendarCreateOptions {
             title: "评审".into(),
             start: "2026-03-10T14:00:00+08:00".into(),
             end: "2026-03-10T15:00:00+08:00".into(),
@@ -716,7 +716,7 @@ async fn create_readback_mismatch_reports_receipt() {
     // 创建响应没有 success=true
     let (b, c) = bot(false, |_, _| Ok(json!({ "result": { "eventId": "NEW" } })));
     let r = b
-        .calendar_create(CalendarCreateOptions {
+        .calendar().create_event(CalendarCreateOptions {
             title: "t".into(),
             start: "2026-03-10T14:00:00+08:00".into(),
             end: "2026-03-10T15:00:00+08:00".into(),
@@ -731,7 +731,7 @@ async fn create_readback_mismatch_reports_receipt() {
 async fn create_dry_run() {
     let (b, c) = bot(true, |_, _| Ok(json!({})));
     let r = b
-        .calendar_create(CalendarCreateOptions {
+        .calendar().create_event(CalendarCreateOptions {
             title: "t".into(),
             start: "2026-03-10T14:00:00+08:00".into(),
             end: "2026-03-10T15:00:00+08:00".into(),
@@ -765,7 +765,7 @@ async fn update_staged_with_verification() {
         _ => unreachable!(),
     });
     let r = b
-        .calendar_update(CalendarUpdateOptions {
+        .calendar().update_event(CalendarUpdateOptions {
             event: "E1".into(),
             title: Some("新".into()),
             add_attendees: s(&["u2"]),
@@ -809,7 +809,7 @@ async fn update_stage_failure_lists_completed() {
         _ => Err(DtError::business("加人失败")),
     });
     let r = b
-        .calendar_update(CalendarUpdateOptions {
+        .calendar().update_event(CalendarUpdateOptions {
             event: "E1".into(),
             title: Some("新".into()),
             add_attendees: s(&["u2"]),
@@ -829,7 +829,7 @@ async fn update_stage_failure_lists_completed() {
 async fn update_validation_and_dry_run() {
     let (b, c) = bot(true, |_, _| Ok(json!({ "result": { "id": "E1" } })));
     assert!(
-        !b.calendar_update(CalendarUpdateOptions {
+        !b.calendar().update_event(CalendarUpdateOptions {
             event: "E1".into(),
             ..Default::default()
         })
@@ -837,7 +837,7 @@ async fn update_validation_and_dry_run() {
         .ok
     );
     assert!(
-        !b.calendar_update(CalendarUpdateOptions {
+        !b.calendar().update_event(CalendarUpdateOptions {
             event: "E1".into(),
             start: Some("2026-03-10T14:00:00+08:00".into()),
             ..Default::default()
@@ -846,7 +846,7 @@ async fn update_validation_and_dry_run() {
         .ok
     );
     assert!(
-        !b.calendar_update(CalendarUpdateOptions {
+        !b.calendar().update_event(CalendarUpdateOptions {
             event: "E1".into(),
             add_attendees: s(&["u1"]),
             remove_attendees: s(&["u1"]),
@@ -857,7 +857,7 @@ async fn update_validation_and_dry_run() {
     );
     assert!(calls(&c).is_empty());
     let r = b
-        .calendar_update(CalendarUpdateOptions {
+        .calendar().update_event(CalendarUpdateOptions {
             event: "E1".into(),
             location: Some("3F".into()),
             ..Default::default()
@@ -877,7 +877,7 @@ async fn rsvp_maps_status_and_verifies() {
         "respond" => Ok(json!({ "success": true })),
         _ => unreachable!(),
     });
-    let r = b.calendar_rsvp("E1", "accept", None).await;
+    let r = b.calendar().respond_event("E1", "accept", None).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         tools(&c),
@@ -889,9 +889,9 @@ async fn rsvp_maps_status_and_verifies() {
     );
     assert_eq!(r.data.unwrap()["verified"], true);
     // 读回状态不一致
-    let r = b.calendar_rsvp("E1", "decline", None).await;
+    let r = b.calendar().respond_event("E1", "decline", None).await;
     assert_eq!(r.data.unwrap()["reason"], "readback_status_mismatch");
-    assert!(!b.calendar_rsvp("E1", "maybe", None).await.ok);
+    assert!(!b.calendar().respond_event("E1", "maybe", None).await.ok);
 }
 
 #[tokio::test]
@@ -904,7 +904,7 @@ async fn search_event_filters_page() {
         ], "hasMore": false } }))
     });
     let r = b
-        .calendar_search_event(CalendarSearchEventOptions {
+        .calendar().search_events(CalendarSearchEventOptions {
             query: "评审".into(),
             ..Default::default()
         })
@@ -926,7 +926,7 @@ async fn suggestion_strict() {
             { "startTime": "2026-03-10T10:00:00+08:00", "endTime": "2026-03-10T10:30:00+08:00" } ] } }))
     });
     let r = b
-        .calendar_suggestion(CalendarSuggestionOptions {
+        .calendar().suggest_common_free_times(CalendarSuggestionOptions {
             users: s(&["u1", "u1"]),
             ..Default::default()
         })
@@ -939,7 +939,7 @@ async fn suggestion_strict() {
     );
     assert_eq!(r.data.unwrap()["count"], 1);
     assert!(
-        !b.calendar_suggestion(CalendarSuggestionOptions {
+        !b.calendar().suggest_common_free_times(CalendarSuggestionOptions {
             users: s(&["u1"]),
             duration: Some(0),
             ..Default::default()
@@ -948,7 +948,7 @@ async fn suggestion_strict() {
         .ok
     );
     assert!(
-        !b.calendar_suggestion(CalendarSuggestionOptions {
+        !b.calendar().suggest_common_free_times(CalendarSuggestionOptions {
             users: s(&["u1"]),
             start: Some("2026-03-10T10:00:00+08:00".into()),
             ..Default::default()
@@ -966,7 +966,7 @@ async fn attendee_list_projected() {
             json!({ "result": { "attendees": [ { "name": "张三", "id": "u1", "status": "accepted" } ] } }),
         )
     });
-    let r = b.calendar_attendee_list_projected("E1", Some("cal")).await;
+    let r = b.calendar().list_attendees_projected("E1", Some("cal")).await;
     assert!(r.ok);
     assert_eq!(last(&c).1, "get_calendar_participants");
     assert_eq!(last(&c).2, json!({ "eventId": "E1", "calendarId": "cal" }));
@@ -981,7 +981,7 @@ async fn room_search_by_name_projected() {
     let (b, c) = bot(false, |_, _| {
         Ok(json!({ "result": { "rooms": [ { "id": "r1", "name": "永澄亭", "seats": 8 } ] } }))
     });
-    let r = b.calendar_room_search_by_name(" 永澄亭 ").await;
+    let r = b.calendar().search_rooms_by_name(" 永澄亭 ").await;
     assert!(r.ok);
     assert_eq!(last(&c).1, "search_rooms");
     assert_eq!(last(&c).2, json!({ "roomName": "永澄亭" }));
@@ -990,7 +990,7 @@ async fn room_search_by_name_projected() {
         json!({ "roomId": "r1", "roomName": "永澄亭", "capacity": 8 })
     );
     let (b, _) = bot(false, |_, _| Ok(json!({ "result": {} })));
-    let r = b.calendar_room_search_by_name("x").await;
+    let r = b.calendar().search_rooms_by_name("x").await;
     assert_eq!(r.data.unwrap()["reason"], "missing_collection");
 }
 
@@ -1002,7 +1002,7 @@ async fn room_find_paging() {
         )
     });
     let r = b
-        .calendar_room_find(CalendarRoomFindOptions {
+        .calendar().find_available_rooms_strict(CalendarRoomFindOptions {
             start: Some("2099-03-10T14:00:00+08:00".into()),
             end: Some("2099-03-10T15:00:00+08:00".into()),
             room_name: Some(" A ".into()),
@@ -1019,7 +1019,7 @@ async fn room_find_paging() {
     assert_eq!(d["complete"], true);
     assert_eq!(d["totalCount"], 1);
     assert!(
-        !b.calendar_room_find(CalendarRoomFindOptions {
+        !b.calendar().find_available_rooms_strict(CalendarRoomFindOptions {
             limit: Some(101),
             ..Default::default()
         })
@@ -1027,7 +1027,7 @@ async fn room_find_paging() {
         .ok
     );
     assert!(
-        !b.calendar_room_find(CalendarRoomFindOptions {
+        !b.calendar().find_available_rooms_strict(CalendarRoomFindOptions {
             page: Some(-1),
             ..Default::default()
         })
@@ -1042,7 +1042,7 @@ async fn room_groups_projected() {
     let (b, c) = bot(false, |_, _| {
         Ok(json!({ "result": { "groupList": [ { "groupId": 1, "groupName": "A 区" } ] } }))
     });
-    let r = b.calendar_room_groups(Some(10), Some(1)).await;
+    let r = b.calendar().list_room_groups_projected(Some(10), Some(1)).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(last(&c).1, "list_meeting_room_groups");
     assert_eq!(last(&c).2, json!({ "pageSize": "10", "pageIndex": "1" }));
@@ -1059,7 +1059,7 @@ async fn freebusy_projected() {
             { "start": { "dateTime": "2026-03-10T14:00:00+08:00" }, "end": { "dateTime": "2026-03-10T15:00:00+08:00" } } ] } ] }))
     });
     let r = b
-        .calendar_freebusy(CalendarFreebusyOptions {
+        .calendar().query_freebusy(CalendarFreebusyOptions {
             users: s(&["u1"]),
             rooms: s(&["r1"]),
             start: "2026-03-10T14:00:00+08:00".into(),
@@ -1079,7 +1079,7 @@ async fn freebusy_projected() {
         Ok(json!({ "result": [ { "userId": "u1" } ] }))
     });
     let r = b
-        .calendar_freebusy(CalendarFreebusyOptions {
+        .calendar().query_freebusy(CalendarFreebusyOptions {
             users: s(&["u1"]),
             start: "2026-03-10T14:00:00+08:00".into(),
             end: "2026-03-10T18:00:00+08:00".into(),
@@ -1096,14 +1096,14 @@ async fn book_projected() {
             json!({ "result": { "calendars": [ { "id": "primary", "summary": "我的日历", "privilege": "owner", "desc": "d" } ] } }),
         )
     });
-    let r = b.calendar_book_list_projected().await;
+    let r = b.calendar().list_books_projected().await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(last(&c).1, "list_calendars");
     assert_eq!(
         r.data.unwrap()["calendars"][0],
         json!({ "calendarId": "primary", "summary": "我的日历", "privilege": "owner", "description": "d" })
     );
-    let r = b.calendar_book_search_projected("我的").await;
+    let r = b.calendar().search_books_projected("我的").await;
     assert!(r.ok);
     assert_eq!(last(&c).1, "search_calendar");
     assert_eq!(last(&c).2, json!({ "query": "我的" }));

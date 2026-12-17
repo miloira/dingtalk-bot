@@ -14,7 +14,7 @@ use super::util::*;
 use crate::bot::{ApiResult, DingTalkBot};
 use crate::dingtalk::{files, DtError, DtResult};
 
-/// `aitable_field_wait_ai` 的参数。
+/// `wait_field_ai_task` 的参数。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFieldWaitAiOptions {
     /// 本轮任务所属 Base ID（必填）
@@ -667,9 +667,9 @@ enum Outcome {
     Failed(Box<ApiResult>),
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 一次只读查询本轮 AI 固定目标的逐行状态，不重新触发 AI（dws `aitable field task-status`）。返回 MCP `data`。
-    pub async fn aitable_field_task_status(
+    pub async fn get_field_task_status(
         &self,
         base_id: &str,
         table_id: &str,
@@ -695,7 +695,7 @@ impl DingTalkBot {
     /// 结束时 `ok=true`，data 为累计进度并附 `operation = {id, state: pending | terminal_results_unverified,
     /// timedOut, remainingTasks}`；存在失败 / 超时 / 取消行时 `ok=false`（`aitable_ai_task_terminal_failure`）。
     /// dry_run 下直接报错（等待需要真实只读查询）。
-    pub async fn aitable_field_wait_ai(&self, o: AitableFieldWaitAiOptions) -> ApiResult {
+    pub async fn wait_field_ai_task(&self, o: AitableFieldWaitAiOptions) -> ApiResult {
         let tool = "get_ai_field_task_status";
         if self.options().dry_run {
             return ApiResult::invalid("任务状态等待需要真实只读查询；dry-run 不能确认本轮终态");

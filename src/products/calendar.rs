@@ -6,8 +6,8 @@
 //! - `internal/shortcut/calendar/*.go` + `internal/shortcut/calendarcompat`：快捷命令（`calendar +xxx`），
 //!   严格校验响应、投影成稳定字段，写操作写后读回验证。
 //!
-//! 每个方法的文档注释第一行标了对应的 dws 命令。读操作走 [`DingTalkBot::read`]（不受 dry_run 影响），
-//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）。
+//! 每个方法的文档注释第一行标了对应的 dws 命令。读操作走 [`crate::DingTalkBot::read`]（不受 dry_run 影响），
+//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）。
 //!
 //! 时间：dws 默认值（“今天”、“当前时间起 1 小时”）用的是 CLI 本机时区，这里固定按东八区计算；
 //! 不带时区的时间串按 Asia/Shanghai 解释（与 dws `ParseISOTimeToMillis` 一致）。
@@ -58,7 +58,7 @@ pub struct CalendarRecurrence {
     pub count: Option<i64>,
 }
 
-/// `calendar_event_list` 选项（dws `calendar event list`）。
+/// `list_events` 选项（dws `calendar event list`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarEventListOptions {
     /// 开始时间，省略 = 今天 00:00:00（东八区）
@@ -73,7 +73,7 @@ pub struct CalendarEventListOptions {
     pub limit: Option<i64>,
 }
 
-/// `calendar_event_instances` 选项（dws `calendar event instances`）。
+/// `list_event_instances` 选项（dws `calendar event instances`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarEventInstancesOptions {
     /// 循环日程（SeriesMaster）的 eventId，必填
@@ -90,7 +90,7 @@ pub struct CalendarEventInstancesOptions {
     pub limit: Option<i64>,
 }
 
-/// `calendar_event_create` 选项（dws `calendar event create`）。
+/// `create_event_atomic` 选项（dws `calendar event create`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarEventCreateOptions {
     /// 标题（必填，最多 2048 字符）
@@ -107,7 +107,7 @@ pub struct CalendarEventCreateOptions {
     pub attendees: Vec<String>,
     /// 参会人 openDingTalkId
     pub open_dingtalk_ids: Vec<String>,
-    /// 会议室 roomId（来自 `calendar_room_search`）
+    /// 会议室 roomId（来自 `search_rooms`）
     pub rooms: Vec<String>,
     /// 循环规则
     pub recurrence: Option<CalendarRecurrence>,
@@ -127,7 +127,7 @@ pub struct CalendarEventCreateOptions {
     pub add_online_meeting: Option<bool>,
 }
 
-/// `calendar_event_update` 选项（dws `calendar event update`）。
+/// `update_event_atomic` 选项（dws `calendar event update`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarEventUpdateOptions {
     /// 日程 ID（必填）
@@ -158,7 +158,7 @@ pub struct CalendarEventUpdateOptions {
     pub add_online_meeting: Option<bool>,
 }
 
-/// `calendar_event_suggest` 选项（dws `calendar event suggest`）。
+/// `suggest_event_times` 选项（dws `calendar event suggest`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarEventSuggestOptions {
     /// 推荐范围开始（原样透传）
@@ -173,7 +173,7 @@ pub struct CalendarEventSuggestOptions {
     pub duration: Option<u32>,
 }
 
-/// `calendar_room_search` 选项（dws `calendar room search`）。
+/// `search_rooms` 选项（dws `calendar room search`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarRoomSearchOptions {
     /// 会议室名称（只传名称、不传时间 = 按名称搜索，不检查可用性）
@@ -192,7 +192,7 @@ pub struct CalendarRoomSearchOptions {
     pub page: Option<u32>,
 }
 
-/// `calendar_busy_search` 选项（dws `calendar busy search`）。
+/// `query_busy` 选项（dws `calendar busy search`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarBusySearchOptions {
     /// 用户 userId（与 rooms 至少其一）
@@ -205,7 +205,7 @@ pub struct CalendarBusySearchOptions {
     pub end: String,
 }
 
-/// `calendar_agenda` 选项（dws `calendar +agenda`）。
+/// `get_agenda` 选项（dws `calendar +agenda`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarAgendaOptions {
     /// 开始时间 RFC3339，省略 = 今天 00:00
@@ -220,7 +220,7 @@ pub struct CalendarAgendaOptions {
     pub limit: Option<i64>,
 }
 
-/// `calendar_create` 选项（dws `calendar +create`）。
+/// `create_event` 选项（dws `calendar +create`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarCreateOptions {
     /// 标题（必填，最多 2048 字符）
@@ -245,7 +245,7 @@ pub struct CalendarCreateOptions {
     pub calendar_id: Option<String>,
 }
 
-/// `calendar_update` 选项（dws `calendar +update`）。
+/// `update_event` 选项（dws `calendar +update`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarUpdateOptions {
     /// 日程 eventId（必填）
@@ -272,7 +272,7 @@ pub struct CalendarUpdateOptions {
     pub calendar_id: Option<String>,
 }
 
-/// `calendar_search_event` 选项（dws `calendar +search-event`）。
+/// `search_events` 选项（dws `calendar +search-event`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarSearchEventOptions {
     /// 标题 / 描述 / 地点关键词（必填，不区分大小写）
@@ -289,7 +289,7 @@ pub struct CalendarSearchEventOptions {
     pub limit: Option<i64>,
 }
 
-/// `calendar_suggestion` 选项（dws `calendar +suggestion`）。
+/// `suggest_common_free_times` 选项（dws `calendar +suggestion`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarSuggestionOptions {
     /// 参与者 userId（必填，自动去重）
@@ -304,7 +304,7 @@ pub struct CalendarSuggestionOptions {
     pub timezone: Option<String>,
 }
 
-/// `calendar_room_find` 选项（dws `calendar +room-find`）。
+/// `find_available_rooms_strict` 选项（dws `calendar +room-find`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarRoomFindOptions {
     /// 开始时间 RFC3339，默认当前时间 +1 分钟
@@ -323,7 +323,7 @@ pub struct CalendarRoomFindOptions {
     pub page: Option<i64>,
 }
 
-/// `calendar_freebusy` 选项（dws `calendar +freebusy`）。
+/// `query_freebusy` 选项（dws `calendar +freebusy`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarFreebusyOptions {
     /// 用户 userId（与 rooms 至少其一）
@@ -1449,7 +1449,7 @@ fn check_free_busy(v: &Option<String>) -> Step<()> {
 /* 原子命令（internal/helpers/calendar.go）                             */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::CalendarApi<'_> {
     async fn calendar_sorted_events(
         &self,
         tool: &str,
@@ -1488,7 +1488,7 @@ impl DingTalkBot {
     /// 查询日程列表（dws `calendar event list`）。
     ///
     /// 不传起止时默认今天；结果里丢掉无 id 的日程、按开始时间排序，并注入 `searchRange` / `paginationHint`。
-    pub async fn calendar_event_list(&self, o: CalendarEventListOptions) -> ApiResult {
+    pub async fn list_events(&self, o: CalendarEventListOptions) -> ApiResult {
         let (s, e, ss, es) = tri!(Self::calendar_list_window(&o.start, &o.end).map_err(dt_err));
         let mut args = Map::new();
         args.insert("startTime".into(), json!(s));
@@ -1507,7 +1507,7 @@ impl DingTalkBot {
     }
 
     /// 获取日程详情（dws `calendar event get`）。
-    pub async fn calendar_event_get(&self, id: &str, calendar_id: Option<&str>) -> ApiResult {
+    pub async fn get_event_atomic(&self, id: &str, calendar_id: Option<&str>) -> ApiResult {
         let id = tri!(required(id, "id").map_err(dt_err));
         let mut args = json!({ "eventId": id });
         if let Some(c) = calendar_id.filter(|c| !c.is_empty()) {
@@ -1517,7 +1517,7 @@ impl DingTalkBot {
     }
 
     /// 创建日程（dws `calendar event create`）。
-    pub async fn calendar_event_create(&self, o: CalendarEventCreateOptions) -> ApiResult {
+    pub async fn create_event_atomic(&self, o: CalendarEventCreateOptions) -> ApiResult {
         let to = json!({ "title": o.title, "start": o.start, "end": o.end });
         let args = (|| -> DtResult<Value> {
             let mut a = Map::new();
@@ -1573,7 +1573,7 @@ impl DingTalkBot {
     }
 
     /// 修改日程（dws `calendar event update`）。改参会人 / 会议室请用 attendee / room 命令。
-    pub async fn calendar_event_update(&self, o: CalendarEventUpdateOptions) -> ApiResult {
+    pub async fn update_event_atomic(&self, o: CalendarEventUpdateOptions) -> ApiResult {
         let to = json!({ "eventId": o.id });
         let args = (|| -> DtResult<Value> {
             let mut a = Map::new();
@@ -1615,7 +1615,7 @@ impl DingTalkBot {
     }
 
     /// 删除日程（dws `calendar event delete`）。组织者删除会通知所有参与者。
-    pub async fn calendar_event_delete(&self, id: &str, calendar_id: Option<&str>) -> ApiResult {
+    pub async fn delete_event(&self, id: &str, calendar_id: Option<&str>) -> ApiResult {
         let args = required(id, "id").map(|id| {
             let mut a = json!({ "eventId": id });
             if let Some(c) = calendar_id.filter(|c| !c.is_empty()) {
@@ -1633,7 +1633,7 @@ impl DingTalkBot {
     }
 
     /// 建议日程时间（dws `calendar event suggest`）。参数原样透传。
-    pub async fn calendar_event_suggest(&self, o: CalendarEventSuggestOptions) -> ApiResult {
+    pub async fn suggest_event_times(&self, o: CalendarEventSuggestOptions) -> ApiResult {
         let mut a = Map::new();
         if let Some(v) = non_empty(&o.start) {
             a.insert("start".into(), json!(v));
@@ -1656,7 +1656,7 @@ impl DingTalkBot {
     }
 
     /// 响应日程（dws `calendar event respond`）：status 为 `needsAction|accepted|declined|tentative`。
-    pub async fn calendar_event_respond(
+    pub async fn respond_event_atomic(
         &self,
         id: &str,
         status: &str,
@@ -1685,8 +1685,8 @@ impl DingTalkBot {
         .await
     }
 
-    /// 查询循环日程的实例列表（dws `calendar event instances`）。后处理同 `calendar_event_list`。
-    pub async fn calendar_event_instances(&self, o: CalendarEventInstancesOptions) -> ApiResult {
+    /// 查询循环日程的实例列表（dws `calendar event instances`）。后处理同 `list_events`。
+    pub async fn list_event_instances(&self, o: CalendarEventInstancesOptions) -> ApiResult {
         let id = tri!(required(&o.id, "id").map_err(dt_err));
         let (s, e, ss, es) = tri!(Self::calendar_list_window(&o.start, &o.end).map_err(dt_err));
         let mut args = Map::new();
@@ -1707,7 +1707,7 @@ impl DingTalkBot {
     }
 
     /// 获取日程分享信息（dws `calendar event share-info`）：主题、组织人、地点、入会信息。
-    pub async fn calendar_event_share_info(
+    pub async fn get_event_share_info(
         &self,
         id: &str,
         calendar_id: Option<&str>,
@@ -1725,7 +1725,7 @@ impl DingTalkBot {
     }
 
     /// 查看参会人（dws `calendar attendee list`）：返回服务端原始响应。
-    pub async fn calendar_attendee_list(
+    pub async fn list_attendees(
         &self,
         event: &str,
         calendar_id: Option<&str>,
@@ -1739,7 +1739,7 @@ impl DingTalkBot {
     }
 
     /// 添加参会人（dws `calendar attendee add`）。`optional=true` 时为可选参会人。
-    pub async fn calendar_attendee_add(
+    pub async fn add_attendee(
         &self,
         event: &str,
         attendees: &[String],
@@ -1772,7 +1772,7 @@ impl DingTalkBot {
     }
 
     /// 移除参会人（dws `calendar attendee delete`）。
-    pub async fn calendar_attendee_delete(
+    pub async fn delete_attendee(
         &self,
         event: &str,
         attendees: &[String],
@@ -1805,7 +1805,7 @@ impl DingTalkBot {
     /// 只给 `room_name`、不给起止时间 → `search_rooms` 按名称模糊搜索（不检查可用性）；
     /// 否则 → `query_available_meeting_room` 按时间段查可用会议室（默认当前时间 +1 分钟起 1 小时，
     /// 过去的 start 自动修正为 +1 分钟，过去的 end 报错）。结果里注入 `hint`（含 `searchMode` / `searchRange`）。
-    pub async fn calendar_room_search(&self, o: CalendarRoomSearchOptions) -> ApiResult {
+    pub async fn search_rooms(&self, o: CalendarRoomSearchOptions) -> ApiResult {
         let room_name = o.room_name.as_deref().unwrap_or("").trim().to_string();
         let start_in = non_empty(&o.start).map(str::to_string);
         let end_in = non_empty(&o.end).map(str::to_string);
@@ -1889,7 +1889,7 @@ impl DingTalkBot {
     }
 
     /// 预定会议室（dws `calendar room add`）：把会议室加入日程。
-    pub async fn calendar_room_add(
+    pub async fn add_room(
         &self,
         event: &str,
         rooms: &[String],
@@ -1906,7 +1906,7 @@ impl DingTalkBot {
     }
 
     /// 移除会议室（dws `calendar room delete`）。
-    pub async fn calendar_room_delete(
+    pub async fn delete_room(
         &self,
         event: &str,
         rooms: &[String],
@@ -1952,7 +1952,7 @@ impl DingTalkBot {
     }
 
     /// 会议室分组列表（dws `calendar room list-groups`）。
-    pub async fn calendar_room_list_groups(
+    pub async fn list_room_groups(
         &self,
         limit: Option<u32>,
         page: Option<u32>,
@@ -1971,7 +1971,7 @@ impl DingTalkBot {
     }
 
     /// 查询用户 / 会议室闲忙（dws `calendar busy search`）：丢掉 status 为空的 scheduleItems。
-    pub async fn calendar_busy_search(&self, o: CalendarBusySearchOptions) -> ApiResult {
+    pub async fn query_busy(&self, o: CalendarBusySearchOptions) -> ApiResult {
         let users = clean(&o.users);
         let rooms = clean(&o.rooms);
         if users.is_empty() && rooms.is_empty() {
@@ -2014,7 +2014,7 @@ impl DingTalkBot {
     }
 
     /// 添加日程附件（dws `calendar attachment add`）。`files` 每项为 `<fileId>:<name>`（先用钉盘上传拿 fileId）。
-    pub async fn calendar_attachment_add(
+    pub async fn add_attachment(
         &self,
         event: &str,
         files: &[String],
@@ -2053,13 +2053,13 @@ impl DingTalkBot {
     }
 
     /// 查询主日历共享给了谁（dws `calendar acl list`）。
-    pub async fn calendar_acl_list(&self) -> ApiResult {
+    pub async fn list_acls(&self) -> ApiResult {
         self.read(P, "list_acls", json!({})).await
     }
 
     /// 把我的日历共享给某人（dws `calendar acl add`）：
     /// privilege 为 `free_busy_reader|title_reader|reader|writer`；`no_notification` 不发提醒。
-    pub async fn calendar_acl_add(
+    pub async fn add_acl(
         &self,
         user: &str,
         privilege: &str,
@@ -2091,8 +2091,8 @@ impl DingTalkBot {
         .await
     }
 
-    /// 删除日历访问权限（dws `calendar acl delete`）。aclId 来自 `calendar_acl_list`。
-    pub async fn calendar_acl_delete(&self, acl_id: &str) -> ApiResult {
+    /// 删除日历访问权限（dws `calendar acl delete`）。aclId 来自 `list_acls`。
+    pub async fn delete_acl(&self, acl_id: &str) -> ApiResult {
         let args = required(acl_id, "acl-id").map(|id| json!({ "aclId": id }));
         self.write(
             WriteMeta::new("calendar acl delete").to(json!({ "aclId": acl_id })),
@@ -2104,25 +2104,25 @@ impl DingTalkBot {
     }
 
     /// 查询用户的日历本列表（dws `calendar book list`）：返回原始响应。主日历 id 固定为 `primary`。
-    pub async fn calendar_book_list(&self) -> ApiResult {
+    pub async fn list_books(&self) -> ApiResult {
         self.read(P, "list_calendars", json!({})).await
     }
 
     /// 查询指定日历本（dws `calendar book get`）。
-    pub async fn calendar_book_get(&self, id: &str) -> ApiResult {
+    pub async fn get_book(&self, id: &str) -> ApiResult {
         let id = tri!(required(id, "id").map_err(dt_err));
         self.read(P, "get_calendar", json!({ "calendarId": id }))
             .await
     }
 
     /// 按名称搜索日历本（dws `calendar book search`）：返回原始响应。
-    pub async fn calendar_book_search(&self, query: &str) -> ApiResult {
+    pub async fn search_books(&self, query: &str) -> ApiResult {
         let q = tri!(required(query, "query").map_err(dt_err));
         self.read(P, "search_calendar", json!({ "query": q })).await
     }
 
     /// 更新日历本（dws `calendar book update`）：需 owner 权限；主日历和他人共享的日历不支持。
-    pub async fn calendar_book_update(
+    pub async fn update_book(
         &self,
         id: &str,
         summary: Option<&str>,
@@ -2197,10 +2197,10 @@ const BOOK_ROW: &[(&str, &[&str])] = &[
     ("type", &["type", "calendarType", "calendar_type"]),
 ];
 
-impl DingTalkBot {
+impl crate::products::CalendarApi<'_> {
     /// 查询日程列表（dws `calendar +agenda`）：严格校验、投影为 eventId/summary/start/end/status/location，
     /// 并给出分页终态（complete / hasMore / nextCursor）。不传时间默认今天。
-    pub async fn calendar_agenda(&self, o: CalendarAgendaOptions) -> ApiResult {
+    pub async fn get_agenda(&self, o: CalendarAgendaOptions) -> ApiResult {
         if let Some(l) = o.limit {
             if !(1..=100).contains(&l) {
                 return ApiResult::invalid("--limit 必须在 1-100 之间");
@@ -2245,7 +2245,7 @@ impl DingTalkBot {
     }
 
     /// 严格获取日程详情（dws `calendar +get`）：拒绝空响应 / 缺对象 / id 不符，补 `eventId`。
-    pub async fn calendar_get(&self, event: &str, calendar_id: Option<&str>) -> ApiResult {
+    pub async fn get_event(&self, event: &str, calendar_id: Option<&str>) -> ApiResult {
         let id = tri!(required(event, "event").map_err(dt_err));
         let cid = calendar_id.map(str::to_string);
         let data = tri!(fetch(self, "get_calendar_detail", event_target(&id, &cid)).await);
@@ -2258,7 +2258,7 @@ impl DingTalkBot {
 
     /// 创建日程并读回验证（dws `calendar +create`）：创建响应必须有 success=true 和 eventId，
     /// 且 `get_calendar_detail` 读回的标题 / 起止时间（及传了的描述、时区、地点、忙闲）与请求一致。
-    pub async fn calendar_create(&self, o: CalendarCreateOptions) -> ApiResult {
+    pub async fn create_event(&self, o: CalendarCreateOptions) -> ApiResult {
         if o.title.trim().is_empty() {
             return ApiResult::invalid("flag --title is required");
         }
@@ -2368,7 +2368,7 @@ impl DingTalkBot {
     /// 分阶段更新日程并读回验证（dws `calendar +update`）：先读详情确认日程存在，再依次
     /// `update_calendar_event` → `remove_calendar_participant` → `add_calendar_participant`，最后读回字段与参会人。
     /// 多阶段不是事务，失败时错误里列出已完成的步骤（data.completedSteps）。
-    pub async fn calendar_update(&self, o: CalendarUpdateOptions) -> ApiResult {
+    pub async fn update_event(&self, o: CalendarUpdateOptions) -> ApiResult {
         let id = tri!(required(&o.event, "event").map_err(dt_err));
         if o.start.is_some() != o.end.is_some() {
             return ApiResult::invalid("--start 与 --end 必须同时传入");
@@ -2494,7 +2494,7 @@ impl DingTalkBot {
 
     /// 响应日程邀请并读取终态（dws `calendar +rsvp`）：status 为 `accept|decline|tentative|needs-action`，
     /// 映射成 `accepted|declined|tentative|needsAction`；写前确认日程存在，写后读回校验 responseStatus。
-    pub async fn calendar_rsvp(
+    pub async fn respond_event(
         &self,
         event: &str,
         status: &str,
@@ -2570,7 +2570,7 @@ impl DingTalkBot {
 
     /// 在一个日程页内搜索（dws `calendar +search-event`）：钉钉没有日程全文搜索接口，这里在
     /// `list_calendar_events` 当前页按标题 / 描述 / 地点过滤，并保留 nextCursor/hasMore（单页零命中不代表全局没有）。
-    pub async fn calendar_search_event(&self, o: CalendarSearchEventOptions) -> ApiResult {
+    pub async fn search_events(&self, o: CalendarSearchEventOptions) -> ApiResult {
         let limit = o.limit.unwrap_or(100);
         if !(1..=100).contains(&limit) {
             return ApiResult::invalid("--limit 必须在 1-100 之间");
@@ -2630,7 +2630,7 @@ impl DingTalkBot {
     }
 
     /// 按 userId 推荐共同空闲时间（dws `calendar +suggestion`）：显式 `recommendEventTimes: []` 才算没有建议。
-    pub async fn calendar_suggestion(&self, o: CalendarSuggestionOptions) -> ApiResult {
+    pub async fn suggest_common_free_times(&self, o: CalendarSuggestionOptions) -> ApiResult {
         const OP: &str = "calendar/list_suggested_event_times";
         let users = dedupe(&o.users);
         if users.is_empty() {
@@ -2684,7 +2684,7 @@ impl DingTalkBot {
     }
 
     /// 查看日程参会人（dws `calendar +attendee-list`）：投影为 displayName/userId/responseStatus/self。
-    pub async fn calendar_attendee_list_projected(
+    pub async fn list_attendees_projected(
         &self,
         event: &str,
         calendar_id: Option<&str>,
@@ -2703,7 +2703,7 @@ impl DingTalkBot {
     }
 
     /// 按名称模糊搜索会议室（dws `calendar +room-search`，不检查可用性）：投影为 roomId/roomName/capacity/location。
-    pub async fn calendar_room_search_by_name(&self, room_name: &str) -> ApiResult {
+    pub async fn search_rooms_by_name(&self, room_name: &str) -> ApiResult {
         const OP: &str = "calendar/search_rooms";
         let name = tri!(required(room_name, "room-name").map_err(dt_err));
         let data = tri!(fetch(self, "search_rooms", json!({ "roomName": name })).await);
@@ -2734,7 +2734,7 @@ impl DingTalkBot {
 
     /// 按时间段严格搜索可用会议室（dws `calendar +room-find`）：默认当前时间 +1 分钟起 1 小时，
     /// limit 1-100（默认 20）、page ≥0（默认 0），返回当前页与页码信息。
-    pub async fn calendar_room_find(&self, o: CalendarRoomFindOptions) -> ApiResult {
+    pub async fn find_available_rooms_strict(&self, o: CalendarRoomFindOptions) -> ApiResult {
         const OP: &str = "calendar/query_available_meeting_room";
         let page_size = o.limit.unwrap_or(20);
         if !(1..=100).contains(&page_size) {
@@ -2807,7 +2807,7 @@ impl DingTalkBot {
     }
 
     /// 会议室分组列表（dws `calendar +room-groups`）：投影为 groupId/groupName。
-    pub async fn calendar_room_groups(&self, limit: Option<u32>, page: Option<u32>) -> ApiResult {
+    pub async fn list_room_groups_projected(&self, limit: Option<u32>, page: Option<u32>) -> ApiResult {
         const OP: &str = "calendar/list_meeting_room_groups";
         let mut a = json!({});
         if let Some(l) = limit {
@@ -2838,7 +2838,7 @@ impl DingTalkBot {
     }
 
     /// 查询用户 / 会议室闲忙（dws `calendar +freebusy`）：展开为忙碌时段列表 `busy: [{start,end}]`，`free` = 无忙碌时段。
-    pub async fn calendar_freebusy(&self, o: CalendarFreebusyOptions) -> ApiResult {
+    pub async fn query_freebusy(&self, o: CalendarFreebusyOptions) -> ApiResult {
         const OP: &str = "calendar/query_busy_status";
         if o.users.is_empty() && o.rooms.is_empty() {
             return ApiResult::invalid("--users 与 --rooms 至少指定其一");
@@ -2903,7 +2903,7 @@ impl DingTalkBot {
     }
 
     /// 查询日历本列表（dws `calendar +book-list`）：投影为 calendarId/summary/privilege/type/description。
-    pub async fn calendar_book_list_projected(&self) -> ApiResult {
+    pub async fn list_books_projected(&self) -> ApiResult {
         const OP: &str = "calendar/list_calendars";
         let data = tri!(fetch(self, "list_calendars", json!({})).await);
         let (items, _) = tri!(require_collection(
@@ -2921,7 +2921,7 @@ impl DingTalkBot {
     }
 
     /// 按名称模糊搜索日历本（dws `calendar +book-search`）：投影为 calendarId/summary/privilege/type。
-    pub async fn calendar_book_search_projected(&self, query: &str) -> ApiResult {
+    pub async fn search_books_projected(&self, query: &str) -> ApiResult {
         const OP: &str = "calendar/search_calendar";
         let q = tri!(required(query, "query").map_err(dt_err));
         let data = tri!(fetch(self, "search_calendar", json!({ "query": q })).await);

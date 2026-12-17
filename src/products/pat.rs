@@ -4,9 +4,9 @@
 //! `internal/pat/{browser_policy,chmod}.go`（`pat browser-policy`、`pat chmod`）。
 //! `internal/helpers/pat.go` 只是自动生成的空壳，没有命令。
 //!
-//! - [`DingTalkBot::pat_browser_policy`]：`pat +browser-policy` 与 `pat browser-policy` 合并，按快捷命令实现
+//! - [`crate::products::PatApi::set_browser_policy`]：`pat +browser-policy` 与 `pat browser-policy` 合并，按快捷命令实现
 //!   （dry_run 预览、写入后对同一策略项读回验证、结果不含 agentCode）。只写本地 `<config_dir>/pat_policy.json`。
-//! - [`DingTalkBot::pat_chmod`]：`pat chmod`，含 batch plan → batch grant 及对旧服务端的兼容回退。
+//! - [`crate::products::PatApi::grant_scopes`]：`pat chmod`，含 batch plan → batch grant 及对旧服务端的兼容回退。
 //! - `pat +authorize` 在 dws 里是 unavailable 的路由占位（只返回“请使用 pat chmod”的校验错误），没有移植。
 //!
 //! 与 dws 的差异：dws 在调用 PAT 工具时会临时设置 `DINGTALK_DWS_AGENTCODE` / `DINGTALK_SESSION_ID` /
@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::verr;
 
@@ -36,7 +36,7 @@ const METADATA_CODES: &[&str] = &[
 ];
 const IDENTITY_KEYS: &[&str] = &["agentCode", "sessionId", "orgId", "uid", "source", "caller"];
 
-/// `pat_chmod` 选项（`pat chmod`）。
+/// `grant_scopes` 选项（`pat chmod`）。
 #[derive(Debug, Clone, Default)]
 pub struct PatChmodOptions {
     /// 要授予的 scope，格式 `<product>.<entity>:<permission>`（如 `aitable.record:query`）
@@ -408,14 +408,14 @@ fn collect_codes(groups: &[String]) -> Vec<String> {
     out
 }
 
-impl DingTalkBot {
+impl crate::products::PatApi<'_> {
     /// 配置 PAT 授权时是否允许打开本地浏览器（dws `pat +browser-policy` / `pat browser-policy`）。
     ///
     /// `agent_code` 为空写全局默认策略（scope=default），否则写该 Agent 的策略（scope=agent；必须是 1-64 位
     /// 字母、数字、下划线或连字符；不从环境变量回退）。只改本地 `<config_dir>/pat_policy.json`，不调用 MCP。
     /// dry_run 时返回预览 `{scope, openBrowser, executed:false, verified:false}`；否则写入后对同一策略项读回，
     /// 一致才返回 `{scope, openBrowser, executed:true, verified:true}`。结果不包含 agentCode。
-    pub async fn pat_browser_policy(&self, enabled: bool, agent_code: Option<&str>) -> ApiResult {
+    pub async fn set_browser_policy(&self, enabled: bool, agent_code: Option<&str>) -> ApiResult {
         let agent = agent_code.unwrap_or_default().trim().to_string();
         if !agent.is_empty() && !agent_code_ok(&agent) {
             return ApiResult::err(&verr(
@@ -524,7 +524,7 @@ impl DingTalkBot {
     ///
     /// dry_run：用计划时只执行 batch_plan（不写入）并返回计划；否则返回将要调用的 batch_grant 参数。
     /// 服务端返回的 agentCode 与请求不一致时报错。dws 的 `--yes` 交互确认未移植，调用即视为已确认。
-    pub async fn pat_chmod(&self, o: PatChmodOptions) -> ApiResult {
+    pub async fn grant_scopes(&self, o: PatChmodOptions) -> ApiResult {
         let label = "pat.chmod";
         let fail = |e: DtError, tool: &str, args: Option<Value>| {
             self.log(json!({ "dir": "fail", "action": label, "to": { "scopes": o.scopes }, "error": e.message }));

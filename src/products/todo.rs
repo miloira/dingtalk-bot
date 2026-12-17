@@ -4,13 +4,13 @@
 //! 与 `internal/shortcut/todo/{todo,lifecycle,common}.go`（快捷命令 `todo +xxx`，带严格响应校验与写后读回）。
 //! 每个方法注释第一行标了对应的 dws 命令。
 //!
-//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{chatmsg, files, DtError, DtResult};
 use crate::guards::StrList;
 
@@ -837,7 +837,7 @@ fn update_field_matches(key: &str, actual: Option<&Value>, expected: &Value) -> 
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::TodoApi<'_> {
     async fn todo_call(&self, tool: &str, args: Value) -> DtResult<Value> {
         self.caller().call(PRODUCT, tool, args).await
     }
@@ -901,7 +901,7 @@ impl DingTalkBot {
     /* ---------------- todo task（原子命令） ---------------- */
 
     /// 创建待办（dws `todo task create`，`create_personal_todo`）。写操作。
-    pub async fn todo_task_create(&self, o: TodoTaskCreateOptions) -> ApiResult {
+    pub async fn create_task_atomic(&self, o: TodoTaskCreateOptions) -> ApiResult {
         let title = o.title.clone();
         let args = create_vo(o, None);
         self.todo_write(
@@ -915,7 +915,7 @@ impl DingTalkBot {
     }
 
     /// 创建子待办（dws `todo task create-sub`，`create_personal_sub_todo`）。`parent_id` 必须是纯数字。写操作。
-    pub async fn todo_task_create_sub(
+    pub async fn create_subtask(
         &self,
         parent_id: &str,
         o: TodoTaskCreateOptions,
@@ -934,7 +934,7 @@ impl DingTalkBot {
 
     /// 查询待办列表（dws `todo task list`，`get_user_todos_in_current_org` / `query_all` 时 `get_user_todos`）。
     /// size > 20 时从 page 开始按 20 条一页自动翻页，合并成 `{"result":{"todoCards":[...]}}`。
-    pub async fn todo_task_list(&self, o: TodoTaskListOptions) -> ApiResult {
+    pub async fn list_tasks(&self, o: TodoTaskListOptions) -> ApiResult {
         let tool = if o.query_all {
             "get_user_todos"
         } else {
@@ -997,7 +997,7 @@ impl DingTalkBot {
     }
 
     /// 查询子待办列表（dws `todo task list-sub`，`list_sub_tasks`）。原始响应。
-    pub async fn todo_task_list_sub(&self, task_id: &str) -> ApiResult {
+    pub async fn list_subtasks_atomic(&self, task_id: &str) -> ApiResult {
         let tool = "list_sub_tasks";
         let id = match required(task_id, "task_id") {
             Ok(v) => v,
@@ -1012,7 +1012,7 @@ impl DingTalkBot {
     }
 
     /// 修改待办（dws `todo task update`，`update_todo_task`）。只发送给了的字段。写操作。
-    pub async fn todo_task_update(&self, task_id: &str, o: TodoTaskUpdateOptions) -> ApiResult {
+    pub async fn update_task_atomic(&self, task_id: &str, o: TodoTaskUpdateOptions) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             let mut inner = Map::new();
             inner.insert("taskId".into(), json!(required(task_id, "task_id")?));
@@ -1042,7 +1042,7 @@ impl DingTalkBot {
 
     /// 修改执行者的待办完成状态（dws `todo task done`，`update_todo_done_status`）。
     /// 非 dry_run 时先用 `get_todo_detail` 确认待办存在。写操作。
-    pub async fn todo_task_done(&self, task_id: &str, status: bool) -> ApiResult {
+    pub async fn set_task_done(&self, task_id: &str, status: bool) -> ApiResult {
         let tool = "update_todo_done_status";
         let id = match required(task_id, "task_id") {
             Ok(v) => v,
@@ -1073,7 +1073,7 @@ impl DingTalkBot {
 
     /// 待办详情（dws `todo task get`，`get_todo_detail`）。原始响应；
     /// `result.todoDetailModel.detailUrl.appUrl / pcUrl` 改写成 `dingtalk://` 侧边栏链接。
-    pub async fn todo_task_get(&self, task_id: &str) -> ApiResult {
+    pub async fn get_task_atomic(&self, task_id: &str) -> ApiResult {
         let tool = "get_todo_detail";
         let id = match required(task_id, "task_id") {
             Ok(v) => v,
@@ -1099,7 +1099,7 @@ impl DingTalkBot {
     }
 
     /// 删除待办（dws `todo task delete`，`delete_todo`）。不可逆，写操作。
-    pub async fn todo_task_delete(&self, task_id: &str) -> ApiResult {
+    pub async fn delete_task(&self, task_id: &str) -> ApiResult {
         let args = required(task_id, "task_id").map(|id| json!({ "taskId": id }));
         self.todo_write(
             "删除待办",
@@ -1112,7 +1112,7 @@ impl DingTalkBot {
     }
 
     /// 添加待办执行人（dws `todo task add-executor`，`add_task_executors`）。写操作。
-    pub async fn todo_task_add_executor(
+    pub async fn add_task_executor(
         &self,
         task_id: &str,
         executors: impl StrList,
@@ -1133,7 +1133,7 @@ impl DingTalkBot {
     }
 
     /// 移除待办执行人（dws `todo task remove-executor`，`remove_task_executors`）。写操作。
-    pub async fn todo_task_remove_executor(
+    pub async fn remove_task_executor(
         &self,
         task_id: &str,
         executors: impl StrList,
@@ -1154,7 +1154,7 @@ impl DingTalkBot {
     }
 
     /// 添加待办参与人（dws `todo task add-participant`，`add_task_participants`）。写操作。
-    pub async fn todo_task_add_participant(
+    pub async fn add_task_participant(
         &self,
         task_id: &str,
         participants: impl StrList,
@@ -1175,7 +1175,7 @@ impl DingTalkBot {
     }
 
     /// 移除待办参与人（dws `todo task remove-participant`，`remove_task_participants`）。写操作。
-    pub async fn todo_task_remove_participant(
+    pub async fn remove_task_participant(
         &self,
         task_id: &str,
         participants: impl StrList,
@@ -1197,7 +1197,7 @@ impl DingTalkBot {
 
     /// 添加待办提醒（dws `todo task add-reminder`，`add_todo_reminder`）。
     /// 上游没有提醒读接口，成功只代表写入回执。写操作。
-    pub async fn todo_task_add_reminder(
+    pub async fn add_task_reminder(
         &self,
         task_id: &str,
         o: TodoAddReminderOptions,
@@ -1247,7 +1247,7 @@ impl DingTalkBot {
     /// 重置待办提醒（dws `todo task reset-reminder`，`reset_todo_reminder`）。
     /// `reminder_rules` 省略 = 清除（发送 null）；给了必须是对象数组（也可传 JSON 文本），
     /// 每条按 baseTime 提供整数 dueDateOffset 或 ISO8601 reminderTimeStamp（会转成毫秒）。写操作。
-    pub async fn todo_task_reset_reminder(
+    pub async fn reset_task_reminder(
         &self,
         task_id: &str,
         reminder_rules: Option<Value>,
@@ -1272,7 +1272,7 @@ impl DingTalkBot {
 
     /// 上传待办附件（dws `todo task add-attachment`）：`init_todo_file_upload` → PUT → `commit_todo_file_upload`
     /// → `add_todo_attachment`。`file_path` 必须是工作目录内的相对路径。dry_run 时只校验文件、不上传。写操作。
-    pub async fn todo_task_add_attachment(&self, task_id: &str, file_path: &str) -> ApiResult {
+    pub async fn add_task_attachment(&self, task_id: &str, file_path: &str) -> ApiResult {
         let tool = "add_todo_attachment";
         let label = "上传待办附件";
         let to = json!({ "taskId": task_id, "file": file_path });
@@ -1343,7 +1343,7 @@ impl DingTalkBot {
     }
 
     /// 查询待办附件列表（dws `todo task list-attachment`，`list_todo_attachment`）。先确认待办存在。原始响应。
-    pub async fn todo_task_list_attachment(&self, task_id: &str) -> ApiResult {
+    pub async fn list_attachments_atomic(&self, task_id: &str) -> ApiResult {
         let tool = "list_todo_attachment";
         let id = match required(task_id, "task_id") {
             Ok(v) => v,
@@ -1361,7 +1361,7 @@ impl DingTalkBot {
     }
 
     /// 删除待办附件（dws `todo task remove-attachment`，`remove_todo_attachment`）。不可逆，写操作。
-    pub async fn todo_task_remove_attachment(
+    pub async fn remove_task_attachment(
         &self,
         task_id: &str,
         attachment_id: &str,
@@ -1384,7 +1384,7 @@ impl DingTalkBot {
     /* ---------------- todo comment（原子命令） ---------------- */
 
     /// 新增待办评论（dws `todo comment add`，`add_todo_comment`）。写操作。
-    pub async fn todo_comment_add(&self, task_id: &str, content: &str) -> ApiResult {
+    pub async fn add_comment_atomic(&self, task_id: &str, content: &str) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             let id = required(task_id, "task_id")?;
             required(content, "content")?;
@@ -1401,7 +1401,7 @@ impl DingTalkBot {
     }
 
     /// 查询待办评论列表（dws `todo comment list`，`list_todo_comment`）。page 默认 1，size 默认 20。原始响应。
-    pub async fn todo_comment_list(
+    pub async fn list_comments_atomic(
         &self,
         task_id: &str,
         page: Option<u32>,
@@ -1425,7 +1425,7 @@ impl DingTalkBot {
     }
 
     /// 删除待办评论（dws `todo comment delete`，`delete_todo_comment`）。不可逆，写操作。
-    pub async fn todo_comment_delete(&self, task_id: &str, comment_id: &str) -> ApiResult {
+    pub async fn delete_comment(&self, task_id: &str, comment_id: &str) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             let id = required(task_id, "task_id")?;
             let cid = required(comment_id, "comment_id")?;
@@ -1444,7 +1444,7 @@ impl DingTalkBot {
     /* ---------------- todo tag（原子命令） ---------------- */
 
     /// 给待办打标（dws `todo tag add`，`tag_todo`）。写操作。
-    pub async fn todo_tag_add(&self, task_id: &str, tag_codes: impl StrList) -> ApiResult {
+    pub async fn add_tag_to_task(&self, task_id: &str, tag_codes: impl StrList) -> ApiResult {
         let args = (|| -> DtResult<Value> {
             let id = required(task_id, "task_id")?;
             let codes = parse_ids(tag_codes.into_vec());
@@ -1464,7 +1464,7 @@ impl DingTalkBot {
     }
 
     /// 删除待办标签定义（dws `todo tag delete`，`delete_todo_tag`）。不可逆，写操作。
-    pub async fn todo_tag_delete(&self, tag_codes: impl StrList) -> ApiResult {
+    pub async fn delete_tag(&self, tag_codes: impl StrList) -> ApiResult {
         let codes = parse_ids(tag_codes.into_vec());
         let args = if codes.is_empty() {
             Err(DtError::validation("--tag-codes 至少需要一个非空 code"))
@@ -1483,7 +1483,7 @@ impl DingTalkBot {
 
     /// 更新待办标签定义（dws `todo tag update`，`update_todo_tag`）。
     /// `user_tags` 是 JSON 数组（或其 JSON 文本），如 `[{"code":"code1","name":"新名称"}]`。写操作。
-    pub async fn todo_tag_update(&self, user_tags: Value) -> ApiResult {
+    pub async fn update_tag(&self, user_tags: Value) -> ApiResult {
         let args = json_arg(user_tags, "user-tags").and_then(|v| match v {
             Value::Array(a) => Ok(json!({ "UserTagAddRequest": { "userTags": a } })),
             _ => Err(DtError::validation("--user-tags 必须是 JSON 数组")),
@@ -1493,12 +1493,12 @@ impl DingTalkBot {
     }
 
     /// 查询待办标签列表（dws `todo tag list`，`list_todo_tags`）。原始响应。
-    pub async fn todo_tag_list(&self) -> ApiResult {
+    pub async fn list_tags(&self) -> ApiResult {
         self.read(PRODUCT, "list_todo_tags", json!({})).await
     }
 
     /// 创建待办标签（dws `todo tag create`，`create_todo_tag`）。写操作。
-    pub async fn todo_tag_create(&self, name: &str) -> ApiResult {
+    pub async fn create_tag(&self, name: &str) -> ApiResult {
         let args = required(name, "name")
             .map(|n| json!({ "UserTagAddRequest": { "userTags": [{ "name": n }] } }));
         self.todo_write(
@@ -1515,7 +1515,7 @@ impl DingTalkBot {
 
     /// 查询当前组织下我的待办（dws `todo +get-my-tasks`，`get_user_todos_in_current_org`）。
     /// 返回 `{count, todos, page, size, hasMore}`；`all` 时遍历全部分页返回 `{count, todos, complete}`。
-    pub async fn todo_get_my_tasks(&self, o: TodoGetMyTasksOptions) -> ApiResult {
+    pub async fn list_my_tasks(&self, o: TodoGetMyTasksOptions) -> ApiResult {
         let tool = "get_user_todos_in_current_org";
         match self.todo_get_my_tasks_inner(o).await {
             Ok(v) => ok_at(tool, v),
@@ -1632,7 +1632,7 @@ impl DingTalkBot {
     }
 
     /// 查询子待办列表（dws `todo +list-sub`，`list_sub_tasks`）。返回 `{count, subTasks:[{taskId, subject, dueTime}]}`。
-    pub async fn todo_list_sub(&self, task_id: &str) -> ApiResult {
+    pub async fn list_subtasks(&self, task_id: &str) -> ApiResult {
         let tool = "list_sub_tasks";
         let r = async {
             let id = required(task_id, "task_id")?;
@@ -1650,7 +1650,7 @@ impl DingTalkBot {
     }
 
     /// 查询待办详情（dws `todo +get`，`get_todo_detail`）。返回经严格校验的详情对象（taskId 必须与请求一致）。
-    pub async fn todo_get(&self, task_id: &str) -> ApiResult {
+    pub async fn get_task(&self, task_id: &str) -> ApiResult {
         let tool = "get_todo_detail";
         let r = async {
             let id = required(task_id, "task_id")?;
@@ -1665,7 +1665,7 @@ impl DingTalkBot {
 
     /// 查询待办附件列表（dws `todo +list-attachment`，`list_todo_attachment`）。
     /// 返回 `{count, attachments:[{attachmentId, fileName, fileSize, fileType}]}`。
-    pub async fn todo_list_attachment(&self, task_id: &str) -> ApiResult {
+    pub async fn list_attachments(&self, task_id: &str) -> ApiResult {
         let tool = "list_todo_attachment";
         let r = async {
             let id = required(task_id, "task_id")?;
@@ -1687,7 +1687,7 @@ impl DingTalkBot {
 
     /// 查询待办评论列表（dws `todo +list-comment`，`list_todo_comment`）。page > 0（默认 1），size 1-20（默认 20）。
     /// 返回 `{count, comments:[{commentId, content, creatorId, createTime}]}`。
-    pub async fn todo_list_comment(
+    pub async fn list_comments(
         &self,
         task_id: &str,
         page: Option<u32>,
@@ -1727,7 +1727,7 @@ impl DingTalkBot {
 
     /// 创建待办并读回验证（dws `todo +create`，`create_personal_todo` + `get_todo_detail`）。
     /// 需要 success=true 回执、稳定 taskId、读回标题一致；返回 `{taskId, verified, todo}`。写操作。
-    pub async fn todo_create(&self, o: TodoWriteOptions) -> ApiResult {
+    pub async fn create_task(&self, o: TodoWriteOptions) -> ApiResult {
         let tool = "create_personal_todo";
         let op = "todo/create_personal_todo";
         let title = o.title.clone().unwrap_or_default();
@@ -1795,7 +1795,7 @@ impl DingTalkBot {
 
     /// 更新待办并读回验证（dws `todo +update`，`update_todo_task` + `get_todo_detail`）。
     /// title / due / priority 至少一个；读回逐字段核对。返回 `{taskId, verified, todo}`。写操作。
-    pub async fn todo_update(&self, task_id: &str, o: TodoWriteOptions) -> ApiResult {
+    pub async fn update_task(&self, task_id: &str, o: TodoWriteOptions) -> ApiResult {
         let tool = "update_todo_task";
         let op = "todo/update_todo_task";
         let built = (|| -> DtResult<Map<String, Value>> {
@@ -1866,12 +1866,12 @@ impl DingTalkBot {
     }
 
     /// 完成待办并读回验证（dws `todo +complete`，`update_todo_done_status` isDone="true"）。写操作。
-    pub async fn todo_complete(&self, task_id: &str) -> ApiResult {
+    pub async fn complete_task(&self, task_id: &str) -> ApiResult {
         self.todo_set_done(task_id, true).await
     }
 
     /// 重新打开待办并读回验证（dws `todo +reopen`，`update_todo_done_status` isDone="false"）。写操作。
-    pub async fn todo_reopen(&self, task_id: &str) -> ApiResult {
+    pub async fn reopen_task(&self, task_id: &str) -> ApiResult {
         self.todo_set_done(task_id, false).await
     }
 
@@ -1947,7 +1947,7 @@ impl DingTalkBot {
     /// 搜索与我相关的全部待办（dws `todo +search`）：以 creator/executor/participant 角色遍历
     /// `get_user_todos_in_current_org` 全部分页，按标题关键词（忽略大小写）本地匹配。
     /// `max_pages` 1-40（默认 40）。返回 `{count, todos, complete}`。
-    pub async fn todo_search(
+    pub async fn search_tasks(
         &self,
         query: &str,
         status: Option<bool>,
@@ -2020,7 +2020,7 @@ impl DingTalkBot {
 
     /// 添加待办评论并读回验证（dws `todo +comment`）：写前后各读一遍完整评论列表，
     /// 唯一识别出新增评论才算成功。返回 `{taskId, commentId, content, verified}`。写操作。
-    pub async fn todo_comment(&self, task_id: &str, content: &str) -> ApiResult {
+    pub async fn add_comment(&self, task_id: &str, content: &str) -> ApiResult {
         let tool = "add_todo_comment";
         let op = "todo/add_todo_comment";
         let label = "添加待办评论";
@@ -2094,7 +2094,7 @@ impl DingTalkBot {
 
     /// 设置或清除待办提醒（dws `todo +reminder`）：`clear` → `reset_todo_reminder`（reminderRules=[]），
     /// 否则 `add_todo_reminder`。上游无提醒读接口，返回 `{taskId, action, terminalReceipt:true, verified:false}`。写操作。
-    pub async fn todo_reminder(&self, task_id: &str, o: TodoReminderOptions) -> ApiResult {
+    pub async fn set_reminder(&self, task_id: &str, o: TodoReminderOptions) -> ApiResult {
         let base = o.base_time.clone().unwrap_or_default();
         let (tool, action) = if o.clear {
             ("reset_todo_reminder", "clear")
@@ -2377,7 +2377,7 @@ fn smart_roles(v: Option<&str>, default: &[&str]) -> DtResult<Vec<String>> {
     Ok(out)
 }
 
-/// `todo_related_tasks` 选项（dws `todo +get-related-tasks`）。
+/// `list_related_tasks` 选项（dws `todo +get-related-tasks`）。
 #[derive(Debug, Clone, Default)]
 pub struct TodoRelatedOptions {
     /// 逗号分隔的角色：creator / executor / participant，省略 = 三者
@@ -2386,7 +2386,7 @@ pub struct TodoRelatedOptions {
     pub status: Option<String>,
 }
 
-impl DingTalkBot {
+impl crate::products::TodoApi<'_> {
     /// dws `shortcutListAllTodoCards`：每页 20 条翻到 hasMore=false，最多 40 页；返回原始卡片。
     async fn smart_list_cards(&self, base: Map<String, Value>) -> DtResult<Vec<Map<String, Value>>> {
         let mut all = Vec::new();
@@ -2420,7 +2420,7 @@ impl DingTalkBot {
     }
 
     /// 按姓名给某人创建并指派一条待办（dws `todo +assign`）。`due` 是 RFC3339，可省略。写入后读回核对标题。写操作。
-    pub async fn todo_assign(&self, to: &str, task: &str, due: Option<&str>) -> ApiResult {
+    pub async fn assign_task(&self, to: &str, task: &str, due: Option<&str>) -> ApiResult {
         let tool = "create_personal_todo";
         let (name, task) = (to.trim(), task.trim());
         if name.is_empty() || task.is_empty() {
@@ -2436,7 +2436,7 @@ impl DingTalkBot {
             Err(e) => return fail_at(tool, e),
         };
         let mut r = self
-            .todo_create(TodoWriteOptions { title: Some(task.into()), executors: vec![uid.clone()], due: due.map(str::to_string), priority: None })
+            .todo().create_task(TodoWriteOptions { title: Some(task.into()), executors: vec![uid.clone()], due: due.map(str::to_string), priority: None })
             .await;
         if r.ok && !r.dry_run {
             let id = r.data.as_ref().map(|d| d["taskId"].clone()).unwrap_or(Value::Null);
@@ -2447,7 +2447,7 @@ impl DingTalkBot {
 
     /// 把一条待办按姓名一次指派给多个人（dws `todo +assign-multi`）。
     /// 任何一个姓名无法唯一解析都会汇总报错，**不创建**任何待办。写操作。
-    pub async fn todo_assign_multi(&self, to: impl StrList, task: &str) -> ApiResult {
+    pub async fn assign_task_to_many(&self, to: impl StrList, task: &str) -> ApiResult {
         let tool = "create_personal_todo";
         let task = task.trim();
         if task.is_empty() {
@@ -2479,7 +2479,7 @@ impl DingTalkBot {
             );
         }
         let mut r = self
-            .todo_create(TodoWriteOptions { title: Some(task.into()), executors: ids.clone(), due: None, priority: None })
+            .todo().create_task(TodoWriteOptions { title: Some(task.into()), executors: ids.clone(), due: None, priority: None })
             .await;
         if r.ok && !r.dry_run {
             let id = r.data.as_ref().map(|d| d["taskId"].clone()).unwrap_or(Value::Null);
@@ -2489,7 +2489,7 @@ impl DingTalkBot {
     }
 
     /// 给自己建一条待办（dws `todo +remind`）。`at` 是 RFC3339 截止时间，写入 dueTime，**不是**提醒规则。写操作。
-    pub async fn todo_remind(&self, task: &str, at: Option<&str>) -> ApiResult {
+    pub async fn create_self_reminder(&self, task: &str, at: Option<&str>) -> ApiResult {
         let tool = "create_personal_todo";
         let task = task.trim();
         if task.is_empty() {
@@ -2511,7 +2511,7 @@ impl DingTalkBot {
             return fail_at(tool, DtError::validation("无法解析当前登录用户的 userId，无法给自己创建待办"));
         }
         let mut r = self
-            .todo_create(TodoWriteOptions { title: Some(task.into()), executors: vec![uid], due: at.map(str::to_string), priority: None })
+            .todo().create_task(TodoWriteOptions { title: Some(task.into()), executors: vec![uid], due: at.map(str::to_string), priority: None })
             .await;
         if r.ok && !r.dry_run {
             let id = r.data.as_ref().map(|d| d["taskId"].clone()).unwrap_or(Value::Null);
@@ -2522,7 +2522,7 @@ impl DingTalkBot {
 
     /// 按标题关键词把我（执行人）的某条待办标记完成（dws `todo +todo-done`）。
     /// 没有命中或命中多条都报错并列出候选；唯一命中时完成并读回核对。写操作。
-    pub async fn todo_done_by_title(&self, keyword: &str) -> ApiResult {
+    pub async fn complete_task_by_title(&self, keyword: &str) -> ApiResult {
         let tool = "update_todo_done_status";
         let kw = keyword.trim();
         if kw.is_empty() {
@@ -2548,11 +2548,11 @@ impl DingTalkBot {
                 let l: Vec<String> = hits.iter().map(|(i, s)| format!("{s}(taskId={i})")).collect();
                 return fail_at(
                     tool,
-                    DtError::validation(format!("{kw:?} 匹配到 {} 条待办，请用更精确的关键词，或用 todo_complete(taskId)：{}", hits.len(), l.join("；"))),
+                    DtError::validation(format!("{kw:?} 匹配到 {} 条待办，请用更精确的关键词，或用 todo().complete_task(taskId)：{}", hits.len(), l.join("；"))),
                 );
             }
         };
-        let mut r = self.todo_complete(&id).await;
+        let mut r = self.complete_task(&id).await;
         if r.ok && !r.dry_run {
             r.data = Some(json!({ "taskId": id, "subject": subject, "verified": true }));
         }
@@ -2560,7 +2560,7 @@ impl DingTalkBot {
     }
 
     /// 我创建的待办（dws `todo +created-todos`）。返回 `{created: [{subject, taskId, dueTime}]}`。只读。
-    pub async fn todo_created(&self) -> ApiResult {
+    pub async fn list_created_tasks(&self) -> ApiResult {
         let tool = "get_user_todos_in_current_org";
         match self.smart_list_cards(Self::smart_roles_base(&["creator".into()])).await {
             Ok(cards) => {
@@ -2581,7 +2581,7 @@ impl DingTalkBot {
     }
 
     /// 与我相关的全部待办：创建人 / 执行人 / 参与人的并集，按 taskId 去重（dws `todo +get-related-tasks`）。只读。
-    pub async fn todo_related_tasks(&self, o: TodoRelatedOptions) -> ApiResult {
+    pub async fn list_related_tasks(&self, o: TodoRelatedOptions) -> ApiResult {
         let tool = "get_user_todos_in_current_org";
         let r = async {
             let roles = smart_roles(o.role_types.as_deref(), &["creator", "executor", "participant"])?;
@@ -2609,7 +2609,7 @@ impl DingTalkBot {
     }
 
     /// 今天（本地时区）到期的待办（dws `todo +due-today`）。`role_types` 省略 = executor。只读。
-    pub async fn todo_due_today(&self, role_types: Option<&str>) -> ApiResult {
+    pub async fn list_due_today(&self, role_types: Option<&str>) -> ApiResult {
         let tool = "get_user_todos_in_current_org";
         let r = async {
             let roles = smart_roles(role_types, &["executor"])?;
@@ -2644,7 +2644,7 @@ impl DingTalkBot {
     }
 
     /// 我（执行人）已过期且未完成的待办（dws `todo +overdue`）。返回 `{overdue: [{subject, dueTime, taskId}]}`。只读。
-    pub async fn todo_overdue(&self) -> ApiResult {
+    pub async fn list_overdue(&self) -> ApiResult {
         let tool = "get_user_todos_in_current_org";
         match self.smart_list_cards(Self::smart_roles_base(&["executor".into()])).await {
             Ok(cards) => {
@@ -2665,8 +2665,8 @@ impl DingTalkBot {
     }
 
     /// 上传待办附件（dws `todo +upload-attachment`）。dws 的快捷命令只提示改用原子命令；
-    /// 这里直接调用同一个上传流程 [`Self::todo_task_add_attachment`]。写操作。
-    pub async fn todo_upload_attachment(&self, task_id: &str, file_path: &str) -> ApiResult {
-        self.todo_task_add_attachment(task_id, file_path).await
+    /// 这里直接调用同一个上传流程 [`Self::add_task_attachment`]。写操作。
+    pub async fn upload_attachment(&self, task_id: &str, file_path: &str) -> ApiResult {
+        self.add_task_attachment(task_id, file_path).await
     }
 }

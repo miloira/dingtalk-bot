@@ -63,13 +63,13 @@ async fn browser_policy_writes_and_verifies() {
         },
         |_, _| Ok(json!({})),
     );
-    let r = b.pat_browser_policy(false, None).await;
+    let r = b.pat().set_browser_policy(false, None).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         r.data.unwrap(),
         json!({ "scope": "default", "openBrowser": false, "executed": true, "verified": true })
     );
-    let r = b.pat_browser_policy(true, Some(" agent_1 ")).await;
+    let r = b.pat().set_browser_policy(true, Some(" agent_1 ")).await;
     assert_eq!(
         r.data.unwrap(),
         json!({ "scope": "agent", "openBrowser": true, "executed": true, "verified": true })
@@ -81,7 +81,7 @@ async fn browser_policy_writes_and_verifies() {
         saved,
         json!({ "default": { "openBrowser": false }, "agents": { "agent_1": { "openBrowser": true } } })
     );
-    assert!(!b.pat_browser_policy(true, Some("bad code!")).await.ok);
+    assert!(!b.pat().set_browser_policy(true, Some("bad code!")).await.ok);
     assert!(c.lock().unwrap().is_empty(), "只写本地文件，不调用 MCP");
 
     let dir2 = temp_dir("policy-dry");
@@ -93,7 +93,7 @@ async fn browser_policy_writes_and_verifies() {
         },
         |_, _| Ok(json!({})),
     );
-    let r = b.pat_browser_policy(true, None).await;
+    let r = b.pat().set_browser_policy(true, None).await;
     assert!(r.ok && r.dry_run);
     assert_eq!(r.data.unwrap()["executed"], false);
     assert!(!dir2.join("pat_policy.json").exists());
@@ -103,7 +103,7 @@ async fn browser_policy_writes_and_verifies() {
 async fn chmod_direct_scopes_with_fallbacks() {
     let (b, c) = bot(|_, _| Ok(json!({ "success": true, "data": { "grantedScopes": ["a.b:c"] } })));
     let r = b
-        .pat_chmod(PatChmodOptions {
+        .pat().grant_scopes(PatChmodOptions {
             scopes: vec!["aitable.record:query".into()],
             grant_type: Some("once".into()),
             agent_code: Some("A1".into()),
@@ -130,7 +130,7 @@ async fn chmod_direct_scopes_with_fallbacks() {
         _ => Ok(json!({ "success": true })),
     });
     let r = b
-        .pat_chmod(PatChmodOptions {
+        .pat().grant_scopes(PatChmodOptions {
             scopes: vec!["chat.message:list".into()],
             ..Default::default()
         })
@@ -157,7 +157,7 @@ async fn chmod_plan_and_validation() {
         })
     });
     let r = b
-        .pat_chmod(PatChmodOptions {
+        .pat().grant_scopes(PatChmodOptions {
             products: vec!["calendar,aitable".into(), "calendar".into()],
             grant_type: Some("permanent".into()),
             ..Default::default()
@@ -185,7 +185,7 @@ async fn chmod_plan_and_validation() {
         |_, _| Ok(json!({ "success": true, "data": { "selectedScopes": ["x"] } })),
     );
     let r = b
-        .pat_chmod(PatChmodOptions {
+        .pat().grant_scopes(PatChmodOptions {
             recommend: true,
             ..Default::default()
         })
@@ -193,7 +193,7 @@ async fn chmod_plan_and_validation() {
     assert!(r.ok && r.dry_run);
     assert_eq!(c.lock().unwrap().len(), 1);
     let r = b
-        .pat_chmod(PatChmodOptions {
+        .pat().grant_scopes(PatChmodOptions {
             scopes: vec!["a.b:c".into()],
             ..Default::default()
         })
@@ -203,9 +203,9 @@ async fn chmod_plan_and_validation() {
     assert_eq!(c.lock().unwrap().len(), 1);
 
     let (b, c) = bot(|_, _| Ok(json!({ "success": true, "agentCode": "OTHER" })));
-    assert!(!b.pat_chmod(PatChmodOptions::default()).await.ok);
+    assert!(!b.pat().grant_scopes(PatChmodOptions::default()).await.ok);
     assert!(
-        !b.pat_chmod(PatChmodOptions {
+        !b.pat().grant_scopes(PatChmodOptions {
             scopes: vec!["a".into()],
             grant_type: Some("forever".into()),
             ..Default::default()
@@ -214,7 +214,7 @@ async fn chmod_plan_and_validation() {
         .ok
     );
     assert!(
-        !b.pat_chmod(PatChmodOptions {
+        !b.pat().grant_scopes(PatChmodOptions {
             scopes: vec!["a".into()],
             agent_code: Some("bad code".into()),
             ..Default::default()
@@ -224,7 +224,7 @@ async fn chmod_plan_and_validation() {
     );
     assert!(c.lock().unwrap().is_empty());
     let r = b
-        .pat_chmod(PatChmodOptions {
+        .pat().grant_scopes(PatChmodOptions {
             scopes: vec!["a".into()],
             agent_code: Some("MINE".into()),
             ..Default::default()

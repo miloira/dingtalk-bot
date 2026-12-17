@@ -11,13 +11,13 @@
 use serde_json::{json, Map, Value};
 
 use super::common::{self, fail_at, need, parse_object_flag, HELPER};
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::verr;
 
 const TOOL: &str = "update_form_field";
 
-/// `aitable_form_field_update` 选项（`aitable +form-field-update` / `aitable form field update`）。
+/// `update_form_field` 选项（`aitable +form-field-update` / `aitable form field update`）。
 ///
 /// 至少一项有效更新；设置与清除条件互斥；`clear_display_condition=Some(false)` 不算更新。
 #[derive(Debug, Clone, Default)]
@@ -198,13 +198,13 @@ fn form_field_error(mut r: ApiResult) -> ApiResult {
     r
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 更新表单字段必填、描述或条件显隐（dws `aitable +form-field-update` / `aitable form field update`）。
     ///
     /// 调 `aitable-helper/update_form_field` 一次（不重试）。独立读回核验通过时 `data` 为服务端 data
     /// （含 `verificationStatus` / `completedOperations` / `actual`）；未核验时 ok=false、
     /// `error_code=form_field_update_unverified`，`data` 为 `{total, succeeded, failed, unknown}`。
-    pub async fn aitable_form_field_update(&self, o: AitableFormFieldUpdateOptions) -> ApiResult {
+    pub async fn update_form_field(&self, o: AitableFormFieldUpdateOptions) -> ApiResult {
         let params = match form_field_params(&o) {
             Ok(p) => p,
             Err(e) => return fail_at(HELPER, TOOL, &e),

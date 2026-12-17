@@ -26,7 +26,7 @@ let handle = bot.consume(spec);   // 与 listen 共用一条长连接
 - `listen_meeting_invited()`：会议邀请
 - `listen_yida()`：宜搭事件
 
-`event_schema(key, None)` 可以查某个事件会输出哪些字段。
+`get_event_schema(key, None)` 可以查某个事件会输出哪些字段。
 
 ### 事件记录的格式
 
@@ -36,18 +36,18 @@ IM 消息、已读、撤回、表情，以及会议、日程变化会投影成�
 
 | 方法 | 作用 | 接口 |
 |---|---|---|
-| `event_list(EventListOptions)` | 可订阅的事件目录（内置 75 个，与 dws 一致），可按类别、关键词过滤 | `GET /dws/event/catalog` |
-| `event_status(EventStatusOptions)` | 当前账号的订阅，可按状态、事件、订阅 ID 过滤 | `GET /dws/event/sublist` |
-| `event_stop(Some(id))` | 取消一个订阅 | `POST /dws/subscription/cancel` |
-| `event_send(AppEventSend)` | 发送应用事件，需要企业自建应用凭证 | |
+| `list_events(EventListOptions)` | 可订阅的事件目录（内置 75 个，与 dws 一致），可按类别、关键词过滤 | `GET /dws/event/catalog` |
+| `list_event_subscriptions(EventStatusOptions)` | 当前账号的订阅，可按状态、事件、订阅 ID 过滤 | `GET /dws/event/sublist` |
+| `cancel_event_subscription(Some(id))` | 取消一个订阅 | `POST /dws/subscription/cancel` |
+| `send_app_event(AppEventSend)` | 发送应用事件，需要企业自建应用凭证 | |
 
-`event_send` 只从参数或环境变量 `DWS_CLIENT_ID` / `DWS_CLIENT_SECRET` 读取凭证，不读 dws 的本机应用配置，只支持正式环境。
+`send_app_event` 只从参数或环境变量 `DWS_CLIENT_ID` / `DWS_CLIENT_SECRET` 读取凭证，不读 dws 的本机应用配置，只支持正式环境。
 
 ## 停止与清理
 
 - `bot.stop().await` 会取消本进程创建的订阅，并释放 `BotOptions::lock_file`（配了的话）。
 - 配了 `BotOptions::subscription_state_file` 时，进程被强杀后遗留的订阅会在下次第一次 `listen` / `consume` 时取消。
-- 没有配 `subscription_state_file` 时，可以用 `event_status` 查出遗留的订阅，再用 `event_stop` 取消。
+- 没有配 `subscription_state_file` 时，可以用 `list_event_subscriptions` 查出遗留的订阅，再用 `cancel_event_subscription` 取消。
 
 ## 没有移植的 dws 选项
 

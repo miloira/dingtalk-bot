@@ -58,7 +58,7 @@ async fn report_statistics_validates_and_projects() {
     let (b, c) = bot(|_, _| {
         Ok(json!({ "success": true, "content": [ { "templateId": "t1", "title": "周报" } ] }))
     });
-    let r = b.agoal_report_statistics(Some("周")).await;
+    let r = b.agoal().get_report_statistics(Some("周")).await;
     assert!(r.ok, "{r:?}");
     let (p, t, a) = last(&c);
     assert_eq!(
@@ -69,16 +69,16 @@ async fn report_statistics_validates_and_projects() {
     assert_eq!(r.data.unwrap()["count"], 1);
 
     let (b, c) = bot(|_, _| Ok(json!({ "success": true, "content": [ { "title": "x" } ] })));
-    let r = b.agoal_report_statistics(None).await;
+    let r = b.agoal().get_report_statistics(None).await;
     assert_eq!(r.error_code.as_deref(), Some("missing_item_id"));
     assert_eq!(last(&c).2, json!({}));
 
     let (b, _) = bot(|_, _| Ok(json!({ "success": true, "errorCode": "E1", "content": [] })));
-    let r = b.agoal_report_statistics(None).await;
+    let r = b.agoal().get_report_statistics(None).await;
     assert_eq!(r.error_code.as_deref(), Some("conflicting_error"));
     let (b, _) = bot(|_, _| Ok(json!({ "content": [] })));
     assert_eq!(
-        b.agoal_report_statistics(None).await.error_code.as_deref(),
+        b.agoal().get_report_statistics(None).await.error_code.as_deref(),
         Some("missing_success")
     );
 }
@@ -92,7 +92,7 @@ async fn obj_templates_checks_page_echo() {
         } }))
     });
     let r = b
-        .agoal_obj_templates(AgoalObjTemplateListOptions {
+        .agoal().list_obj_templates(AgoalObjTemplateListOptions {
             keyword: Some("业绩".into()),
             page: Some(2),
             page_size: Some(1),
@@ -110,7 +110,7 @@ async fn obj_templates_checks_page_echo() {
     );
 
     let r = b
-        .agoal_obj_templates(AgoalObjTemplateListOptions {
+        .agoal().list_obj_templates(AgoalObjTemplateListOptions {
             page_size: Some(101),
             ..Default::default()
         })
@@ -123,7 +123,7 @@ async fn obj_templates_checks_page_echo() {
             json!({ "success": true, "content": { "page": 1, "pageSize": 10, "totalCount": 0, "result": [] } }),
         )
     });
-    let r = b.agoal_obj_templates(Default::default()).await;
+    let r = b.agoal().list_obj_templates(Default::default()).await;
     assert_eq!(r.error_code.as_deref(), Some("pagination_mismatch"));
 }
 
@@ -136,13 +136,13 @@ async fn contract_fields_and_user_rules_filter_locally() {
             json!({ "success": true, "content": { "rules": [ { "id": "r1" }, { "id": "r2" } ] } }),
         ),
     });
-    let r = b.agoal_contract_fields(Some("cost")).await;
+    let r = b.agoal().list_contract_fields(Some("cost")).await;
     assert_eq!(
         r.data.unwrap()["fields"],
         json!([{ "id": "f2", "code": "COST" }])
     );
     assert_eq!(last(&c).2, json!({}));
-    let r = b.agoal_user_rules(Some("u1"), Some("r2")).await;
+    let r = b.agoal().list_user_rules(Some("u1"), Some("r2")).await;
     let (_, t, a) = last(&c);
     assert_eq!(
         (t.as_str(), a),
@@ -172,7 +172,7 @@ async fn submit_detail_single_page_and_keyword_traversal() {
         )
     });
     let r = b
-        .agoal_report_submit_detail(AgoalSubmitDetailOptions {
+        .agoal().get_report_submit_detail(AgoalSubmitDetailOptions {
             template_id: "t1".into(),
             submit_state: "late".into(),
             query_date: Some("2026-06-17T20:00:00Z".into()),
@@ -192,7 +192,7 @@ async fn submit_detail_single_page_and_keyword_traversal() {
 
     c.lock().unwrap().clear();
     let r = b
-        .agoal_report_submit_detail(AgoalSubmitDetailOptions {
+        .agoal().get_report_submit_detail(AgoalSubmitDetailOptions {
             template_id: "t1".into(),
             submit_state: "ON_TIME".into(),
             keyword: Some("张三".into()),
@@ -209,7 +209,7 @@ async fn submit_detail_single_page_and_keyword_traversal() {
     assert_eq!(d["submissions"][0]["user"]["id"], "u100");
 
     let r = b
-        .agoal_report_submit_detail(AgoalSubmitDetailOptions {
+        .agoal().get_report_submit_detail(AgoalSubmitDetailOptions {
             template_id: "t1".into(),
             submit_state: "BAD".into(),
             ..Default::default()
@@ -221,7 +221,7 @@ async fn submit_detail_single_page_and_keyword_traversal() {
 #[tokio::test]
 async fn atomic_reads_map_flags() {
     let (b, c) = bot(|_, _| Ok(json!({ "ok": 1 })));
-    let r = b.agoal_strategy_list("PERSONAL", "u1", Some("rq")).await;
+    let r = b.agoal().list_strategies("PERSONAL", "u1", Some("rq")).await;
     assert!(r.ok);
     assert_eq!(
         last(&c),
@@ -231,23 +231,23 @@ async fn atomic_reads_map_flags() {
             json!({ "scopeType": "PERSONAL", "openId": "u1", "requestId": "rq" })
         )
     );
-    assert!(!b.agoal_strategy_list("", "u1", None).await.ok);
-    b.agoal_strategy_detail("p1", None).await;
+    assert!(!b.agoal().list_strategies("", "u1", None).await.ok);
+    b.agoal().get_strategy("p1", None).await;
     assert_eq!(last(&c).2, json!({ "profileId": "p1" }));
-    b.agoal_contract_list("DEPT", "d1", None).await;
+    b.agoal().list_contracts("DEPT", "d1", None).await;
     assert_eq!(last(&c).1, "list_op_contracts");
-    b.agoal_contract_detail("c1", None).await;
+    b.agoal().get_contract("c1", None).await;
     assert_eq!(last(&c).2, json!({ "contractId": "c1" }));
-    b.agoal_contract_fields_atomic(Some("r")).await;
+    b.agoal().list_contract_fields_atomic(Some("r")).await;
     assert_eq!(last(&c).2, json!({ "requestId": "r" }));
-    b.agoal_scorecard_detail("2026-01-01", "d1", None).await;
+    b.agoal().get_scorecard("2026-01-01", "d1", None).await;
     assert_eq!(
         last(&c).2,
         json!({ "selectedTime": 1767196800000i64, "deptId": "d1" })
     );
-    b.agoal_scorecard_entity_detail("s1", "e1", None).await;
+    b.agoal().get_scorecard_entity("s1", "e1", None).await;
     assert_eq!(last(&c).2, json!({ "scId": "s1", "entityId": "e1" }));
-    b.agoal_scorecard_search_entities(AgoalPageOptions {
+    b.agoal().search_scorecard_entities(AgoalPageOptions {
         keyword: Some("业绩".into()),
         page: Some(0),
         page_size: Some(20),
@@ -262,20 +262,20 @@ async fn atomic_reads_map_flags() {
             json!({ "keyword": "业绩", "pageSize": 20 })
         )
     );
-    b.agoal_user_rules_atomic(None, None).await;
+    b.agoal().list_user_rules_atomic(None, None).await;
     assert_eq!(last(&c).2, json!({}));
-    b.agoal_user_objectives("u1", "r1", "p1, p2", None).await;
+    b.agoal().list_user_objectives("u1", "r1", "p1, p2", None).await;
     assert_eq!(
         last(&c).2,
         json!({ "dingUserId": "u1", "objectiveRuleId": "r1", "periodIds": ["p1", "p2"] })
     );
-    b.agoal_report_statistics_atomic(AgoalPageOptions {
+    b.agoal().get_report_statistics_atomic(AgoalPageOptions {
         keyword: Some("k".into()),
         ..Default::default()
     })
     .await;
     assert_eq!(last(&c).2, json!({ "keyword": "k" }));
-    b.agoal_report_submit_detail_atomic(AgoalSubmitDetailAtomicOptions {
+    b.agoal().get_report_submit_detail_atomic(AgoalSubmitDetailAtomicOptions {
         template_id: "t".into(),
         submit_state: "LATE".into(),
         query_date: Some("2026-06-18T00:00:00+08:00".into()),
@@ -287,7 +287,7 @@ async fn atomic_reads_map_flags() {
         last(&c).2,
         json!({ "templateId": "t", "submitState": "LATE", "queryDate": "2026-06-18", "page": 1 })
     );
-    b.agoal_obj_templates_atomic(AgoalPageOptions::default())
+    b.agoal().list_obj_templates_atomic(AgoalPageOptions::default())
         .await;
     assert_eq!(
         last(&c),
@@ -299,16 +299,16 @@ async fn atomic_reads_map_flags() {
 async fn atomic_writes_respect_dry_run_and_validate_json() {
     let (b, c) = bot_with(true, |_, _| Ok(json!({})));
     let r = b
-        .agoal_strategy_update("p1", "[{\"id\":\"e\"}]", None)
+        .agoal().update_strategy("p1", "[{\"id\":\"e\"}]", None)
         .await;
     assert!(r.ok && r.dry_run);
     assert_eq!(
         r.arguments.unwrap(),
         json!({ "profileId": "p1", "content": [{ "id": "e" }] })
     );
-    assert!(!b.agoal_strategy_update("p1", "{}", None).await.ok);
+    assert!(!b.agoal().update_strategy("p1", "{}", None).await.ok);
     let r = b
-        .agoal_contract_update(AgoalContractUpdateOptions {
+        .agoal().update_contract(AgoalContractUpdateOptions {
             contract_id: "c1".into(),
             dimensions: "[]".into(),
             audit_config: Some("{\"needAudit\":true}".into()),
@@ -320,7 +320,7 @@ async fn atomic_writes_respect_dry_run_and_validate_json() {
         json!({ "contractId": "c1", "dimensions": [], "auditConfig": "{\"needAudit\":true}" })
     );
     let r = b
-        .agoal_scorecard_update(AgoalScorecardUpdateOptions {
+        .agoal().update_scorecard(AgoalScorecardUpdateOptions {
             dept_id: "d".into(),
             selected_time: "2026-01-01T00:00:00+08:00".into(),
             id: "s".into(),
@@ -332,7 +332,7 @@ async fn atomic_writes_respect_dry_run_and_validate_json() {
     assert_eq!(r.tool.as_deref(), Some("agoal/update_score_card"));
     assert_eq!(r.arguments.unwrap()["selectedTime"], 1767196800000i64);
     let r = b
-        .agoal_obj_template_upsert(AgoalObjTemplateUpsertOptions {
+        .agoal().upsert_obj_template(AgoalObjTemplateUpsertOptions {
             dimensions: "[{}]".into(),
             title: Some("T".into()),
             objective_weight: Some(false),
@@ -346,7 +346,7 @@ async fn atomic_writes_respect_dry_run_and_validate_json() {
     assert!(c.lock().unwrap().is_empty());
 
     let (b, c) = bot(|_, _| Ok(json!({ "success": true })));
-    let r = b.agoal_strategy_update("p1", "[]", Some("rq")).await;
+    let r = b.agoal().update_strategy("p1", "[]", Some("rq")).await;
     assert!(r.ok && !r.dry_run);
     assert_eq!(
         last(&c),

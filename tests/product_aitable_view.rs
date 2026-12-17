@@ -93,7 +93,7 @@ async fn view_get_projects_and_raw() {
         ok(json!({"views": [{"id": "v1", "name": "表格", "type": "Grid", "filter": []}]}))
     });
     let r = b
-        .aitable_view_get(" B ", "T", &["v1,v2".into(), "v3".into()])
+        .aitable().get_view(" B ", "T", &["v1,v2".into(), "v3".into()])
         .await;
     assert!(r.ok, "{:?}", r.error);
     let d = r.data.unwrap();
@@ -107,7 +107,7 @@ async fn view_get_projects_and_raw() {
         json!({"baseId": "B", "tableId": "T", "viewIds": ["v1", "v2", "v3"]})
     );
 
-    let r = b.aitable_view_get_raw("B", "T", &[]).await;
+    let r = b.aitable().get_view_raw("B", "T", &[]).await;
     assert!(r.ok);
     assert_eq!(
         arg(&c, "get_views", 1),
@@ -119,9 +119,9 @@ async fn view_get_projects_and_raw() {
     let (b, _) = bot(false, |_, _, _| {
         ok(json!({"views": [{"viewName": "orphan"}]}))
     });
-    assert!(!b.aitable_view_get("B", "T", &[]).await.ok);
+    assert!(!b.aitable().get_view("B", "T", &[]).await.ok);
     let (b, c) = bot(false, |_, _, _| ok(json!({})));
-    assert!(!b.aitable_view_get("B", "", &[]).await.ok);
+    assert!(!b.aitable().get_view("B", "", &[]).await.ok);
     assert!(tools(&c).is_empty());
 }
 
@@ -129,7 +129,7 @@ async fn view_get_projects_and_raw() {
 async fn view_get_attrs() {
     let (b, c) = bot(false, |_, _, _| grid_view("Grid"));
     assert_eq!(
-        b.aitable_view_get_aggregate("B", "T", "v1")
+        b.aitable().get_view_aggregate("B", "T", "v1")
             .await
             .data
             .unwrap(),
@@ -140,56 +140,56 @@ async fn view_get_attrs() {
         json!({"baseId": "B", "tableId": "T", "viewIds": ["v1"]})
     );
     assert_eq!(
-        b.aitable_view_get_field_widths("B", "T", "v1")
+        b.aitable().get_view_field_widths("B", "T", "v1")
             .await
             .data
             .unwrap(),
         json!({"f1": 120})
     );
     assert_eq!(
-        b.aitable_view_get_filter("B", "T", "v1")
+        b.aitable().get_view_filter("B", "T", "v1")
             .await
             .data
             .unwrap()[0]["operator"],
         "eq"
     );
     assert_eq!(
-        b.aitable_view_get_sort("B", "T", "v1").await.data.unwrap()[0]["fieldId"],
+        b.aitable().get_view_sort("B", "T", "v1").await.data.unwrap()[0]["fieldId"],
         "f1"
     );
     assert_eq!(
-        b.aitable_view_get_group("B", "T", "v1").await.data.unwrap(),
+        b.aitable().get_view_group("B", "T", "v1").await.data.unwrap(),
         json!([])
     );
     assert_eq!(
-        b.aitable_view_get_visible_fields("B", "T", "v1")
+        b.aitable().get_view_visible_fields("B", "T", "v1")
             .await
             .data
             .unwrap(),
         json!(["f1", "f2"])
     );
     assert_eq!(
-        b.aitable_view_get_fill_color_rule("B", "T", "v1")
+        b.aitable().get_view_fill_color_rule("B", "T", "v1")
             .await
             .data
             .unwrap(),
         json!([])
     );
     // Grid 不支持 card / timebar
-    let r = b.aitable_view_get_card("B", "T", "v1").await;
+    let r = b.aitable().get_view_card("B", "T", "v1").await;
     assert!(!r.ok);
     assert!(r.error.unwrap().contains("card"));
-    assert!(!b.aitable_view_get_timebar("B", "T", "v1").await.ok);
+    assert!(!b.aitable().get_view_timebar("B", "T", "v1").await.ok);
     assert!(tools(&c).iter().all(|t| t == "aitable/get_views"));
 
     let (b, _) = bot(false, |_, _, _| grid_view("Kanban"));
     assert_eq!(
-        b.aitable_view_get_card("B", "T", "v1").await.data.unwrap(),
+        b.aitable().get_view_card("B", "T", "v1").await.data.unwrap(),
         json!({"coverFieldId": "fc"})
     );
     let (b, _) = bot(false, |_, _, _| grid_view("Gantt"));
     assert_eq!(
-        b.aitable_view_get_timebar("B", "T", "v1")
+        b.aitable().get_view_timebar("B", "T", "v1")
             .await
             .data
             .unwrap(),
@@ -198,7 +198,7 @@ async fn view_get_attrs() {
     // 视图不存在
     let (b, _) = bot(false, |_, _, _| ok(json!({"views": []})));
     assert!(b
-        .aitable_view_get_sort("B", "T", "v9")
+        .aitable().get_view_sort("B", "T", "v9")
         .await
         .error
         .unwrap()
@@ -208,10 +208,10 @@ async fn view_get_attrs() {
 #[tokio::test]
 async fn view_simple_reads() {
     let (b, c) = bot(false, |_, _, _| ok(json!({"locked": true})));
-    assert!(b.aitable_view_get_hidden_fields("B", "T", "V").await.ok);
-    assert!(b.aitable_view_get_lock("B", "T", "V").await.ok);
-    assert!(b.aitable_view_get_frozen_cols("B", "T", "V").await.ok);
-    assert!(b.aitable_view_get_row_height("B", "T", "V").await.ok);
+    assert!(b.aitable().get_view_hidden_fields("B", "T", "V").await.ok);
+    assert!(b.aitable().get_view_lock("B", "T", "V").await.ok);
+    assert!(b.aitable().get_view_frozen_cols("B", "T", "V").await.ok);
+    assert!(b.aitable().get_view_row_height("B", "T", "V").await.ok);
     assert_eq!(
         tools(&c),
         vec![
@@ -230,7 +230,7 @@ async fn view_simple_reads() {
     ] {
         assert_eq!(arg(&c, t, 0), want);
     }
-    assert!(!b.aitable_view_get_lock("B", "T", " ").await.ok);
+    assert!(!b.aitable().get_view_lock("B", "T", " ").await.ok);
     assert_eq!(c.lock().unwrap().len(), 4);
 }
 
@@ -241,7 +241,7 @@ async fn view_create_validates_and_sends() {
         _ => ok(json!({})),
     });
     let r = b
-        .aitable_view_create(AitableViewCreateOptions {
+        .aitable().create_view(AitableViewCreateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_type: "Kanban".into(),
@@ -260,7 +260,7 @@ async fn view_create_validates_and_sends() {
     assert_eq!(a["config"]["visibleFieldIds"], json!(["f1"]));
 
     let bad = b
-        .aitable_view_create(AitableViewCreateOptions {
+        .aitable().create_view(AitableViewCreateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_type: "grid".into(),
@@ -275,7 +275,7 @@ async fn view_create_validates_and_sends() {
 async fn view_update_plain_and_dry_run() {
     let (b, c) = bot(false, |_, _, _| ok(json!({"viewId": "V"})));
     let r = b
-        .aitable_view_update(AitableViewUpdateOptions {
+        .aitable().update_view(AitableViewUpdateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "V".into(),
@@ -292,7 +292,7 @@ async fn view_update_plain_and_dry_run() {
     );
     // config 不是对象
     let r = b
-        .aitable_view_update(AitableViewUpdateOptions {
+        .aitable().update_view(AitableViewUpdateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "V".into(),
@@ -304,7 +304,7 @@ async fn view_update_plain_and_dry_run() {
 
     let (b, c) = bot(true, |_, _, _| ok(json!({})));
     let r = b
-        .aitable_view_update(AitableViewUpdateOptions {
+        .aitable().update_view(AitableViewUpdateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "V".into(),
@@ -328,7 +328,7 @@ async fn view_update_with_filter_reads_back() {
         t => panic!("unexpected {t}"),
     });
     let r = b
-        .aitable_view_update(AitableViewUpdateOptions {
+        .aitable().update_view(AitableViewUpdateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "V".into(),
@@ -353,7 +353,7 @@ async fn view_update_blocks() {
         _ => ok(json!({"viewId": "V"})),
     });
     let r = b
-        .aitable_view_update_card(AitableViewUpdateCardOptions {
+        .aitable().update_view_card(AitableViewUpdateCardOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "V".into(),
@@ -373,7 +373,7 @@ async fn view_update_blocks() {
     // 互斥：不发任何请求
     let n = c.lock().unwrap().len();
     let r = b
-        .aitable_view_update_card(AitableViewUpdateCardOptions {
+        .aitable().update_view_card(AitableViewUpdateCardOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "V".into(),
@@ -387,7 +387,7 @@ async fn view_update_blocks() {
 
     // Gallery 不支持 timebar / aggregate
     let r = b
-        .aitable_view_update_timebar(AitableViewUpdateTimebarOptions {
+        .aitable().update_view_timebar(AitableViewUpdateTimebarOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "V".into(),
@@ -412,7 +412,7 @@ async fn view_update_grid_and_gantt_blocks() {
         _ => ok(json!({})),
     });
     let r = b
-        .aitable_view_update_aggregate(AitableViewUpdateAggregateOptions {
+        .aitable().update_view_aggregate(AitableViewUpdateAggregateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "V".into(),
@@ -428,7 +428,7 @@ async fn view_update_grid_and_gantt_blocks() {
         json!({"aggregate": {"f1": "SUM", "f2": null, "f3": null}})
     );
     let r = b
-        .aitable_view_update_field_widths(AitableViewUpdateFieldWidthsOptions {
+        .aitable().update_view_field_widths(AitableViewUpdateFieldWidthsOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "V".into(),
@@ -443,7 +443,7 @@ async fn view_update_grid_and_gantt_blocks() {
         json!({"fieldWidths": {"f2": 80, "f1": 200}})
     );
     let r = b
-        .aitable_view_update_field_widths(AitableViewUpdateFieldWidthsOptions {
+        .aitable().update_view_field_widths(AitableViewUpdateFieldWidthsOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "V".into(),
@@ -453,7 +453,7 @@ async fn view_update_grid_and_gantt_blocks() {
         .await;
     assert!(r.error.unwrap().contains("--width"));
     assert!(
-        !b.aitable_view_update_aggregate(AitableViewUpdateAggregateOptions {
+        !b.aitable().update_view_aggregate(AitableViewUpdateAggregateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "V".into(),
@@ -469,7 +469,7 @@ async fn view_update_grid_and_gantt_blocks() {
         _ => ok(json!({})),
     });
     let r = b
-        .aitable_view_update_timebar(AitableViewUpdateTimebarOptions {
+        .aitable().update_view_timebar(AitableViewUpdateTimebarOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "V".into(),
@@ -491,7 +491,7 @@ async fn view_update_grid_and_gantt_blocks() {
 async fn view_update_arrays_and_name() {
     let (b, c) = bot(false, |_, _, _| ok(json!({})));
     let r = b
-        .aitable_view_update_visible_fields("B", "T", "V", &["a,b".into()], None)
+        .aitable().update_view_visible_fields("B", "T", "V", &["a,b".into()], None)
         .await;
     assert!(r.ok);
     assert_eq!(
@@ -499,25 +499,25 @@ async fn view_update_arrays_and_name() {
         json!({"baseId": "B", "tableId": "T", "viewId": "V", "config": {"visibleFieldIds": ["a", "b"]}})
     );
     // --json 优先
-    b.aitable_view_update_visible_fields("B", "T", "V", &["a".into()], Some(r#"["z"]"#))
+    b.aitable().update_view_visible_fields("B", "T", "V", &["a".into()], Some(r#"["z"]"#))
         .await;
     assert_eq!(
         arg(&c, "update_view", 1)["config"]["visibleFieldIds"],
         json!(["z"])
     );
     assert!(
-        !b.aitable_view_update_visible_fields("B", "T", "V", &[], None)
+        !b.aitable().update_view_visible_fields("B", "T", "V", &[], None)
             .await
             .ok
     );
     assert!(
-        !b.aitable_view_update_visible_fields("B", "T", "V", &[], Some("[1]"))
+        !b.aitable().update_view_visible_fields("B", "T", "V", &[], Some("[1]"))
             .await
             .ok
     );
 
     let r = b
-        .aitable_view_update_sort("B", "T", "V", r#"{"fieldId":"f1","direction":"asc"}"#)
+        .aitable().update_view_sort("B", "T", "V", r#"{"fieldId":"f1","direction":"asc"}"#)
         .await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
@@ -525,16 +525,16 @@ async fn view_update_arrays_and_name() {
         json!([{"fieldId": "f1", "direction": "asc"}])
     );
     let r = b
-        .aitable_view_update_group("B", "T", "V", r#"[{"fieldId":"f2","direction":"desc"}]"#)
+        .aitable().update_view_group("B", "T", "V", r#"[{"fieldId":"f2","direction":"desc"}]"#)
         .await;
     assert!(r.ok);
     assert_eq!(
         arg(&c, "update_view", 3)["config"]["group"][0]["fieldId"],
         "f2"
     );
-    assert!(!b.aitable_view_update_sort("B", "T", "V", "").await.ok);
+    assert!(!b.aitable().update_view_sort("B", "T", "V", "").await.ok);
 
-    let r = b.aitable_view_update_name("B", "T", "V", "新名字").await;
+    let r = b.aitable().update_view_name("B", "T", "V", "新名字").await;
     assert!(r.ok);
     assert_eq!(
         arg(&c, "update_view", 4),
@@ -546,25 +546,25 @@ async fn view_update_arrays_and_name() {
 #[tokio::test]
 async fn view_lock_frozen_height_color_duplicate_delete() {
     let (b, c) = bot(false, |_, _, _| ok(json!({})));
-    assert!(b.aitable_view_lock("B", "T", "V", false).await.ok);
-    assert!(b.aitable_view_lock("B", "T", "V", true).await.ok);
+    assert!(b.aitable().lock_view("B", "T", "V", false).await.ok);
+    assert!(b.aitable().lock_view("B", "T", "V", true).await.ok);
     assert_eq!(arg(&c, "lock_or_unlock_view", 0)["action"], "lock");
     assert_eq!(arg(&c, "lock_or_unlock_view", 1)["action"], "unlock");
 
-    assert!(b.aitable_view_set_frozen_cols("B", "T", "V", 0).await.ok);
+    assert!(b.aitable().set_view_frozen_cols("B", "T", "V", 0).await.ok);
     assert_eq!(
         arg(&c, "set_frozen_columns_of_view", 0),
         json!({"baseId": "B", "tableId": "T", "viewId": "V", "count": 0})
     );
-    assert!(!b.aitable_view_set_frozen_cols("B", "T", "V", -1).await.ok);
+    assert!(!b.aitable().set_view_frozen_cols("B", "T", "V", -1).await.ok);
 
-    assert!(b.aitable_view_set_row_height("B", "T", "V", 56).await.ok);
+    assert!(b.aitable().set_view_row_height("B", "T", "V", 56).await.ok);
     assert_eq!(arg(&c, "set_cell_height_of_view", 0)["cellHeight"], 56);
-    assert!(!b.aitable_view_set_row_height("B", "T", "V", 0).await.ok);
+    assert!(!b.aitable().set_view_row_height("B", "T", "V", 0).await.ok);
 
     let rule = r#"[{"type":"cell","formatFieldId":"f","format":{"color":"red_light"},"filters":[{"fieldId":"f","symbol":"EQ","value":true}]}]"#;
     assert!(
-        b.aitable_view_set_fill_color_rule("B", "T", "V", rule)
+        b.aitable().set_view_fill_color_rule("B", "T", "V", rule)
             .await
             .ok
     );
@@ -573,13 +573,13 @@ async fn view_lock_frozen_height_color_duplicate_delete() {
         true
     );
     assert!(
-        !b.aitable_view_set_fill_color_rule("B", "T", "V", "{}")
+        !b.aitable().set_view_fill_color_rule("B", "T", "V", "{}")
             .await
             .ok
     );
 
     assert!(
-        b.aitable_view_duplicate("B", "T", "V", Some("副本"))
+        b.aitable().duplicate_view("B", "T", "V", Some("副本"))
             .await
             .ok
     );
@@ -587,7 +587,7 @@ async fn view_lock_frozen_height_color_duplicate_delete() {
         arg(&c, "duplicate_view", 0),
         json!({"baseId": "B", "tableId": "T", "sourceViewId": "V", "newViewName": "副本"})
     );
-    assert!(b.aitable_view_delete("B", "T", "V").await.ok);
+    assert!(b.aitable().delete_view("B", "T", "V").await.ok);
     assert_eq!(
         arg(&c, "delete_view", 0),
         json!({"baseId": "B", "tableId": "T", "viewId": "V", "confirm": true})
@@ -606,7 +606,7 @@ async fn view_lock_frozen_height_color_duplicate_delete() {
     );
 
     let (b, c) = bot(true, |_, _, _| ok(json!({})));
-    let r = b.aitable_view_delete("B", "T", "V").await;
+    let r = b.aitable().delete_view("B", "T", "V").await;
     assert!(r.dry_run && r.ok);
     assert_eq!(r.arguments.unwrap()["confirm"], true);
     assert!(tools(&c).is_empty());
@@ -622,7 +622,7 @@ async fn form_list_get_and_raw() {
             {"viewId": "f2", "title": "调研"}
         ]}))
     });
-    let r = b.aitable_form_list("B", "T").await;
+    let r = b.aitable().list_forms("B", "T").await;
     assert!(r.ok, "{:?}", r.error);
     let d = r.data.unwrap();
     assert_eq!(d["count"], 2);
@@ -635,19 +635,19 @@ async fn form_list_get_and_raw() {
         json!({"baseId": "B", "tableId": "T"})
     );
 
-    let r = b.aitable_form_list_raw("B", "T").await;
+    let r = b.aitable().list_forms_raw("B", "T").await;
     assert_eq!(
         r.data.unwrap()["data"]["formViews"][0]["shareFormUuid"],
         "u"
     );
 
-    let r = b.aitable_form_get("B", "T", "f2").await;
+    let r = b.aitable().get_form("B", "T", "f2").await;
     assert_eq!(r.data.unwrap()["title"], "调研");
     assert_eq!(
         arg(&c, "list_form_views", 2),
         json!({"baseId": "B", "tableId": "T"})
     );
-    assert!(!b.aitable_form_get("B", "T", "nope").await.ok);
+    assert!(!b.aitable().get_form("B", "T", "nope").await.ok);
     assert!(tools(&c)
         .iter()
         .all(|t| t == "aitable-helper/list_form_views"));
@@ -657,7 +657,7 @@ async fn form_list_get_and_raw() {
 async fn form_writes() {
     let (b, c) = bot(false, |_, _, _| ok(json!({"viewId": "f9"})));
     let r = b
-        .aitable_form_create(AitableFormCreateOptions {
+        .aitable().create_form(AitableFormCreateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             name: "员工信息".into(),
@@ -671,13 +671,13 @@ async fn form_writes() {
         arg(&c, "create_form_view", 0),
         json!({"baseId": "B", "tableId": "T", "name": "员工信息", "allowManyTimes": false, "submitMessage": "谢谢"})
     );
-    assert!(b.aitable_form_delete("B", "T", "f1").await.ok);
+    assert!(b.aitable().delete_form("B", "T", "f1").await.ok);
     assert_eq!(
         arg(&c, "delete_form_view", 0),
         json!({"baseId": "B", "tableId": "T", "viewId": "f1"})
     );
     let r = b
-        .aitable_form_update(AitableFormUpdateOptions {
+        .aitable().update_form(AitableFormUpdateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "f1".into(),
@@ -692,7 +692,7 @@ async fn form_writes() {
         json!({"baseId": "B", "tableId": "T", "viewId": "f1", "title": "新标题", "description": "说明"})
     );
     let r = b
-        .aitable_form_update(AitableFormUpdateOptions {
+        .aitable().update_form(AitableFormUpdateOptions {
             base_id: "B".into(),
             table_id: "T".into(),
             view_id: "f1".into(),
@@ -701,13 +701,13 @@ async fn form_writes() {
         .await;
     assert!(r.error.unwrap().contains("at least one"));
 
-    assert!(b.aitable_form_field_list("B", "T", "f1").await.ok);
+    assert!(b.aitable().list_form_fields("B", "T", "f1").await.ok);
     assert_eq!(
         arg(&c, "list_form_fields", 0),
         json!({"baseId": "B", "tableId": "T", "viewId": "f1"})
     );
     assert!(
-        b.aitable_form_field_hide("B", "T", "f1", "fld", true)
+        b.aitable().hide_form_field("B", "T", "f1", "fld", true)
             .await
             .ok
     );
@@ -716,7 +716,7 @@ async fn form_writes() {
         json!({"baseId": "B", "tableId": "T", "viewId": "f1", "fieldId": "fld", "hidden": true})
     );
     assert!(
-        b.aitable_form_submit("B", "T", "f1", r#"{"fldName":"张三"}"#)
+        b.aitable().submit_form("B", "T", "f1", r#"{"fldName":"张三"}"#)
             .await
             .ok
     );
@@ -724,7 +724,7 @@ async fn form_writes() {
         arg(&c, "submit_form", 0),
         json!({"baseId": "B", "tableId": "T", "viewId": "f1", "value": "{\"fldName\":\"张三\"}"})
     );
-    assert!(!b.aitable_form_submit("B", "T", "f1", "{}").await.ok);
+    assert!(!b.aitable().submit_form("B", "T", "f1", "{}").await.ok);
     assert_eq!(
         tools(&c),
         vec![
@@ -750,7 +750,7 @@ async fn form_parity_create_get_questions_remove() {
         "update_form_field_hidden" => ok(json!({"viewId": "f1"})),
         t => panic!("unexpected {t}"),
     });
-    let r = b.aitable_form_create_verified("B", "T", "调研").await;
+    let r = b.aitable().create_form_verified("B", "T", "调研").await;
     assert!(r.ok, "{:?}", r.error);
     let d = r.data.unwrap();
     assert_eq!(d["operation"], "form_create");
@@ -775,7 +775,7 @@ async fn form_parity_create_get_questions_remove() {
         json!({"baseId": "B", "tableId": "T", "viewId": "fNew"})
     );
 
-    let r = b.aitable_form_get_verified("B", "T", "f1").await;
+    let r = b.aitable().get_form_verified("B", "T", "f1").await;
     assert!(r.ok);
     assert_eq!(
         r.data.unwrap()["result"]["visibleFields"]["data"]["fields"][0]["fieldId"],
@@ -783,7 +783,7 @@ async fn form_parity_create_get_questions_remove() {
     );
 
     let r = b
-        .aitable_form_questions_remove("B", "T", "f1", "fldB")
+        .aitable().remove_form_questions("B", "T", "f1", "fldB")
         .await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
@@ -792,7 +792,7 @@ async fn form_parity_create_get_questions_remove() {
     );
     // 题目仍可见 → 失败
     let r = b
-        .aitable_form_questions_remove("B", "T", "f1", "fldA")
+        .aitable().remove_form_questions("B", "T", "f1", "fldA")
         .await;
     assert!(!r.ok);
     assert_eq!(r.data.unwrap()["status"], "unknown");
@@ -802,7 +802,7 @@ async fn form_parity_create_get_questions_remove() {
         .filter(|t| t.ends_with("update_form_field_hidden"))
         .count();
     assert!(
-        !b.aitable_form_questions_remove("B", "T", "zz", "fldB")
+        !b.aitable().remove_form_questions("B", "T", "zz", "fldB")
             .await
             .ok
     );
@@ -815,7 +815,7 @@ async fn form_parity_create_get_questions_remove() {
     );
 
     let (b, c) = bot(true, |_, _, _| ok(json!({})));
-    let r = b.aitable_form_create_verified("B", "T", "调研").await;
+    let r = b.aitable().create_form_verified("B", "T", "调研").await;
     assert!(r.dry_run);
     assert_eq!(r.data.unwrap()["status"], "planned");
     assert!(tools(&c).is_empty());
@@ -826,15 +826,15 @@ async fn form_parity_create_get_questions_remove() {
 #[tokio::test]
 async fn workflow_simple_commands() {
     let (b, c) = bot(false, |_, _, _| ok(json!({"workflowId": "W"})));
-    assert!(b.aitable_workflow_enable("B", "W").await.ok);
-    assert!(b.aitable_workflow_disable("B", "W").await.ok);
-    assert!(b.aitable_workflow_get("B", "W").await.ok);
+    assert!(b.aitable().enable_workflow("B", "W").await.ok);
+    assert!(b.aitable().disable_workflow("B", "W").await.ok);
+    assert!(b.aitable().get_workflow("B", "W").await.ok);
     let want = json!({"baseId": "B", "workflowId": "W"});
     for t in ["enable_workflow", "disable_workflow", "get_workflow"] {
         assert_eq!(arg(&c, t, 0), want);
     }
     assert!(
-        b.aitable_workflow_list_raw("B", Some(50), Some(100))
+        b.aitable().list_workflows_raw("B", Some(50), Some(100))
             .await
             .ok
     );
@@ -842,7 +842,7 @@ async fn workflow_simple_commands() {
         arg(&c, "list_workflows", 0),
         json!({"baseId": "B", "limit": 50, "offset": 100})
     );
-    assert!(!b.aitable_workflow_list_raw("B", Some(101), None).await.ok);
+    assert!(!b.aitable().list_workflows_raw("B", Some(101), None).await.ok);
     assert_eq!(
         tools(&c),
         vec![
@@ -853,7 +853,7 @@ async fn workflow_simple_commands() {
         ]
     );
     let (b, c) = bot(true, |_, _, _| ok(json!({})));
-    assert!(b.aitable_workflow_disable("B", "W").await.dry_run);
+    assert!(b.aitable().disable_workflow("B", "W").await.dry_run);
     assert!(tools(&c).is_empty());
 }
 
@@ -873,7 +873,7 @@ async fn workflow_list_paging_and_filter() {
         }
     });
     let r = b
-        .aitable_workflow_list(AitableWorkflowListOptions {
+        .aitable().list_workflows(AitableWorkflowListOptions {
             base_id: "B".into(),
             limit: Some(2),
             ..Default::default()
@@ -893,7 +893,7 @@ async fn workflow_list_paging_and_filter() {
     );
 
     let r = b
-        .aitable_workflow_list(AitableWorkflowListOptions {
+        .aitable().list_workflows(AitableWorkflowListOptions {
             base_id: "B".into(),
             limit: Some(2),
             all: true,
@@ -911,7 +911,7 @@ async fn workflow_list_paging_and_filter() {
 
     // status 需要 all
     let r = b
-        .aitable_workflow_list(AitableWorkflowListOptions {
+        .aitable().list_workflows(AitableWorkflowListOptions {
             base_id: "B".into(),
             status: Some("enabled".into()),
             ..Default::default()
@@ -923,7 +923,7 @@ async fn workflow_list_paging_and_filter() {
         ok(json!({"workflows": [{"workflowId": "w1"}]}))
     });
     let r = b
-        .aitable_workflow_list(AitableWorkflowListOptions {
+        .aitable().list_workflows(AitableWorkflowListOptions {
             base_id: "B".into(),
             ..Default::default()
         })
@@ -935,7 +935,7 @@ async fn workflow_list_paging_and_filter() {
         ok(json!({"workflows": [{"workflowId": "w1"}, {"workflowId": "w1"}]}))
     });
     assert!(
-        !b.aitable_workflow_list(AitableWorkflowListOptions {
+        !b.aitable().list_workflows(AitableWorkflowListOptions {
             base_id: "B".into(),
             ..Default::default()
         })
@@ -951,7 +951,7 @@ async fn workflow_run_history_example() {
         _ => ok(json!({"ok": 1})),
     });
     let r = b
-        .aitable_workflow_run(AitableWorkflowRunOptions {
+        .aitable().run_workflow(AitableWorkflowRunOptions {
             base_id: "B".into(),
             workflow_id: "W".into(),
             table_id: Some("T".into()),
@@ -965,7 +965,7 @@ async fn workflow_run_history_example() {
         json!({"baseId": "B", "workflowId": "W", "tableId": "T", "recordIds": ["r1", "r2"]})
     );
     assert!(
-        !b.aitable_workflow_run(AitableWorkflowRunOptions {
+        !b.aitable().run_workflow(AitableWorkflowRunOptions {
             base_id: "B".into(),
             workflow_id: "W".into(),
             record_ids: vec!["r1".into()],
@@ -976,7 +976,7 @@ async fn workflow_run_history_example() {
     );
 
     let r = b
-        .aitable_workflow_history(AitableWorkflowHistoryOptions {
+        .aitable().list_workflow_history(AitableWorkflowHistoryOptions {
             base_id: "B".into(),
             workflow_id: "W".into(),
             status: Some("failed".into()),
@@ -991,7 +991,7 @@ async fn workflow_run_history_example() {
         json!({"baseId": "B", "flowId": "W", "page": 0, "size": 20, "status": "failed", "afterTime": 1, "beforeTime": 2})
     );
     assert!(
-        !b.aitable_workflow_history(AitableWorkflowHistoryOptions {
+        !b.aitable().list_workflow_history(AitableWorkflowHistoryOptions {
             base_id: "B".into(),
             workflow_id: "W".into(),
             size: Some(0),
@@ -1001,7 +1001,7 @@ async fn workflow_run_history_example() {
         .ok
     );
 
-    let r = b.aitable_workflow_edit_example().await;
+    let r = b.aitable().get_workflow_edit_example().await;
     assert!(r.ok);
     assert_eq!(
         tools(&c),
@@ -1052,7 +1052,7 @@ async fn view_update_filter_verified() {
         _ => panic!("unexpected tool {tool}"),
     });
     let r = b
-        .aitable_view_update_filter(
+        .aitable().update_view_filter(
             "base1",
             "tbl1",
             "v1",
@@ -1109,7 +1109,7 @@ async fn view_update_filter_clear() {
         "get_views" => ok(json!({ "views": [{ "viewId": "v1", "filter": [] }] })),
         _ => panic!("unexpected tool {tool}"),
     });
-    let r = b.aitable_view_update_filter("b", "t", "v1", "[]").await;
+    let r = b.aitable().update_view_filter("b", "t", "v1", "[]").await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(arg(&c, "update_view", 0)["config"], json!({"filter": []}));
     assert_eq!(r.data.unwrap()["resolutionPerformed"], false);
@@ -1123,7 +1123,7 @@ async fn view_update_filter_validation_no_write() {
         _ => panic!("unexpected tool {tool}"),
     });
     let r = b
-        .aitable_view_update_filter(
+        .aitable().update_view_filter(
             "b",
             "t",
             "v",
@@ -1136,7 +1136,7 @@ async fn view_update_filter_validation_no_write() {
     assert!(tools(&c).is_empty());
 
     let r = b
-        .aitable_view_update_filter(
+        .aitable().update_view_filter(
             "b",
             "t",
             "v",
@@ -1152,7 +1152,7 @@ async fn view_update_filter_validation_no_write() {
 
     // 部门字段不接受裸字符串
     let r = b
-        .aitable_view_update_filter(
+        .aitable().update_view_filter(
             "b",
             "t",
             "v",
@@ -1166,12 +1166,12 @@ async fn view_update_filter_validation_no_write() {
         .unwrap()
         .starts_with("filter[0]: AI 表格实体筛选值无效"));
 
-    let r = b.aitable_view_update_filter("b", "t", "v", "").await;
+    let r = b.aitable().update_view_filter("b", "t", "v", "").await;
     assert_eq!(
         r.error.as_deref(),
         Some("必须指定 --json 传入 filter JSON 数组")
     );
-    let r = b.aitable_view_update_filter("b", "", "v", "[]").await;
+    let r = b.aitable().update_view_filter("b", "", "v", "[]").await;
     assert!(r.error.unwrap().contains("--table-id"));
     assert!(!tools(&c).iter().any(|t| t.ends_with("update_view")));
 }
@@ -1191,7 +1191,7 @@ async fn view_update_filter_ambiguous_entity() {
         _ => panic!("unexpected tool {tool}"),
     });
     let r = b
-        .aitable_view_update_filter(
+        .aitable().update_view_filter(
             "b",
             "t",
             "v",
@@ -1217,7 +1217,7 @@ async fn view_update_filter_dry_run() {
         _ => panic!("unexpected tool {tool}"),
     });
     let r = b
-        .aitable_view_update_filter(
+        .aitable().update_view_filter(
             "b",
             "t",
             "v",
@@ -1278,7 +1278,7 @@ async fn form_share_get_projects_warnings() {
             "meta":{"suggestions":[{"action":" 重新授权 ","reason":"成员不可用","debug":"x"},{"priority":"high"}]}}),
         )
     });
-    let r = b.aitable_form_share_get(" b ", "t", "v").await;
+    let r = b.aitable().get_form_share(" b ", "t", "v").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(tools(&c), vec!["aitable-helper/get_share_form_config"]);
     assert_eq!(
@@ -1296,11 +1296,11 @@ async fn form_share_get_projects_warnings() {
 #[tokio::test]
 async fn form_share_get_requires_data_object_and_ids() {
     let (b, _) = bot(false, |_, _, _| Ok(json!({"success":true})));
-    let r = b.aitable_form_share_get("b", "t", "v").await;
+    let r = b.aitable().get_form_share("b", "t", "v").await;
     assert!(!r.ok);
     assert!(r.error.unwrap().contains("缺少 JSON 对象 data"));
     let (b, c) = bot(false, |_, _, _| ok(json!({})));
-    assert!(!b.aitable_form_share_get("b", "", "v").await.ok);
+    assert!(!b.aitable().get_form_share("b", "", "v").await.ok);
     assert!(tools(&c).is_empty());
 }
 
@@ -1313,7 +1313,7 @@ async fn form_share_update_sends_args_and_verifies() {
         ok(s)
     });
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             enabled: Some(true),
             form_name: Some(" 活动 ".into()),
             form_start_at: Some("2026-09-22T09:00:00+08:00".into()),
@@ -1337,7 +1337,7 @@ async fn form_share_update_sends_args_and_verifies() {
 async fn form_share_update_unverified_fields_listed() {
     let (b, _) = bot(false, |_, _, _| ok(share_state(true, 1, true)));
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             reply_notice: Some(true),
             submit_record_view_mode: Some(1),
             ..share_update_opts()
@@ -1356,7 +1356,7 @@ async fn form_share_update_unverified_fields_listed() {
 async fn form_share_update_partial_failure() {
     let (b, _) = bot(false, |_, _, _| ok(share_state(true, 0, false)));
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             form_name: Some("别的".into()),
             form_cover_resource_id: Some("res9".into()),
             ..share_update_opts()
@@ -1384,10 +1384,10 @@ async fn form_share_update_partial_failure() {
 #[tokio::test]
 async fn form_share_update_validation() {
     let (b, c) = bot(false, |_, _, _| ok(json!({})));
-    let r = b.aitable_form_share_update(share_update_opts()).await;
+    let r = b.aitable().update_form_share(share_update_opts()).await;
     assert_eq!(r.error.as_deref(), Some("至少需要传入一个分享表单更新参数"));
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             form_cover: Some("https://img.alicdn.com/a.png".into()),
             form_cover_resource_id: Some("r".into()),
             ..share_update_opts()
@@ -1398,7 +1398,7 @@ async fn form_share_update_validation() {
         .unwrap()
         .contains("[form-cover form-cover-file form-cover-resource-id]"));
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             form_start_time: Some(1),
             form_start_at: Some("1".into()),
             ..share_update_opts()
@@ -1409,7 +1409,7 @@ async fn form_share_update_validation() {
         .unwrap()
         .contains("[form-start-at form-start-time] were all set"));
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             form_end_time: Some(1),
             form_end_at: Some("1".into()),
             ..share_update_opts()
@@ -1417,21 +1417,21 @@ async fn form_share_update_validation() {
         .await;
     assert!(r.error.unwrap().contains("[form-end-time form-end-at]"));
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             submit_record_view_mode: Some(3),
             ..share_update_opts()
         })
         .await;
     assert!(r.error.unwrap().contains("--submit-record-view-mode"));
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             form_cover: Some("https://example.com/a.png".into()),
             ..share_update_opts()
         })
         .await;
     assert!(r.error.unwrap().contains("可信域名"));
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             form_cover_resource_id: Some(" r".into()),
             ..share_update_opts()
         })
@@ -1441,7 +1441,7 @@ async fn form_share_update_validation() {
         Some("--form-cover-resource-id 必须非空且不含首尾空白")
     );
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             form_end_at: Some("明天".into()),
             ..share_update_opts()
         })
@@ -1454,7 +1454,7 @@ async fn form_share_update_validation() {
 async fn form_share_update_dry_run_does_not_write() {
     let (b, c) = bot(true, |_, _, _| ok(json!({})));
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             enabled: Some(false),
             ..share_update_opts()
         })
@@ -1463,7 +1463,7 @@ async fn form_share_update_dry_run_does_not_write() {
     assert_eq!(r.arguments.unwrap()["enabled"], false);
     let file = png_file("dry");
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             form_cover_file: Some(file),
             ..share_update_opts()
         })
@@ -1482,7 +1482,7 @@ async fn form_share_update_rejects_bad_cover_file() {
     std::fs::write(std::env::temp_dir().join(&file), b"not an image").unwrap();
     let (b, c) = bot(false, |_, _, _| ok(json!({})));
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             form_cover_file: Some(file),
             ..share_update_opts()
         })
@@ -1492,7 +1492,7 @@ async fn form_share_update_rejects_bad_cover_file() {
         Some("封面必须是有效的 PNG/JPEG/GIF 图片")
     );
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             form_cover_file: Some("formshare-missing.png".into()),
             ..share_update_opts()
         })
@@ -1549,7 +1549,7 @@ async fn form_share_update_uploads_cover_file() {
         _ => ok(share_state(true, 1, true)),
     });
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             form_cover_file: Some(file.clone()),
             ..share_update_opts()
         })
@@ -1588,7 +1588,7 @@ async fn form_share_update_cover_failure_keeps_resource_id() {
         _ => ok(json!({})),
     });
     let r = b
-        .aitable_form_share_update(AitableFormShareUpdateOptions {
+        .aitable().update_form_share(AitableFormShareUpdateOptions {
             form_cover_file: Some(file),
             ..share_update_opts()
         })
@@ -1601,7 +1601,7 @@ async fn form_share_url_projects_link() {
     let (b, c) = bot(false, |_, _, _| {
         ok(json!({"shareFormUuid":"a/b","enabled":true,"punished":false}))
     });
-    let r = b.aitable_form_share_url("b", "t", "v").await;
+    let r = b.aitable().get_form_share_url("b", "t", "v").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(tools(&c), vec!["aitable-helper/get_share_form_config"]);
     assert_eq!(
@@ -1617,7 +1617,7 @@ async fn form_share_url_projects_link() {
     let (b, _) = bot(false, |_, _, _| {
         ok(json!({"shareFormUuid":"u","enabled":false}))
     });
-    let r = b.aitable_form_share_url("b", "t", "v").await;
+    let r = b.aitable().get_form_share_url("b", "t", "v").await;
     assert_eq!(
         r.error.as_deref(),
         Some("表单分享未开启、被处罚或缺少 shareFormUuid，无法交付填写链接")
@@ -1628,7 +1628,7 @@ async fn form_share_url_projects_link() {
 async fn form_share_notify_dedupes_recipients() {
     let (b, c) = bot(false, |_, _, _| ok(json!({"recipients":["u1","u2"]})));
     let r = b
-        .aitable_form_share_notify(AitableFormShareNotifyOptions {
+        .aitable().notify_form_fillers(AitableFormShareNotifyOptions {
             base_id: "b".into(),
             table_id: "t".into(),
             view_id: "v".into(),
@@ -1646,7 +1646,7 @@ async fn form_share_notify_dedupes_recipients() {
             "enableSendChat":true,"enableSendTodoTask":false})
     );
     let r = b
-        .aitable_form_share_notify(AitableFormShareNotifyOptions {
+        .aitable().notify_form_fillers(AitableFormShareNotifyOptions {
             base_id: "b".into(),
             table_id: "t".into(),
             view_id: "v".into(),
@@ -1660,7 +1660,7 @@ async fn form_share_notify_dedupes_recipients() {
     );
     let (b, c) = bot(true, |_, _, _| ok(json!({})));
     let r = b
-        .aitable_form_share_notify(AitableFormShareNotifyOptions {
+        .aitable().notify_form_fillers(AitableFormShareNotifyOptions {
             base_id: "b".into(),
             table_id: "t".into(),
             view_id: "v".into(),
@@ -1695,7 +1695,7 @@ async fn form_field_update_verified() {
         )
     });
     let r = b
-        .aitable_form_field_update(AitableFormFieldUpdateOptions {
+        .aitable().update_form_field(AitableFormFieldUpdateOptions {
             required: Some(true),
             field_description: Some("说明".into()),
             display_condition: Some(cond.to_string()),
@@ -1724,7 +1724,7 @@ async fn form_field_update_partial_failure() {
         )
     });
     let r = b
-        .aitable_form_field_update(AitableFormFieldUpdateOptions {
+        .aitable().update_form_field(AitableFormFieldUpdateOptions {
             required: Some(false),
             clear_display_condition: Some(true),
             ..field_opts()
@@ -1747,21 +1747,21 @@ async fn form_field_update_partial_failure() {
 async fn form_field_update_validation_dry_run_and_org_error() {
     let (b, c) = bot(true, |_, _, _| ok(json!({})));
     let r = b
-        .aitable_form_field_update(AitableFormFieldUpdateOptions {
+        .aitable().update_form_field(AitableFormFieldUpdateOptions {
             clear_display_condition: Some(false),
             ..field_opts()
         })
         .await;
     assert!(r.error.unwrap().starts_with("至少传入 required"));
     let r = b
-        .aitable_form_field_update(AitableFormFieldUpdateOptions {
+        .aitable().update_form_field(AitableFormFieldUpdateOptions {
             display_condition: Some(r#"{"operator":"and","operands":[]}"#.into()),
             ..field_opts()
         })
         .await;
     assert!(r.error.unwrap().starts_with("显示条件须为单层"));
     let r = b
-        .aitable_form_field_update(AitableFormFieldUpdateOptions {
+        .aitable().update_form_field(AitableFormFieldUpdateOptions {
             display_condition: Some("[1]".into()),
             ..field_opts()
         })
@@ -1771,7 +1771,7 @@ async fn form_field_update_validation_dry_run_and_org_error() {
         .unwrap()
         .contains("--display-condition must be a valid JSON object"));
     let r = b
-        .aitable_form_field_update(AitableFormFieldUpdateOptions {
+        .aitable().update_form_field(AitableFormFieldUpdateOptions {
             clear_display_condition: Some(true),
             ..field_opts()
         })
@@ -1784,7 +1784,7 @@ async fn form_field_update_validation_dry_run_and_org_error() {
         Err(DtError::business("org").with_code("ORG_NOT_MATCH"))
     });
     let r = b
-        .aitable_form_field_update(AitableFormFieldUpdateOptions {
+        .aitable().update_form_field(AitableFormFieldUpdateOptions {
             required: Some(true),
             ..field_opts()
         })
@@ -1831,7 +1831,7 @@ async fn view_preset_create_then_verify() {
         _ => panic!("unexpected {tool}"),
     });
     let r = b
-        .aitable_view_preset_apply(preset(
+        .aitable().apply_view_preset(preset(
             "待处理",
             "Grid",
             json!({"sort": [{"fieldId": "f1", "direction": "ASC"}]}),
@@ -1877,7 +1877,7 @@ async fn view_preset_unchanged_and_update() {
         )
     });
     let r = b
-        .aitable_view_preset_apply(preset("看板", "Kanban", json!({"visibleFieldIds": ["f1"]})))
+        .aitable().apply_view_preset(preset("看板", "Kanban", json!({"visibleFieldIds": ["f1"]})))
         .await;
     assert!(r.ok);
     assert_eq!(tools(&c), ["aitable/get_views"]);
@@ -1904,7 +1904,7 @@ async fn view_preset_unchanged_and_update() {
         _ => panic!("unexpected {tool}"),
     });
     let r = b
-        .aitable_view_preset_apply(preset("表格", "Grid", json!({"rowHeight": 20})))
+        .aitable().apply_view_preset(preset("表格", "Grid", json!({"rowHeight": 20})))
         .await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
@@ -1926,7 +1926,7 @@ async fn view_preset_unchanged_and_update() {
 async fn view_preset_dry_run_does_not_write() {
     let (b, c) = bot(true, |_, _, _| ok(json!({"views": []})));
     let r = b
-        .aitable_view_preset_apply(preset("新视图", "Grid", json!({"rowHeight": 1})))
+        .aitable().apply_view_preset(preset("新视图", "Grid", json!({"rowHeight": 1})))
         .await;
     assert!(r.ok && r.dry_run);
     assert_eq!(tools(&c), ["aitable/get_views"]);
@@ -1956,7 +1956,7 @@ async fn view_preset_readback_mismatch_fails() {
         _ => panic!("unexpected {tool}"),
     });
     let r = b
-        .aitable_view_preset_apply(preset("X", "Grid", json!({"rowHeight": 1})))
+        .aitable().apply_view_preset(preset("X", "Grid", json!({"rowHeight": 1})))
         .await;
     assert!(!r.ok);
     assert_eq!(tools(&c).len(), 3);
@@ -1978,7 +1978,7 @@ async fn view_preset_readback_mismatch_fails() {
         _ => panic!("unexpected {tool}"),
     });
     let r = b
-        .aitable_view_preset_apply(preset("X", "Grid", json!({"rowHeight": 1})))
+        .aitable().apply_view_preset(preset("X", "Grid", json!({"rowHeight": 1})))
         .await;
     assert!(!r.ok);
     assert_eq!(tools(&c).len(), 1 + 1 + 8);
@@ -1995,35 +1995,35 @@ async fn view_preset_validation() {
         ok(json!({"views": [{"viewId": "a", "viewName": "X"}, {"viewId": "b", "viewName": "X"}]}))
     });
     let r = b
-        .aitable_view_preset_apply(preset("X", "Grid", json!({"a": 1})))
+        .aitable().apply_view_preset(preset("X", "Grid", json!({"a": 1})))
         .await;
     assert_eq!(r.error_code.as_deref(), Some("target_ambiguous"));
     assert!(r.error.unwrap().contains("匹配到 2 个视图"));
     let r = b
-        .aitable_view_preset_apply(preset("X", "Grid", json!({"ganttTimebar": {}})))
+        .aitable().apply_view_preset(preset("X", "Grid", json!({"ganttTimebar": {}})))
         .await;
     assert!(r
         .error
         .unwrap()
         .contains("ganttTimebar 不能放入通用 --config"));
     let r = b
-        .aitable_view_preset_apply(preset("X", "Grid", json!({})))
+        .aitable().apply_view_preset(preset("X", "Grid", json!({})))
         .await;
     assert_eq!(r.error.as_deref(), Some("--config 必须是非空 JSON 对象"));
     let r = b
-        .aitable_view_preset_apply(preset("X", "Table", json!({"a": 1})))
+        .aitable().apply_view_preset(preset("X", "Table", json!({"a": 1})))
         .await;
     assert!(r.error.unwrap().contains("参数 --view-type 取值"));
     let mut o = preset("X", "Grid", json!({"a": 1}));
     o.timebar = Some(r#"{"startField":"f"}"#.into());
-    let r = b.aitable_view_preset_apply(o).await;
+    let r = b.aitable().apply_view_preset(o).await;
     assert_eq!(
         r.error.as_deref(),
         Some("--timebar 仅适用于 --view-type Gantt")
     );
     let mut o = preset("X", "Gantt", json!({"a": 1}));
     o.timebar = Some(r#"{"endField":"f"}"#.into());
-    let r = b.aitable_view_preset_apply(o).await;
+    let r = b.aitable().apply_view_preset(o).await;
     assert_eq!(
         r.error.as_deref(),
         Some("--timebar 必须是包含非空 startField 的 JSON 对象")
@@ -2057,7 +2057,7 @@ async fn view_preset_gantt_timebar_two_steps() {
     });
     let mut o = preset("甘特", "Gantt", json!({"a": 1}));
     o.timebar = Some(r#"{"startField":"fs"}"#.into());
-    let r = b.aitable_view_preset_apply(o).await;
+    let r = b.aitable().apply_view_preset(o).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         tools(&c),
@@ -2090,7 +2090,7 @@ async fn workflow_create_publishes_and_checks_valid() {
         ok(json!({"valid": true, "flowId": "F1", "issues": []}))
     });
     let r = b
-        .aitable_workflow_create(AitableWorkflowCreateOptions {
+        .aitable().create_workflow(AitableWorkflowCreateOptions {
             base_id: "B".into(),
             dsl: dsl(),
             locale: Some("zh-CN".into()),
@@ -2109,7 +2109,7 @@ async fn workflow_create_publishes_and_checks_valid() {
         ok(json!({"valid": false, "flowId": "F1", "issues": ["x"]}))
     });
     let r = b
-        .aitable_workflow_create(AitableWorkflowCreateOptions {
+        .aitable().create_workflow(AitableWorkflowCreateOptions {
             base_id: "B".into(),
             dsl: dsl(),
             locale: None,
@@ -2125,7 +2125,7 @@ async fn workflow_create_publishes_and_checks_valid() {
     // 缺 flowId
     let (b, _) = bot(false, |_, _, _| ok(json!({"valid": true})));
     let r = b
-        .aitable_workflow_create(AitableWorkflowCreateOptions {
+        .aitable().create_workflow(AitableWorkflowCreateOptions {
             base_id: "B".into(),
             dsl: dsl(),
             locale: None,
@@ -2141,7 +2141,7 @@ async fn workflow_create_publishes_and_checks_valid() {
 async fn workflow_create_dry_run_and_file() {
     let (b, c) = bot(true, |_, _, _| panic!("must not call"));
     let r = b
-        .aitable_workflow_create(AitableWorkflowCreateOptions {
+        .aitable().create_workflow(AitableWorkflowCreateOptions {
             base_id: "B".into(),
             dsl: dsl(),
             locale: None,
@@ -2157,7 +2157,7 @@ async fn workflow_create_dry_run_and_file() {
         ok(json!({"data": {"valid": true, "flowId": "F2"}}))
     });
     let r = b
-        .aitable_workflow_create(AitableWorkflowCreateOptions {
+        .aitable().create_workflow(AitableWorkflowCreateOptions {
             base_id: "B".into(),
             dsl: format!("@{name}"),
             locale: None,
@@ -2168,7 +2168,7 @@ async fn workflow_create_dry_run_and_file() {
     assert_eq!(arg(&c, "create_workflow", 0)["dsl"]["name"], "提醒");
 
     let r = b
-        .aitable_workflow_create(AitableWorkflowCreateOptions {
+        .aitable().create_workflow(AitableWorkflowCreateOptions {
             base_id: "B".into(),
             dsl: "-".into(),
             locale: None,
@@ -2176,7 +2176,7 @@ async fn workflow_create_dry_run_and_file() {
         .await;
     assert!(!r.ok);
     let r = b
-        .aitable_workflow_create(AitableWorkflowCreateOptions {
+        .aitable().create_workflow(AitableWorkflowCreateOptions {
             base_id: "B".into(),
             dsl: "[1]".into(),
             locale: None,
@@ -2184,7 +2184,7 @@ async fn workflow_create_dry_run_and_file() {
         .await;
     assert!(r.error.unwrap().starts_with("--dsl JSON parse failed"));
     let r = b
-        .aitable_workflow_create(AitableWorkflowCreateOptions {
+        .aitable().create_workflow(AitableWorkflowCreateOptions {
             base_id: "".into(),
             dsl: dsl(),
             locale: None,
@@ -2199,7 +2199,7 @@ async fn workflow_update_publishes() {
         ok(json!({"result": {"valid": true, "workflowId": "W1"}}))
     });
     let r = b
-        .aitable_workflow_update(AitableWorkflowUpdateOptions {
+        .aitable().update_workflow(AitableWorkflowUpdateOptions {
             base_id: "B".into(),
             workflow_id: "W1".into(),
             dsl: dsl(),
@@ -2212,7 +2212,7 @@ async fn workflow_update_publishes() {
     assert_eq!(a["workflowId"], "W1");
     assert!(a.get("locale").is_none());
     let r = b
-        .aitable_workflow_update(AitableWorkflowUpdateOptions {
+        .aitable().update_workflow(AitableWorkflowUpdateOptions {
             base_id: "B".into(),
             ..Default::default()
         })
@@ -2245,7 +2245,7 @@ async fn workflow_deploy_create_verifies_stop() {
         }
         _ => panic!("unexpected {tool}"),
     });
-    let r = b.aitable_workflow_deploy(deploy(None, false)).await;
+    let r = b.aitable().deploy_workflow(deploy(None, false)).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         tools(&c),
@@ -2294,7 +2294,7 @@ async fn workflow_deploy_create_disables_unexpected_running() {
         "disable_workflow" => ok(json!({"enabled": false})),
         _ => panic!("unexpected {tool}"),
     });
-    let r = b.aitable_workflow_deploy(deploy(None, false)).await;
+    let r = b.aitable().deploy_workflow(deploy(None, false)).await;
     assert!(r.ok, "{r:?}");
     assert!(tools(&c).contains(&"aitable-helper/disable_workflow".to_string()));
     assert_eq!(
@@ -2312,7 +2312,7 @@ async fn workflow_deploy_update_enable() {
         "list_workflows" => ok(json!({"items": [{"workflowId": "W1", "status": "RUNNING"}]})),
         _ => panic!("unexpected {tool}"),
     });
-    let r = b.aitable_workflow_deploy(deploy(Some("W1"), true)).await;
+    let r = b.aitable().deploy_workflow(deploy(Some("W1"), true)).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         tools(&c),
@@ -2337,7 +2337,7 @@ async fn workflow_deploy_rejects_invalid_publish() {
         "create_workflow" => ok(json!({"valid": false, "flowId": "F1", "issues": ["bad"]})),
         _ => panic!("unexpected {tool}"),
     });
-    let r = b.aitable_workflow_deploy(deploy(None, false)).await;
+    let r = b.aitable().deploy_workflow(deploy(None, false)).await;
     assert!(!r.ok);
     assert_eq!(tools(&c), ["aitable/create_workflow"]);
     assert_eq!(r.error_code.as_deref(), Some("aitable_composite_rejected"));
@@ -2351,7 +2351,7 @@ async fn workflow_deploy_rejects_invalid_publish() {
         "update_workflow" => ok(json!({"valid": true, "flowId": "W2"})),
         _ => panic!("unexpected {tool}"),
     });
-    let r = b.aitable_workflow_deploy(deploy(Some("W1"), false)).await;
+    let r = b.aitable().deploy_workflow(deploy(Some("W1"), false)).await;
     assert!(r
         .error
         .unwrap()
@@ -2364,24 +2364,24 @@ async fn workflow_deploy_dry_run_and_validation() {
         "get_workflow" => ok(json!({"flowId": "W1"})),
         _ => panic!("unexpected {tool}"),
     });
-    let r = b.aitable_workflow_deploy(deploy(None, true)).await;
+    let r = b.aitable().deploy_workflow(deploy(None, true)).await;
     assert!(r.ok && r.dry_run);
     assert!(tools(&c).is_empty());
     let d = r.data.unwrap();
     assert_eq!(d["status"], "planned");
     assert_eq!(d["plan"][1]["tool"], "enable_workflow");
-    let r = b.aitable_workflow_deploy(deploy(Some("W1"), false)).await;
+    let r = b.aitable().deploy_workflow(deploy(Some("W1"), false)).await;
     assert!(r.ok && r.dry_run);
     assert_eq!(tools(&c), ["aitable-helper/get_workflow"]);
     assert_eq!(r.arguments.unwrap()["workflowId"], "W1");
 
     // 预检 ID 不匹配
     let (b, _) = bot(false, |_, _, _| ok(json!({"flowId": "OTHER"})));
-    let r = b.aitable_workflow_deploy(deploy(Some("W1"), false)).await;
+    let r = b.aitable().deploy_workflow(deploy(Some("W1"), false)).await;
     assert_eq!(r.error_code.as_deref(), Some("target_not_found"));
     let mut o = deploy(None, false);
     o.dsl = r#"{"version":"v0"}"#.into();
-    let r = b.aitable_workflow_deploy(o).await;
+    let r = b.aitable().deploy_workflow(o).await;
     assert_eq!(
         r.error.as_deref(),
         Some("--dsl.version 必须是 workflow-dsl/v1")

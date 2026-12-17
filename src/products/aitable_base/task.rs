@@ -6,10 +6,10 @@ use super::ai_wait::{
     go_json, read_task_file, restore, sha256_hex, terminal_failure, AiWaitCheckpoint, Metrics,
 };
 use super::util::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::files;
 
-/// `aitable_task_report` 的参数（文件路径都相对工作目录）。
+/// `summarize_task_report` 的参数（文件路径都相对工作目录）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableTaskReportOptions {
     /// 本地 build-plan 或 AI 等待检查点（必填）
@@ -258,12 +258,12 @@ fn load_report(
     Ok(report)
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 离线汇总 build-plan / AI 等待检查点的调用、等待和客户端模型统计（dws `aitable +task-report`）。
     ///
     /// 不调用 MCP。给了 `baseline` 时输出 `comparison`：只有同输入、身份、模型与环境且两次都 verified、
     /// 统计完整时才给出差值。
-    pub async fn aitable_task_report(&self, o: AitableTaskReportOptions) -> ApiResult {
+    pub async fn summarize_task_report(&self, o: AitableTaskReportOptions) -> ApiResult {
         if o.baseline_model_metrics.is_some() && o.baseline.is_none() {
             return ApiResult::invalid("baseline-model-metrics 需要 baseline");
         }

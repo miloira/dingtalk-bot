@@ -7,14 +7,14 @@
 //!
 //! `common` 模块里是 oa / report / ding 三个产品共用的小工具（校验错误、响应错误、写后校验、时间解析等）。
 //!
-//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::HashSet;
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{files, DtError, DtResult};
 use common::{cst, done, fail, parse_flex_millis, required, rerr, trim_list, verr};
 
@@ -181,7 +181,7 @@ const UPLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// 审批实例列表的筛选条件（`oa_list_pending` / `oa_list_executed` / `oa_list_submitted` / `oa_list_cc`）。
+/// 审批实例列表的筛选条件（`list_pending_approvals` / `list_executed_approvals` / `list_submitted_approvals` / `list_cc_approvals`）。
 ///
 /// 各命令支持的字段不同（与 dws 一致）：`process_instance_status` 只用于已处理 / 已发起；
 /// `create_before`、`start`、`end` 只用于待处理；`unread_only` 只用于抄送。传了不支持的字段会报参数错误。
@@ -217,7 +217,7 @@ pub struct OaApprovalListOptions {
     pub unread_only: Option<bool>,
 }
 
-/// `oa_list_initiated` 选项（`oa approval list-initiated`）。
+/// `list_initiated_approvals` 选项（`oa approval list-initiated`）。
 #[derive(Debug, Clone, Default)]
 pub struct OaListInitiatedOptions {
     /// 表单 processCode（必填）
@@ -232,7 +232,7 @@ pub struct OaListInitiatedOptions {
     pub limit: Option<i64>,
 }
 
-/// `oa_append_task` 选项（`oa approval append-task`）。
+/// `append_task` 选项（`oa approval append-task`）。
 #[derive(Debug, Clone, Default)]
 pub struct OaAppendTaskOptions {
     /// 审批实例 ID（必填）
@@ -249,7 +249,7 @@ pub struct OaAppendTaskOptions {
     pub agree_all: bool,
 }
 
-/// `oa_revert_task` 选项（`oa approval revert-task`）。
+/// `revert_task` 选项（`oa approval revert-task`）。
 #[derive(Debug, Clone, Default)]
 pub struct OaRevertTaskOptions {
     /// 审批实例 ID（必填）
@@ -264,7 +264,7 @@ pub struct OaRevertTaskOptions {
     pub remark: Option<String>,
 }
 
-/// `oa_template_create` / `oa_template_update` 选项（`oa approval template create / update`）。
+/// `create_template` / `update_template` 选项（`oa approval template create / update`）。
 ///
 /// 两种输入方式互斥：`from_document`（完整 JSON 文档）或逐项字段。JSON 字段传 JSON 文本。
 #[derive(Debug, Clone, Default)]
@@ -305,7 +305,7 @@ pub struct OaTemplateWriteOptions {
     pub process_code: Option<String>,
 }
 
-/// `oa_forecast_process` 选项（`oa approval forecast-process`）。
+/// `get_forecast_process` 选项（`oa approval forecast-process`）。
 #[derive(Debug, Clone, Default)]
 pub struct OaForecastOptions {
     /// 完整请求 JSON 对象（高级模式，与简单模式字段互斥）；也可传 JSON 字符串
@@ -318,7 +318,7 @@ pub struct OaForecastOptions {
     pub form_values: Option<Value>,
 }
 
-/// `oa_list_by_admin` 选项（`oa approval list-by-admin`）。
+/// `list_instances_by_admin` 选项（`oa approval list-by-admin`）。
 #[derive(Debug, Clone, Default)]
 pub struct OaListByAdminOptions {
     /// 完整请求 JSON 对象（高级模式，与简单模式字段互斥）；也可传 JSON 字符串
@@ -339,7 +339,7 @@ pub struct OaListByAdminOptions {
     pub statuses: Vec<String>,
 }
 
-/// `oa_create_instance` 选项（`oa approval create-instance`）。
+/// `create_instance` 选项（`oa approval create-instance`）。
 #[derive(Debug, Clone, Default)]
 pub struct OaCreateInstanceOptions {
     /// 完整请求 JSON 对象（高级模式，与简单模式字段互斥）；也可传 JSON 字符串
@@ -362,7 +362,7 @@ pub struct OaCreateInstanceOptions {
     pub cc_position: Option<String>,
 }
 
-/// `oa_attachment_upload` 选项（`oa approval attachment upload`）。
+/// `upload_attachment` 选项（`oa approval attachment upload`）。
 #[derive(Debug, Clone, Default)]
 pub struct OaAttachmentUploadOptions {
     /// 本地文件（工作目录内相对路径，必填）
@@ -1763,7 +1763,7 @@ fn after_write_err(r: ApiResult, e: DtError) -> ApiResult {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::OaApi<'_> {
     async fn oa_instance_page(
         &self,
         tool: &str,
@@ -1816,7 +1816,7 @@ impl DingTalkBot {
     /// （epoch 毫秒或 ISO-8601）换算为 `createTimeFrom` / `createTimeTo`。严格校验 success、`result.values`、
     /// processInstanceId 与 hasMore。返回 `{count, instances[{processInstanceId, title, status, businessId,
     /// originatorName, createTime}], complete, nextPage?}`。
-    pub async fn oa_list_pending(&self, o: OaApprovalListOptions) -> ApiResult {
+    pub async fn list_pending_approvals(&self, o: OaApprovalListOptions) -> ApiResult {
         let k = ListKind {
             create_before: true,
             legacy_range: true,
@@ -1827,8 +1827,8 @@ impl DingTalkBot {
     }
 
     /// 查询我已处理过的审批（dws `oa +list-executed` / `oa approval list-executed`）→ `oa/get_done_tasks`。
-    /// 校验与返回结构同 [`DingTalkBot::oa_list_pending`]；支持 `process_instance_status`。
-    pub async fn oa_list_executed(&self, o: OaApprovalListOptions) -> ApiResult {
+    /// 校验与返回结构同 [`Self::list_pending_approvals`]；支持 `process_instance_status`。
+    pub async fn list_executed_approvals(&self, o: OaApprovalListOptions) -> ApiResult {
         let k = ListKind {
             status: true,
             ..Default::default()
@@ -1838,8 +1838,8 @@ impl DingTalkBot {
     }
 
     /// 查询我已发起的审批（dws `oa +list-submitted` / `oa approval list-submitted`）→ `oa/get_submitted_instances`。
-    /// 校验与返回结构同 [`DingTalkBot::oa_list_pending`]；支持 `process_instance_status`。
-    pub async fn oa_list_submitted(&self, o: OaApprovalListOptions) -> ApiResult {
+    /// 校验与返回结构同 [`Self::list_pending_approvals`]；支持 `process_instance_status`。
+    pub async fn list_submitted_approvals(&self, o: OaApprovalListOptions) -> ApiResult {
         let k = ListKind {
             status: true,
             ..Default::default()
@@ -1849,8 +1849,8 @@ impl DingTalkBot {
     }
 
     /// 查询抄送我的审批（dws `oa +list-cc` / `oa approval list-cc`）→ `oa/get_noticed_instances`。
-    /// 校验与返回结构同 [`DingTalkBot::oa_list_pending`]；支持 `unread_only`（空终页必须带 hasMore）。
-    pub async fn oa_list_cc(&self, o: OaApprovalListOptions) -> ApiResult {
+    /// 校验与返回结构同 [`Self::list_pending_approvals`]；支持 `unread_only`（空终页必须带 hasMore）。
+    pub async fn list_cc_approvals(&self, o: OaApprovalListOptions) -> ApiResult {
         let k = ListKind {
             unread_only: true,
             ..Default::default()
@@ -1863,7 +1863,7 @@ impl DingTalkBot {
     ///
     /// `cursor` ≥ 0（默认 0），`limit` 1-100（默认 100）；续页游标必须严格前进。
     /// 返回 `{count, forms[{processCode, name, iconUrl}], complete, nextPage?}`（nextPage 为下一页游标）。
-    pub async fn oa_list_forms(&self, cursor: Option<i64>, limit: Option<i64>) -> ApiResult {
+    pub async fn list_forms(&self, cursor: Option<i64>, limit: Option<i64>) -> ApiResult {
         const T: &str = "list_user_visible_process";
         let (cursor, limit) = (cursor.unwrap_or(0), limit.unwrap_or(100));
         if cursor < 0 {
@@ -1889,7 +1889,7 @@ impl DingTalkBot {
 
     /// 按关键字搜索我可见的审批表单（dws `oa +search-forms` / `oa approval search-forms`）→ `oa/search_form`。
     /// 返回 `{count, forms[{processCode, name, iconUrl}], complete: true}`。
-    pub async fn oa_search_forms(&self, query: &str) -> ApiResult {
+    pub async fn search_forms(&self, query: &str) -> ApiResult {
         const T: &str = "search_form";
         let q = match required(query, "query") {
             Ok(q) => q,
@@ -1907,9 +1907,9 @@ impl DingTalkBot {
 
     /// 近 90 天待我审批的首页摘要（dws `oa +pending`）→ `oa/get_todo_tasks`。
     ///
-    /// `limit` 1-100（默认 20）；仍有后续页时失败（改用 [`DingTalkBot::oa_list_pending`]）。
+    /// `limit` 1-100（默认 20）；仍有后续页时失败（改用 [`Self::list_pending_approvals`]）。
     /// 返回 `{count, pending[...], complete: true}`。
-    pub async fn oa_pending(&self, limit: Option<i64>) -> ApiResult {
+    pub async fn get_pending_summary(&self, limit: Option<i64>) -> ApiResult {
         let limit = match validate_limit(limit) {
             Ok(l) => l,
             Err(e) => return ApiResult::err(&e),
@@ -1922,7 +1922,7 @@ impl DingTalkBot {
 
     /// 我已处理审批的首页摘要（dws `oa +done-approvals`）→ `oa/get_done_tasks`。
     /// `limit` 1-100（默认 20）；返回 `{count, done[...], complete: true}`。
-    pub async fn oa_done_approvals(&self, limit: Option<i64>) -> ApiResult {
+    pub async fn get_done_summary(&self, limit: Option<i64>) -> ApiResult {
         let limit = match validate_limit(limit) {
             Ok(l) => l,
             Err(e) => return ApiResult::err(&e),
@@ -1937,7 +1937,7 @@ impl DingTalkBot {
 
     /// 列出我发起的审批（dws `oa +my-initiated`）→ `oa/get_submitted_instances`。
     /// 页码默认 1、每页默认 20；返回 `{count, initiated[...], complete, nextPage?}`。
-    pub async fn oa_my_initiated(
+    pub async fn list_my_initiated(
         &self,
         query: Option<&str>,
         page: Option<i64>,
@@ -1961,7 +1961,7 @@ impl DingTalkBot {
     /// 包含或 processInstanceId 相等唯一匹配一条 → `oa/list_pending_tasks` 唯一一条 taskId →
     /// `oa/approve_processInstance` → 再读 `oa/list_pending_tasks` 确认该 taskId 已不在待处理集合。
     /// 返回 `{processInstanceId, taskId, verified: true}`；dry_run 时只走到写之前，返回写请求预览。
-    pub async fn oa_approve_by(&self, keyword: &str, comment: Option<&str>) -> ApiResult {
+    pub async fn approve_by_keyword(&self, keyword: &str, comment: Option<&str>) -> ApiResult {
         let kw = match required(keyword, "keyword") {
             Ok(k) => k,
             Err(e) => return ApiResult::err(&e),
@@ -2103,7 +2103,7 @@ impl DingTalkBot {
     }
 
     /// 获取审批实例详情（dws `oa approval detail`）→ `oa/get_processInstance_detail`，原样返回。
-    pub async fn oa_approval_detail(&self, instance_id: &str) -> ApiResult {
+    pub async fn get_approval(&self, instance_id: &str) -> ApiResult {
         match required(instance_id, "instance-id") {
             Ok(id) => {
                 self.read(
@@ -2118,7 +2118,7 @@ impl DingTalkBot {
     }
 
     /// 获取审批操作记录（dws `oa approval records`）→ `oa/get_processInstance_records`，原样返回。
-    pub async fn oa_approval_records(&self, instance_id: &str) -> ApiResult {
+    pub async fn list_approval_records(&self, instance_id: &str) -> ApiResult {
         match required(instance_id, "instance-id") {
             Ok(id) => {
                 self.read(
@@ -2133,7 +2133,7 @@ impl DingTalkBot {
     }
 
     /// 查询某实例里待我审批的任务 ID（dws `oa approval tasks`）→ `oa/list_pending_tasks`，原样返回。
-    pub async fn oa_approval_tasks(&self, instance_id: &str) -> ApiResult {
+    pub async fn list_approval_tasks(&self, instance_id: &str) -> ApiResult {
         match required(instance_id, "instance-id") {
             Ok(id) => {
                 self.read(P, "list_pending_tasks", json!({ "processInstanceId": id }))
@@ -2145,7 +2145,7 @@ impl DingTalkBot {
 
     /// 按 processCode 与时间窗查询我发起的实例（dws `oa approval list-initiated`）→ `oa/list_initiated_instances`。
     /// 参数 `{processCode, startTime, endTime, nextToken, maxResults}`（毫秒 / 数字），原样返回。
-    pub async fn oa_list_initiated(&self, o: OaListInitiatedOptions) -> ApiResult {
+    pub async fn list_initiated_approvals(&self, o: OaListInitiatedOptions) -> ApiResult {
         let args = (|| {
             let code = required(&o.process_code, "process-code")?;
             let s = parse_flex_millis("start", &o.start)?;
@@ -2165,8 +2165,8 @@ impl DingTalkBot {
     }
 
     /// 获取审批任务的被催办人 userId（dws `oa approval ding-info`）→ `oa/oa_ding_user`，原样返回。
-    /// 返回的 userId 可交给 [`DingTalkBot::ding_robot_send`] 发 DING 催办。
-    pub async fn oa_ding_info(&self, task_id: &str) -> ApiResult {
+    /// 返回的 userId 可交给 [`crate::products::DingApi::send_robot_ding`] 发 DING 催办。
+    pub async fn get_ding_info(&self, task_id: &str) -> ApiResult {
         match required(task_id, "task-id") {
             Ok(id) => self.read(P, "oa_ding_user", json!({ "taskId": id })).await,
             Err(e) => ApiResult::err(&e),
@@ -2204,7 +2204,7 @@ impl DingTalkBot {
     }
 
     /// 同意审批（dws `oa approval approve`）→ `oa/approve_processInstance`。写操作；taskId 以数字传给服务端。
-    pub async fn oa_approve(
+    pub async fn approve(
         &self,
         instance_id: &str,
         task_id: &str,
@@ -2221,7 +2221,7 @@ impl DingTalkBot {
     }
 
     /// 拒绝审批（dws `oa approval reject`）→ `oa/reject_processInstance`。写操作。
-    pub async fn oa_reject(
+    pub async fn reject(
         &self,
         instance_id: &str,
         task_id: &str,
@@ -2238,7 +2238,7 @@ impl DingTalkBot {
     }
 
     /// 撤销我已发起的审批（dws `oa approval revoke`）→ `oa/revoke_processInstance`。高风险写操作。
-    pub async fn oa_revoke(&self, instance_id: &str, remark: Option<&str>) -> ApiResult {
+    pub async fn revoke(&self, instance_id: &str, remark: Option<&str>) -> ApiResult {
         let args = required(instance_id, "instance-id").map(|id| {
             let mut a = json!({ "processInstanceId": id });
             if let Some(r) = remark.filter(|r| !r.is_empty()) {
@@ -2256,7 +2256,7 @@ impl DingTalkBot {
     }
 
     /// 转交审批任务（dws `oa approval redirect-task`）→ `oa/redirect_task`。写操作。
-    pub async fn oa_redirect_task(
+    pub async fn redirect_task(
         &self,
         task_id: &str,
         to_actioner_id: &str,
@@ -2282,7 +2282,7 @@ impl DingTalkBot {
     }
 
     /// 给审批实例添加评论（dws `oa approval oa-comments`）→ `oa/dingflow_comments`。写操作。
-    pub async fn oa_comment(&self, instance_id: &str, content: &str) -> ApiResult {
+    pub async fn add_comment(&self, instance_id: &str, content: &str) -> ApiResult {
         let args = (|| {
             let id = required(instance_id, "instance-id")?;
             if content.is_empty() {
@@ -2302,7 +2302,7 @@ impl DingTalkBot {
     }
 
     /// 给审批实例追加抄送人（dws `oa approval oa-cc-noticer`）→ `oa/oa_cc_noticer`。写操作。
-    pub async fn oa_cc_noticer(&self, instance_id: &str, users: &[String]) -> ApiResult {
+    pub async fn add_cc(&self, instance_id: &str, users: &[String]) -> ApiResult {
         let list = trim_list(users);
         let args = (|| {
             let id = required(instance_id, "instance-id")?;
@@ -2322,7 +2322,7 @@ impl DingTalkBot {
     }
 
     /// 对审批任务加签（dws `oa approval append-task`）→ `oa/append_task`。写操作。
-    pub async fn oa_append_task(&self, o: OaAppendTaskOptions) -> ApiResult {
+    pub async fn append_task(&self, o: OaAppendTaskOptions) -> ApiResult {
         let users = trim_list(&o.appender_user_ids);
         let args = (|| {
             let id = required(&o.instance_id, "instance-id")?;
@@ -2358,7 +2358,7 @@ impl DingTalkBot {
     }
 
     /// 查询审批任务可退回的节点（dws `oa approval revert-activities`）→ `oa/get_inst_revert_activities`，原样返回。
-    pub async fn oa_revert_activities(&self, task_id: &str) -> ApiResult {
+    pub async fn list_revert_activities(&self, task_id: &str) -> ApiResult {
         let args = required(task_id, "task-id").and_then(|t| {
             task_number(&t)
                 .map(|n| json!({ "taskId": n }))
@@ -2374,7 +2374,7 @@ impl DingTalkBot {
     ///
     /// 退回发起人（REVERT_FOR_RESUBMIT）时 `target_activity_id` 必须是 `sid-startevent`。
     /// 参数包在 `RevertTaskRequest` 里。
-    pub async fn oa_revert_task(&self, o: OaRevertTaskOptions) -> ApiResult {
+    pub async fn revert_task(&self, o: OaRevertTaskOptions) -> ApiResult {
         let args = (|| {
             let id = required(&o.instance_id, "instance-id")?;
             let t = required(&o.task_id, "task-id")?;
@@ -2412,7 +2412,7 @@ impl DingTalkBot {
 
     /// 查询我在当前组织可管理的审批模板（dws `oa approval template list`）→ `oa/list_manage_templates`。
     /// 要求 success=true、result 为对象数组；返回 `{templates: [...]}`。
-    pub async fn oa_template_list(&self) -> ApiResult {
+    pub async fn list_templates(&self) -> ApiResult {
         const T: &str = "list_manage_templates";
         let r = self.read(P, T, json!({})).await;
         if !r.ok {
@@ -2426,7 +2426,7 @@ impl DingTalkBot {
 
     /// 获取审批模板详情（表单 Schema 与流程配置）（dws `oa approval template detail`）→ `oa/get_template_detail`
     /// （`processCodes: [code]`）。返回 `{templates: [...]}`，最多一项。
-    pub async fn oa_template_detail(&self, process_code: &str) -> ApiResult {
+    pub async fn get_template(&self, process_code: &str) -> ApiResult {
         const T: &str = "get_template_detail";
         let code = match required(process_code, "process-code") {
             Ok(c) => c,
@@ -2530,7 +2530,7 @@ impl DingTalkBot {
     /// `from_document` 与逐项字段互斥；逐项模式 `name`、`schema_content` 必填。名称冲突（810001）/
     /// 数量上限（810002）翻译为带处理建议的错误（error_code 为 template_name_conflict / template_count_limit）。
     /// 成功返回 `{processCode}`。
-    pub async fn oa_template_create(&self, o: OaTemplateWriteOptions) -> ApiResult {
+    pub async fn create_template(&self, o: OaTemplateWriteOptions) -> ApiResult {
         self.oa_template_write(&o, false).await
     }
 
@@ -2538,12 +2538,12 @@ impl DingTalkBot {
     ///
     /// 逐项模式 `process_code`、`name`、`schema_content`、`process_config` 必填；文档模式可额外传 `process_code`
     /// （须与文档一致）。成功返回 `{processCode}`。
-    pub async fn oa_template_update(&self, o: OaTemplateWriteOptions) -> ApiResult {
+    pub async fn update_template(&self, o: OaTemplateWriteOptions) -> ApiResult {
         self.oa_template_write(&o, true).await
     }
 
     /// 查询审批模板的表单 Schema（dws `oa approval form-schema`）→ `oa/get_process_schema`，原样返回。
-    pub async fn oa_form_schema(&self, process_code: &str) -> ApiResult {
+    pub async fn get_form_schema(&self, process_code: &str) -> ApiResult {
         match required(process_code, "process-code") {
             Ok(c) => {
                 self.read(P, "get_process_schema", json!({ "processCode": c }))
@@ -2557,7 +2557,7 @@ impl DingTalkBot {
     ///
     /// 高级模式传 `request`（整体作为 `ProcessForecastPopRequest`）；简单模式 `process_code` + `dept_id` +
     /// `form_values` 都必填，表单值转为 `formComponentValues: [[{name, value}]]`。
-    pub async fn oa_forecast_process(&self, o: OaForecastOptions) -> ApiResult {
+    pub async fn get_forecast_process(&self, o: OaForecastOptions) -> ApiResult {
         match forecast_args(&o) {
             Ok(a) => self.read(P, "forecast_process", a).await,
             Err(e) => ApiResult::err(&e),
@@ -2569,7 +2569,7 @@ impl DingTalkBot {
     /// 高级模式 `request` 需含 processCode、`yyyy-MM-dd HH:mm:ss` 格式的 startTime（endTime 可选且更晚）、
     /// pageSize 1-20；简单模式 `process_code` + `start` 必填，时间换算为东八区 `yyyy-MM-dd HH:mm:ss`，
     /// cursor 默认 0、limit 默认 20（1-20）。参数包在 `ProcessInstanceListQueryRequest` 里。
-    pub async fn oa_list_by_admin(&self, o: OaListByAdminOptions) -> ApiResult {
+    pub async fn list_instances_by_admin(&self, o: OaListByAdminOptions) -> ApiResult {
         match list_by_admin_args(&o) {
             Ok(a) => self.read(P, "get_process_instances_by_admin", a).await,
             Err(e) => ApiResult::err(&e),
@@ -2581,7 +2581,7 @@ impl DingTalkBot {
     /// 高级模式传 `request`（整体作为 `ProcessInstanceCreationPopRequest`）；简单模式 `process_code` +
     /// `form_values` 必填，`dept_id` 默认 -1，审批人 / 抄送人可选。补卡卡点已绑定审批单的拒绝翻译为中文提示。
     /// dws 的 `--yes` 确认不移植，用 dry_run 预览。
-    pub async fn oa_create_instance(&self, o: OaCreateInstanceOptions) -> ApiResult {
+    pub async fn create_instance(&self, o: OaCreateInstanceOptions) -> ApiResult {
         let args = create_instance_args(&o);
         let mut r = self
             .write(
@@ -2603,7 +2603,7 @@ impl DingTalkBot {
 
     /// 获取审批附件临时下载链接（dws `oa approval attachment download-url`）→ `oa/get_attachment_download_url`。
     /// 返回响应的 `result`（spaceId、agentId、downloadUri、fileId 等）。
-    pub async fn oa_attachment_download_url(
+    pub async fn get_attachment_download_url(
         &self,
         instance_id: &str,
         file_id: &str,
@@ -2637,7 +2637,7 @@ impl DingTalkBot {
     ///
     /// `file_infos` 为 1-10 项 `[{spaceId: 数字, fileId: 字符串}]`（也可传 JSON 字符串），不允许其他字段。
     /// 返回响应的 `result`（是否授权成功）。
-    pub async fn oa_attachment_authorize_download(&self, file_infos: &Value) -> ApiResult {
+    pub async fn authorize_attachment_download(&self, file_infos: &Value) -> ApiResult {
         const T: &str = "auth_download_file";
         let args = file_infos_arg(file_infos);
         let r = self
@@ -2653,7 +2653,7 @@ impl DingTalkBot {
 
     /// 授权当前用户预览审批附件（dws `oa approval attachment authorize-preview`）→ `oa/auth_preview_attachment`。写操作。
     /// `file_ids` 1-20 项且不能有空项。返回响应的 `result`。
-    pub async fn oa_attachment_authorize_preview(
+    pub async fn authorize_attachment_preview(
         &self,
         instance_id: &str,
         file_ids: &[String],
@@ -2700,7 +2700,7 @@ impl DingTalkBot {
     /// 文件必须在工作目录内；`file_name` 默认取文件名，`md5` 不传自动计算。dry_run 时只做本地校验，
     /// 返回 `{dry_run, executed: false, preview_kind: "plan", steps[...]}`。成功返回 commit 的 `result`
     /// （spaceId、fileName、fileSize、fileId 等，spaceId 归一为整数），可用于组装 DDAttachment 控件值。
-    pub async fn oa_attachment_upload(&self, o: OaAttachmentUploadOptions) -> ApiResult {
+    pub async fn upload_attachment(&self, o: OaAttachmentUploadOptions) -> ApiResult {
         const INIT: &str = "init_attachment_upload_info";
         const COMMIT: &str = "commit_attachment_upload_info";
         let local = (|| {
@@ -2765,7 +2765,7 @@ impl DingTalkBot {
     ///
     /// 支持 jpg/jpeg/png/gif/webp/bmp，>2 MiB 自动压缩（静图转 jpg），>10 MiB 拒绝。
     /// 返回 `{mediaIdV2, mediaIdV1?, bizType, imageType, size, compressed, file}`；dry_run 返回上传计划（不含图片正文）。
-    pub async fn oa_image_upload(&self, file: &str) -> ApiResult {
+    pub async fn upload_image(&self, file: &str) -> ApiResult {
         const PRODUCT: &str = "dingtalk-file";
         const T: &str = "upload_media";
         const BIZ: &str = "approval_image";

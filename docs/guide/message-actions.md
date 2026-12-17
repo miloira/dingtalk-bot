@@ -33,7 +33,7 @@ bot.add_reaction(&cid, &mid, "赞").await;
 
 ## 更多操作
 
-编辑、批量撤回、合并转发、置顶、Pin、文字表情、已读状态等也都有对应方法，例如 `edit_message`、`recall_many`、`combine_forward`、`pin_message`、`read_status`。完整清单见[与 dws 功能对比](../reference/porting#消息)。
+编辑、批量撤回、合并转发、置顶、Pin、文字表情、已读状态等也都有对应方法，例如 `edit_message`、`recall_many`、`combine_forward`、`pin_message`、`get_read_status`。完整清单见[与 dws 功能对比](../reference/porting#消息)。
 
 ## 用自己的账号测试
 

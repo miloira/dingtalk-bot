@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 
 use super::core::{self, non_neg_int, Call, Kind, Obj, ParsedUpdate, UpdateTarget, SERVER};
 use super::diff::{self, DEFAULT_DETAIL_LIMIT};
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::auth::atomic_write;
 use crate::dingtalk::files::{
     local_file_meta, put_file, safe_input_path, UploadInfo, FILE_PUT_TIMEOUT,
@@ -253,7 +253,7 @@ impl Drop for TempDir {
     }
 }
 
-impl DingTalkBot {
+impl crate::products::WhiteboardApi<'_> {
     async fn wb_read_target(&self, call: &Call, node: &str, part: &str) -> DtResult<Obj> {
         let data = self
             .caller()
@@ -268,7 +268,7 @@ impl DingTalkBot {
     /// dry_run：只读查询目标，返回 `{nodeId, uploaded:false, committed:false, verified:false, dryRun:true, preview}`。
     /// 成功：`{nodeId, uploaded, committed, verified, resourceId, receiptFile, preview, update}`；
     /// 恢复回执写在 cwd 下 [`IMAGE_RECEIPT_DIR`]。
-    pub async fn whiteboard_insert_image(&self, o: WhiteboardInsertImageOptions) -> ApiResult {
+    pub async fn insert_image(&self, o: WhiteboardInsertImageOptions) -> ApiResult {
         let tool = core::STANDALONE_QUERY_TOOL;
         let part = o.part_id.as_deref().map(str::trim);
         let page = o.page_id.as_deref().map(str::trim);

@@ -162,7 +162,7 @@ async fn list_mine_projects_and_sends_filters() {
         )
     });
     let r = b
-        .minutes_list_mine(MinutesListOptions {
+        .minutes().list_my_minutes(MinutesListOptions {
             query: Some(s("周会")),
             start: Some(s("2026-03-01")),
             end: Some(s("2026-03-02")),
@@ -191,7 +191,7 @@ async fn list_mine_projects_and_sends_filters() {
 #[tokio::test]
 async fn list_shared_rejects_missing_has_more() {
     let (b, c) = bot(|_, _| env(json!({ "itemList": [] })));
-    let r = b.minutes_list_shared(MinutesListOptions::default()).await;
+    let r = b.minutes().list_shared_minutes(MinutesListOptions::default()).await;
     assert!(!r.ok);
     assert!(r.error.unwrap().contains("completeness"));
     assert_eq!(only(&c).2["belongingConditionId"], "shared");
@@ -207,7 +207,7 @@ async fn list_all_preview_and_page_all_merge() {
             _ => list_page(json!([{ "taskUuid": "b" }, { "taskUuid": "c" }]), false, ""),
         },
     );
-    let r = b.minutes_list_all(MinutesListOptions::default()).await;
+    let r = b.minutes().list_all_minutes(MinutesListOptions::default()).await;
     let d = r.data.unwrap();
     assert_eq!(d["complete"], false);
     assert_eq!(d["nextToken"], "n1");
@@ -215,7 +215,7 @@ async fn list_all_preview_and_page_all_merge() {
     c.lock().unwrap().clear();
 
     let r = b
-        .minutes_list_all(MinutesListOptions {
+        .minutes().list_all_minutes(MinutesListOptions {
             page_all: true,
             ..Default::default()
         })
@@ -230,7 +230,7 @@ async fn list_all_preview_and_page_all_merge() {
     assert_eq!(calls[2].2["belongingConditionId"], "shared");
 
     let r = b
-        .minutes_list_all(MinutesListOptions {
+        .minutes().list_all_minutes(MinutesListOptions {
             page_all: true,
             cursor: Some(s("x")),
             ..Default::default()
@@ -249,7 +249,7 @@ async fn list_partial_failure_keeps_rows() {
         }
     });
     let r = b
-        .minutes_list_mine(MinutesListOptions {
+        .minutes().list_my_minutes(MinutesListOptions {
             page_all: true,
             ..Default::default()
         })
@@ -272,7 +272,7 @@ async fn search_filters_titles() {
         )
     });
     let r = b
-        .minutes_search(MinutesSearchOptions {
+        .minutes().search_minutes(MinutesSearchOptions {
             query: Some(s("周会")),
             scope: Some(s("mine")),
             start: Some(s("2026-08-01T00:00:00+08:00")),
@@ -288,9 +288,9 @@ async fn search_filters_titles() {
     assert_eq!(a["keyword"], "周会");
     assert!(a["createTimeStart"].is_i64());
     c.lock().unwrap().clear();
-    assert!(!b.minutes_search(MinutesSearchOptions::default()).await.ok);
+    assert!(!b.minutes().search_minutes(MinutesSearchOptions::default()).await.ok);
     let bad = b
-        .minutes_search(MinutesSearchOptions {
+        .minutes().search_minutes(MinutesSearchOptions {
             start: Some(s("2026-08-01")),
             ..Default::default()
         })
@@ -305,14 +305,14 @@ async fn search_filters_titles() {
 async fn atomic_reads() {
     let (b, c) = ok();
     for ((tool, r), (p, t, a)) in [
-        ("get_minutes_basic_info", b.minutes_get_info("u1").await),
-        ("get_minutes_ai_summary", b.minutes_get_summary("u1").await),
-        ("get_minutes_keywords", b.minutes_get_keywords("u1").await),
-        ("list_minutes_todos", b.minutes_get_todos("u1").await),
-        ("query_minutes_audio_url", b.minutes_get_audio("u1").await),
+        ("get_minutes_basic_info", b.minutes().get_info("u1").await),
+        ("get_minutes_ai_summary", b.minutes().get_summary("u1").await),
+        ("get_minutes_keywords", b.minutes().get_keywords("u1").await),
+        ("list_minutes_todos", b.minutes().get_todos("u1").await),
+        ("query_minutes_audio_url", b.minutes().get_audio("u1").await),
         (
             "query_mind_graph_status",
-            b.minutes_mind_graph_status("u1").await,
+            b.minutes().get_mind_graph_status("u1").await,
         ),
     ]
     .into_iter()
@@ -322,25 +322,25 @@ async fn atomic_reads() {
         assert_eq!((p.as_str(), t.as_str()), ("minutes", tool));
         assert_eq!(a, json!({ "taskUuid": "u1" }));
     }
-    b.minutes_get_transcription("u1", Some("1"), Some("tok"))
+    b.minutes().get_transcription("u1", Some("1"), Some("tok"))
         .await;
     assert_eq!(
         c.lock().unwrap().pop().unwrap().2,
         json!({ "taskUuid": "u1", "direction": "1", "nextToken": "tok" })
     );
-    b.minutes_get_transcription("u1", None, None).await;
+    b.minutes().get_transcription("u1", None, None).await;
     assert_eq!(
         c.lock().unwrap().pop().unwrap().2,
         json!({ "taskUuid": "u1", "direction": "0" })
     );
-    b.minutes_get_batch(&[s("a, b"), s("c")]).await;
+    b.minutes().batch_get_minutes(&[s("a, b"), s("c")]).await;
     let (_, t, a) = c.lock().unwrap().pop().unwrap();
     assert_eq!(t, "batch_get_minutes_details");
     assert_eq!(
         a,
         json!({ "requestBody": { "taskUuids": ["a", "b", "c"] } })
     );
-    b.minutes_speaker_summary_get(&[s("a,b")]).await;
+    b.minutes().get_speaker_summary(&[s("a,b")]).await;
     assert_eq!(
         c.lock().unwrap().pop().unwrap(),
         (
@@ -349,11 +349,11 @@ async fn atomic_reads() {
             json!({ "uuids": ["a", "b"] })
         )
     );
-    b.minutes_hot_word_list().await;
+    b.minutes().list_hot_words().await;
     assert_eq!(c.lock().unwrap().pop().unwrap().1, "list_my_hotwords");
-    b.minutes_tag_list().await;
+    b.minutes().list_tags().await;
     assert_eq!(c.lock().unwrap().pop().unwrap().1, "query_user_tag_list");
-    b.minutes_tag_query("t1", Some(20), Some("n")).await;
+    b.minutes().list_minutes_by_tag("t1", Some(20), Some("n")).await;
     assert_eq!(
         c.lock().unwrap().pop().unwrap(),
         (
@@ -362,7 +362,7 @@ async fn atomic_reads() {
             json!({ "tagId": "t1", "maxResults": 20, "nextToken": "n" })
         )
     );
-    b.minutes_audio_memo_list(MinutesAudioMemoListOptions {
+    b.minutes().list_audio_memos(MinutesAudioMemoListOptions {
         cursor: Some(5),
         start: Some(s("2026-03-01 08:00:00")),
         ..Default::default()
@@ -377,10 +377,10 @@ async fn atomic_reads() {
         )
     );
     // 校验失败不发请求
-    assert!(!b.minutes_get_info(" ").await.ok);
-    assert!(!b.minutes_get_batch(&[]).await.ok);
+    assert!(!b.minutes().get_info(" ").await.ok);
+    assert!(!b.minutes().batch_get_minutes(&[]).await.ok);
     assert!(
-        !b.minutes_audio_memo_list(MinutesAudioMemoListOptions {
+        !b.minutes().list_audio_memos(MinutesAudioMemoListOptions {
             max: Some(1001),
             ..Default::default()
         })
@@ -397,27 +397,27 @@ async fn atomic_writes_send_dws_arguments() {
     let (b, c) = ok();
     let cases: Vec<(ApiResult, &str, Value)> = vec![
         (
-            b.minutes_update_title("u1", "新标题").await,
+            b.minutes().update_title("u1", "新标题").await,
             "update_minutes_title",
             json!({ "taskUuid": "u1", "title": "新标题" }),
         ),
         (
-            b.minutes_update_summary("u1", "# 纪要").await,
+            b.minutes().update_summary("u1", "# 纪要").await,
             "update_minutes_summary",
             json!({ "taskUuid": "u1", "summaryText": "# 纪要" }),
         ),
         (
-            b.minutes_replace_text("u1", "旧", "新").await,
+            b.minutes().replace_text("u1", "旧", "新").await,
             "replace_minutes_text",
             json!({ "taskUuid": "u1", "originalText": "旧", "replacedText": "新" }),
         ),
         (
-            b.minutes_mind_graph_create("u1").await,
+            b.minutes().create_mind_graph("u1").await,
             "create_mind_graph",
             json!({ "taskUuid": "u1" }),
         ),
         (
-            b.minutes_speaker_replace(MinutesSpeakerReplaceOptions {
+            b.minutes().replace_speaker(MinutesSpeakerReplaceOptions {
                 id: s("u1"),
                 from: s("发言人1"),
                 to: s("张三"),
@@ -429,22 +429,22 @@ async fn atomic_writes_send_dws_arguments() {
             json!({ "taskUuid": "u1", "speakerNick": "发言人1", "targetNickName": "张三", "targetUid": "99" }),
         ),
         (
-            b.minutes_speaker_summary_create(&[s("a,b")]).await,
+            b.minutes().create_speaker_summary(&[s("a,b")]).await,
             "create_speaker_summary",
             json!({ "uuids": ["a", "b"] }),
         ),
         (
-            b.minutes_hot_word_add(&[s("DWS, 听记")]).await,
+            b.minutes().add_hot_word(&[s("DWS, 听记")]).await,
             "add_personal_hot_word",
             json!({ "hotWordList": ["DWS", "听记"] }),
         ),
         (
-            b.minutes_hot_word_delete(&[s("DWS")]).await,
+            b.minutes().delete_hot_word(&[s("DWS")]).await,
             "delete_personal_hotword",
             json!({ "hotWordList": ["DWS"] }),
         ),
         (
-            b.minutes_permission_add(MinutesPermissionAddOptions {
+            b.minutes().add_permissions(MinutesPermissionAddOptions {
                 ids: vec![s("u1,u2")],
                 member_staff_ids: vec![s("074360")],
                 policy: Some(3),
@@ -457,17 +457,17 @@ async fn atomic_writes_send_dws_arguments() {
             json!({ "uuids": ["u1", "u2"], "policyId": 3, "memberStaffIds": ["074360"], "coverPermission": "false", "roleSubResourceIds": ["Summary"] }),
         ),
         (
-            b.minutes_permission_remove(&[s("u1")], &[s("m1")]).await,
+            b.minutes().remove_permissions(&[s("u1")], &[s("m1")]).await,
             "remove_member_permission",
             json!({ "uuids": ["u1"], "memberUids": ["m1"] }),
         ),
         (
-            b.minutes_permission_apply("u1", 4).await,
+            b.minutes().apply_permission_atomic("u1", 4).await,
             "apply_minutes_permission",
             json!({ "taskUuid": "u1", "policyId": 4 }),
         ),
         (
-            b.minutes_upload_create(MinutesUploadCreateOptions {
+            b.minutes().create_upload(MinutesUploadCreateOptions {
                 file_name: s("m.mp4"),
                 file_size: 10,
                 title: Some(s("周会")),
@@ -479,7 +479,7 @@ async fn atomic_writes_send_dws_arguments() {
             json!({ "fileName": "m.mp4", "fileSize": 10, "title": "周会", "minutesOption": { "templateId": "tp" } }),
         ),
         (
-            b.minutes_upload_create_and_notify(MinutesUploadCreateOptions {
+            b.minutes().create_upload_and_notify(MinutesUploadCreateOptions {
                 file_name: s("m.mp4"),
                 file_size: 10,
                 ..Default::default()
@@ -489,12 +489,12 @@ async fn atomic_writes_send_dws_arguments() {
             json!({ "fileName": "m.mp4", "fileSize": 10, "minutesOption": { "enableMessageCard": true } }),
         ),
         (
-            b.minutes_upload_complete("s1").await,
+            b.minutes().complete_upload("s1").await,
             "complete_upload_session",
             json!({ "sessionId": "s1" }),
         ),
         (
-            b.minutes_upload_cancel("s1").await,
+            b.minutes().cancel_upload("s1").await,
             "cancel_upload_session",
             json!({ "sessionId": "s1" }),
         ),
@@ -509,7 +509,7 @@ async fn atomic_writes_send_dws_arguments() {
     c.lock().unwrap().clear();
     // 校验失败不发请求
     assert!(
-        !b.minutes_permission_add(MinutesPermissionAddOptions {
+        !b.minutes().add_permissions(MinutesPermissionAddOptions {
             ids: vec![s("u1")],
             member_uids: vec![s("m")],
             member_staff_ids: vec![s("s")],
@@ -520,7 +520,7 @@ async fn atomic_writes_send_dws_arguments() {
         .ok
     );
     assert!(
-        !b.minutes_permission_add(MinutesPermissionAddOptions {
+        !b.minutes().add_permissions(MinutesPermissionAddOptions {
             ids: vec![s("u1")],
             member_uids: vec![s("m")],
             policy: Some(5),
@@ -529,16 +529,16 @@ async fn atomic_writes_send_dws_arguments() {
         .await
         .ok
     );
-    assert!(!b.minutes_permission_apply("u1", 1).await.ok);
+    assert!(!b.minutes().apply_permission_atomic("u1", 1).await.ok);
     assert!(
-        !b.minutes_upload_create(MinutesUploadCreateOptions {
+        !b.minutes().create_upload(MinutesUploadCreateOptions {
             file_name: s("m.mp4"),
             ..Default::default()
         })
         .await
         .ok
     );
-    assert!(!b.minutes_hot_word_add(&[s(" , ")]).await.ok);
+    assert!(!b.minutes().add_hot_word(&[s(" , ")]).await.ok);
     assert!(c.lock().unwrap().is_empty());
 }
 
@@ -547,15 +547,15 @@ async fn dry_run_skips_writes_and_composites() {
     let cwd = tmpdir();
     std::fs::write(cwd.join("m.mp3"), b"abc").unwrap();
     let (b, c) = bot_in(cwd, true, |_, _| env(json!({})));
-    let r = b.minutes_update_title("u1", "x").await;
+    let r = b.minutes().update_title("u1", "x").await;
     assert!(r.ok && r.dry_run);
     assert_eq!(r.arguments.unwrap()["title"], "x");
-    let r = b.minutes_record_stop("u1", None).await;
+    let r = b.minutes().stop_record("u1", None).await;
     assert!(r.dry_run);
-    let r = b.minutes_update_title_verified("u1", "x").await;
+    let r = b.minutes().update_title_verified("u1", "x").await;
     assert_eq!(r.data.unwrap()["executed"], false);
     let r = b
-        .minutes_upload(MinutesUploadOptions {
+        .minutes().upload_file(MinutesUploadOptions {
             file: s("m.mp3"),
             ..Default::default()
         })
@@ -564,11 +564,11 @@ async fn dry_run_skips_writes_and_composites() {
     assert_eq!(d["sizeBytes"], 3);
     assert_eq!(d["completeTimeoutSeconds"], 90);
     assert_eq!(
-        b.minutes_sync_asr(&[s("a")]).await.data.unwrap()["operation"],
+        b.minutes().sync_hot_words(&[s("a")]).await.data.unwrap()["operation"],
         "minutes.sync_asr"
     );
     assert!(
-        b.minutes_share(MinutesShareOptions {
+        b.minutes().share_minutes(MinutesShareOptions {
             ids: vec![s("u")],
             member_uids: vec![s("m")],
             permission: s("view"),
@@ -578,7 +578,7 @@ async fn dry_run_skips_writes_and_composites() {
         .dry_run
     );
     assert!(
-        b.minutes_record_wrap_up(MinutesRecordWrapUpOptions {
+        b.minutes().wrap_up_record(MinutesRecordWrapUpOptions {
             id: s("u"),
             ..Default::default()
         })
@@ -586,14 +586,14 @@ async fn dry_run_skips_writes_and_composites() {
         .dry_run
     );
     assert!(
-        b.minutes_mindmap(MinutesPollOptions {
+        b.minutes().generate_mind_graph(MinutesPollOptions {
             id: s("u"),
             ..Default::default()
         })
         .await
         .dry_run
     );
-    assert!(b.minutes_tag_create("周会").await.dry_run);
+    assert!(b.minutes().create_tag("周会").await.dry_run);
     assert!(c.lock().unwrap().is_empty());
 }
 
@@ -609,7 +609,7 @@ async fn record_commands_validate_receipt() {
             _ => env(json!({ "cmd": cmd, "uuid": a["uuid"] })),
         }
     });
-    let r = b.minutes_record_start(Some("sess")).await;
+    let r = b.minutes().start_record(Some("sess")).await;
     let d = r.data.unwrap();
     assert_eq!(d["bound"], true);
     assert_eq!(d["taskUuid"], "new1");
@@ -622,11 +622,11 @@ async fn record_commands_validate_receipt() {
         )
     );
     c.lock().unwrap().clear();
-    let r = b.minutes_record_pause("u1", None).await;
+    let r = b.minutes().pause_record("u1", None).await;
     assert!(!r.ok, "task UUID mismatch must fail");
-    let r = b.minutes_record_resume("u1", None).await;
+    let r = b.minutes().resume_record("u1", None).await;
     assert!(r.ok);
-    let r = b.minutes_record_stop("u1", None).await;
+    let r = b.minutes().stop_record("u1", None).await;
     assert_eq!(r.data.unwrap()["command"], "end");
     let calls = c.lock().unwrap().clone();
     assert_eq!(calls[0].2, json!({ "cmd": "pause", "uuid": "u1" }));
@@ -636,7 +636,7 @@ async fn record_commands_validate_receipt() {
 #[tokio::test]
 async fn record_start_unbound() {
     let (b, _) = bot(|_, _| env(json!({ "cmd": "create" })));
-    let d = b.minutes_record_start(None).await.data.unwrap();
+    let d = b.minutes().start_record(None).await.data.unwrap();
     assert_eq!(d["controlReady"], false);
     assert_eq!(d["reason"], "gateway_did_not_return_task_uuid");
 }
@@ -650,7 +650,7 @@ async fn record_wrap_up_collects_artifacts() {
         _ => panic!("unexpected {t}"),
     });
     let r = b
-        .minutes_record_wrap_up(MinutesRecordWrapUpOptions {
+        .minutes().wrap_up_record(MinutesRecordWrapUpOptions {
             id: s("u1"),
             artifacts: vec![s("summary,todos")],
             ..Default::default()
@@ -673,7 +673,7 @@ async fn record_wrap_up_reports_unsupported_todos() {
         _ => env(json!({ "other": 1 })),
     });
     let r = b
-        .minutes_record_wrap_up(MinutesRecordWrapUpOptions {
+        .minutes().wrap_up_record(MinutesRecordWrapUpOptions {
             id: s("u1"),
             artifacts: vec![s("todos")],
             ..Default::default()
@@ -703,7 +703,7 @@ async fn update_title_verified_reads_back() {
         }
         _ => env(json!({})),
     });
-    let r = b.minutes_update_title_verified("u1", " 新 ").await;
+    let r = b.minutes().update_title_verified("u1", " 新 ").await;
     let d = r.data.unwrap();
     assert_eq!(d["changed"], true);
     assert_eq!(d["before"], "旧");
@@ -713,7 +713,7 @@ async fn update_title_verified_reads_back() {
     );
     // 已是目标标题：不写
     c.lock().unwrap().clear();
-    let r = b.minutes_update_title_verified("u1", "新").await;
+    let r = b.minutes().update_title_verified("u1", "新").await;
     assert_eq!(r.data.unwrap()["changed"], false);
     assert_eq!(tools(&c), vec!["get_minutes_basic_info"]);
 }
@@ -724,7 +724,7 @@ async fn update_summary_verified_protects_images() {
         "get_minutes_ai_summary" => env(json!({ "fullSummary": "![图](https://x/a.png) 正文" })),
         _ => panic!("unexpected {t} {a}"),
     });
-    let r = b.minutes_update_summary_verified("u1", "新正文").await;
+    let r = b.minutes().update_summary_verified("u1", "新正文").await;
     assert!(!r.ok);
     assert!(r.error.unwrap().contains("图片"));
     assert_eq!(tools(&c), vec!["get_minutes_ai_summary"]);
@@ -738,7 +738,7 @@ async fn update_summary_verified_protects_images() {
         "get_minutes_ai_summary" => env(json!({ "fullSummary": after })),
         _ => env(json!({})),
     });
-    let r = b.minutes_update_summary_verified("u1", after).await;
+    let r = b.minutes().update_summary_verified("u1", after).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         c.lock().unwrap()[1].2,
@@ -762,7 +762,7 @@ async fn speaker_replace_verified_counts_paragraphs() {
         _ => env(json!({})),
     });
     let r = b
-        .minutes_speaker_replace_verified(MinutesSpeakerReplaceOptions {
+        .minutes().replace_speaker_verified(MinutesSpeakerReplaceOptions {
             id: s("u1"),
             from: s("发言人1"),
             to: s("张三"),
@@ -778,7 +778,7 @@ async fn speaker_replace_verified_counts_paragraphs() {
         json!({ "taskUuid": "u1", "speakerNick": "发言人1", "targetNickName": "张三" })
     );
     assert!(
-        !b.minutes_speaker_replace_verified(MinutesSpeakerReplaceOptions {
+        !b.minutes().replace_speaker_verified(MinutesSpeakerReplaceOptions {
             id: s("u1"),
             from: s("a"),
             to: s(" a "),
@@ -798,7 +798,7 @@ async fn mindmap_polls_until_terminal() {
         _ => env(json!({ "taskStatus": 1, "url": "x" })),
     });
     let r = b
-        .minutes_mindmap(MinutesPollOptions {
+        .minutes().generate_mind_graph(MinutesPollOptions {
             id: s("u1"),
             ..Default::default()
         })
@@ -813,7 +813,7 @@ async fn mindmap_polls_until_terminal() {
 
     let (b, c) = bot(|_, _| env(json!({ "taskStatus": "2" })));
     let r = b
-        .minutes_mindmap(MinutesPollOptions {
+        .minutes().generate_mind_graph(MinutesPollOptions {
             id: s("u1"),
             resume: true,
             ..Default::default()
@@ -834,7 +834,7 @@ async fn speaker_insights_ready_and_timeout() {
         ),
     });
     let r = b
-        .minutes_speaker_insights(MinutesPollOptions {
+        .minutes().generate_speaker_insights(MinutesPollOptions {
             id: s("u1"),
             ..Default::default()
         })
@@ -848,7 +848,7 @@ async fn speaker_insights_ready_and_timeout() {
 
     let (b, _) = bot(|_, _| env(json!({ "taskId": "k1", "status": "processing" })));
     let r = b
-        .minutes_speaker_insights(MinutesPollOptions {
+        .minutes().generate_speaker_insights(MinutesPollOptions {
             id: s("u1"),
             resume: true,
             timeout: Some(1),
@@ -886,12 +886,12 @@ async fn prepare_and_sync_asr() {
         }
         env(json!({ "hotWordList": w.clone() }))
     });
-    let r = b.minutes_prepare_asr(&[s("DWS,听记")]).await;
+    let r = b.minutes().prepare_hot_words(&[s("DWS,听记")]).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(r.data.unwrap()["add"], json!(["听记"]));
     assert_eq!(c.lock().unwrap()[1].2, json!({ "hotWordList": ["听记"] }));
     c.lock().unwrap().clear();
-    let r = b.minutes_sync_asr(&[s("DWS")]).await;
+    let r = b.minutes().sync_hot_words(&[s("DWS")]).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         tools(&c),
@@ -913,7 +913,7 @@ async fn prepare_and_sync_asr() {
 #[tokio::test]
 async fn apply_permission_semantic() {
     let (b, c) = bot(|_, _| env(json!({ "applied": true })));
-    let r = b.minutes_apply_permission("u1", "download").await;
+    let r = b.minutes().apply_permission("u1", "download").await;
     assert_eq!(r.data.unwrap()["requested"], true);
     assert_eq!(
         only(&c),
@@ -923,7 +923,7 @@ async fn apply_permission_semantic() {
             json!({ "taskUuid": "u1", "policyId": 3 })
         )
     );
-    assert!(!b.minutes_apply_permission("u1", "admin").await.ok);
+    assert!(!b.minutes().apply_permission("u1", "admin").await.ok);
 }
 
 #[tokio::test]
@@ -936,7 +936,7 @@ async fn share_stops_at_first_failure() {
         }
     });
     let r = b
-        .minutes_share(MinutesShareOptions {
+        .minutes().share_minutes(MinutesShareOptions {
             ids: vec![s("u1,u2")],
             member_uids: vec![s("m1,m2,m3")],
             permission: s("edit"),
@@ -968,7 +968,7 @@ async fn unshare_preflight_and_result_map() {
         }
     });
     let r = b
-        .minutes_unshare(MinutesUnshareOptions {
+        .minutes().unshare_minutes(MinutesUnshareOptions {
             ids: vec![s("u1")],
             member_uids: vec![s("m1"), s("m2")],
             failure_policy: Some(s("continue")),
@@ -995,7 +995,7 @@ async fn unshare_preflight_and_result_map() {
         _ => env(json!({ "resultMap": { "u1": [] } })),
     });
     let r = b
-        .minutes_unshare(MinutesUnshareOptions {
+        .minutes().unshare_minutes(MinutesUnshareOptions {
             ids: vec![s("u1")],
             member_uids: vec![s("m1")],
             failure_policy: None,
@@ -1020,7 +1020,7 @@ async fn download_url_only_and_file() {
         }
     });
     let r = b
-        .minutes_download(MinutesDownloadOptions {
+        .minutes().download_media(MinutesDownloadOptions {
             ids: vec![s("u1")],
             url_only: true,
             ..Default::default()
@@ -1037,7 +1037,7 @@ async fn download_url_only_and_file() {
     );
 
     let r = b
-        .minutes_download(MinutesDownloadOptions {
+        .minutes().download_media(MinutesDownloadOptions {
             ids: vec![s("u1,bad")],
             ..Default::default()
         })
@@ -1052,7 +1052,7 @@ async fn download_url_only_and_file() {
     );
     assert_eq!(d["failed"], 1);
     assert!(
-        !b.minutes_download(MinutesDownloadOptions {
+        !b.minutes().download_media(MinutesDownloadOptions {
             ids: vec![s("a,b")],
             output: Some(s("x.mp3")),
             ..Default::default()
@@ -1075,7 +1075,7 @@ async fn upload_full_flow() {
         _ => panic!("unexpected {t}"),
     });
     let r = b
-        .minutes_upload(MinutesUploadOptions {
+        .minutes().upload_file(MinutesUploadOptions {
             file: s("meeting.mp3"),
             title: Some(s(" 周会 ")),
             input_language: Some(s("zh")),
@@ -1107,7 +1107,7 @@ async fn upload_full_flow() {
     // 工作目录之外的文件被拒绝，且不发请求
     c.lock().unwrap().clear();
     assert!(
-        !b.minutes_upload_and_notify(MinutesUploadOptions {
+        !b.minutes().upload_file_and_notify(MinutesUploadOptions {
             file: s("../x.mp3"),
             ..Default::default()
         })
@@ -1125,7 +1125,7 @@ async fn upload_and_analyze_resume() {
         _ => panic!("unexpected {t}"),
     });
     let r = b
-        .minutes_upload_and_analyze(MinutesUploadAndAnalyzeOptions {
+        .minutes().upload_file_and_analyze(MinutesUploadAndAnalyzeOptions {
             resume_id: Some(s("u9")),
             artifacts: vec![s("basic"), s("keywords")],
             ..Default::default()
@@ -1140,7 +1140,7 @@ async fn upload_and_analyze_resume() {
         vec!["get_minutes_basic_info", "get_minutes_keywords"]
     );
     assert!(
-        !b.minutes_upload_and_analyze(MinutesUploadAndAnalyzeOptions {
+        !b.minutes().upload_file_and_analyze(MinutesUploadAndAnalyzeOptions {
             file: Some(s("a.mp3")),
             resume_id: Some(s("u")),
             ..Default::default()
@@ -1161,7 +1161,7 @@ async fn export_pack_sanitizes_and_publishes() {
         _ => panic!("unexpected {t}"),
     });
     let r = b
-        .minutes_export_pack(MinutesExportPackOptions {
+        .minutes().export_pack(MinutesExportPackOptions {
             id: s("u1"),
             output: s("out/pack"),
             artifacts: vec![s("summary,transcript")],
@@ -1185,7 +1185,7 @@ async fn export_pack_sanitizes_and_publishes() {
     );
     // 目标已存在时拒绝
     let r = b
-        .minutes_export_pack(MinutesExportPackOptions {
+        .minutes().export_pack(MinutesExportPackOptions {
             id: s("u1"),
             output: s("out/pack"),
             artifacts: vec![s("summary")],
@@ -1195,7 +1195,7 @@ async fn export_pack_sanitizes_and_publishes() {
     assert!(!r.ok);
     assert!(r.error.unwrap().contains("LOCAL_FILE_EXISTS"));
     assert!(
-        !b.minutes_export_pack(MinutesExportPackOptions {
+        !b.minutes().export_pack(MinutesExportPackOptions {
             id: s("u1"),
             output: s("../escape"),
             ..Default::default()
@@ -1232,24 +1232,24 @@ async fn templates_validate_service_result() {
         }
         _ => panic!("unexpected {t}"),
     });
-    let r = b.minutes_template_list_system(None, None, None).await;
+    let r = b.minutes().list_system_templates(None, None, None).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(r.data.unwrap()["nextToken"], "n2");
     assert_eq!(only(&c).2, json!({ "maxResults": 20, "locale": "zh_CN" }));
     c.lock().unwrap().clear();
-    let r = b.minutes_template_list_custom(Some(3), Some("n2")).await;
+    let r = b.minutes().list_custom_templates(Some(3), Some("n2")).await;
     assert!(!r.ok, "negative version is invalid");
     assert_eq!(r.error_code.as_deref(), Some("malformed_tool_response"));
     assert_eq!(only(&c).2, json!({ "maxResults": 3, "nextToken": "n2" }));
     c.lock().unwrap().clear();
     assert!(
-        b.minutes_template_create("周会", "归纳结论", Some(""))
+        b.minutes().create_template("周会", "归纳结论", Some(""))
             .await
             .ok
     );
     assert_eq!(only(&c).2, json!({ "title": "周会", "prompt": "归纳结论" }));
     let r = b
-        .minutes_template_update(MinutesTemplateUpdateOptions {
+        .minutes().update_template(MinutesTemplateUpdateOptions {
             template_key: s("k1"),
             brief_intro: Some(s("")),
             ..Default::default()
@@ -1261,10 +1261,10 @@ async fn templates_validate_service_result() {
         c.lock().unwrap()[1].2,
         json!({ "templateKey": "k1", "briefIntro": "" })
     );
-    let r = b.minutes_template_delete("k1").await;
+    let r = b.minutes().delete_template("k1").await;
     assert_eq!(r.data.unwrap()["wasDefault"], Value::Null);
     let r = b
-        .minutes_template_set_default(MinutesSetDefaultTemplateOptions {
+        .minutes().set_default_template(MinutesSetDefaultTemplateOptions {
             template_key: Some(s("k1")),
             ..Default::default()
         })
@@ -1274,18 +1274,18 @@ async fn templates_validate_service_result() {
     c.lock().unwrap().clear();
     // 校验失败不发请求
     assert!(
-        !b.minutes_template_list_system(Some(51), None, None)
+        !b.minutes().list_system_templates(Some(51), None, None)
             .await
             .ok
     );
-    assert!(!b.minutes_template_list_custom(None, Some(" ")).await.ok);
+    assert!(!b.minutes().list_custom_templates(None, Some(" ")).await.ok);
     assert!(
-        !b.minutes_template_create(&"长".repeat(151), "p", None)
+        !b.minutes().create_template(&"长".repeat(151), "p", None)
             .await
             .ok
     );
     assert!(
-        !b.minutes_template_update(MinutesTemplateUpdateOptions {
+        !b.minutes().update_template(MinutesTemplateUpdateOptions {
             template_key: s("k"),
             ..Default::default()
         })
@@ -1293,7 +1293,7 @@ async fn templates_validate_service_result() {
         .ok
     );
     assert!(
-        !b.minutes_template_set_default(MinutesSetDefaultTemplateOptions {
+        !b.minutes().set_default_template(MinutesSetDefaultTemplateOptions {
             template_id: Some(s("diy")),
             ..Default::default()
         })
@@ -1301,7 +1301,7 @@ async fn templates_validate_service_result() {
         .ok
     );
     assert!(
-        !b.minutes_template_set_default(MinutesSetDefaultTemplateOptions {
+        !b.minutes().set_default_template(MinutesSetDefaultTemplateOptions {
             template_id: Some(s("a")),
             template_key: Some(s("b")),
             ..Default::default()
@@ -1331,15 +1331,15 @@ async fn tags_write_and_relation_ledger() {
         ),
     });
     assert_eq!(
-        b.minutes_tag_create("周会").await.data.unwrap()["tagId"],
+        b.minutes().create_tag("周会").await.data.unwrap()["tagId"],
         "t9"
     );
-    assert!(b.minutes_tag_delete(" t9 ").await.ok);
+    assert!(b.minutes().delete_tag(" t9 ").await.ok);
     let r = b
-        .minutes_tag_add("u1", &[s(" t1 ,t2,t1")], Some("zh"))
+        .minutes().add_tag_to_minutes("u1", &[s(" t1 ,t2,t1")], Some("zh"))
         .await;
     assert!(r.ok, "{r:?}");
-    let r = b.minutes_tag_remove("u1", &[s("t1,t2,t3")]).await;
+    let r = b.minutes().remove_tag_from_minutes("u1", &[s("t1,t2,t3")]).await;
     assert!(!r.ok);
     assert_eq!(r.error_code.as_deref(), Some("partial_failure"));
     let d = r.data.unwrap();
@@ -1359,7 +1359,7 @@ async fn tags_write_and_relation_ledger() {
     );
     assert_eq!(calls[3].1, "remove_tags_from_minutes");
     c.lock().unwrap().clear();
-    assert!(!b.minutes_tag_create(" ").await.ok);
-    assert!(!b.minutes_tag_add("u1", &[s("t1,,t2")], None).await.ok);
+    assert!(!b.minutes().create_tag(" ").await.ok);
+    assert!(!b.minutes().add_tag_to_minutes("u1", &[s("t1,,t2")], None).await.ok);
     assert!(c.lock().unwrap().is_empty());
 }

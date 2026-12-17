@@ -10,7 +10,7 @@
 //!
 //! 评论类工具走独立产品 `doc-comment`，私信分享走 `chat`，默认导入位置解析走 `drive`。
 //!
-//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。多步写操作在 dry_run 时
+//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。多步写操作在 dry_run 时
 //! 只做本地校验并返回计划（`dry_run=true`），不发出任何写请求。复合命令失败时 `error_code` 是 dws 的 reason，
 //! `data` 里带 dws 错误详情（已完成步骤、补偿建议等）。
 //!
@@ -505,7 +505,7 @@ fn pagination_error(
 /* 共享的调用 / 读取逻辑                                                 */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::DocApi<'_> {
     /// 只读调用（不写日志）。
     async fn doc_rcall(&self, product: &str, tool: &str, args: Value) -> DtResult<Value> {
         self.caller().call(product, tool, args).await
@@ -1900,7 +1900,7 @@ fn validate_resource_id(raw: &str) -> DtResult<String> {
     let s = raw.trim();
     if uuid::Uuid::parse_str(s).is_err() {
         return Err(verr(
-            "--resource-id 应为 UUID 格式（来自 +media-list 返回的 resourceId 字段），不要从 OSS/URL 链接中提取；请先执行 doc_media_list 获取",
+            "--resource-id 应为 UUID 格式（来自 +media-list 返回的 resourceId 字段），不要从 OSS/URL 链接中提取；请先执行 doc().list_media 获取",
         ));
     }
     Ok(s.to_string())

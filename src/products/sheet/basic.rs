@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 
 use super::builders::{self as b, Obj};
 use super::{opt, read_at_file, req, verr, P};
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::{files, DtResult};
 use crate::products::oa::common::{done, fail};
 
@@ -13,7 +13,7 @@ use crate::products::oa::common::{done, fail};
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `sheet_update` 选项（`sheet update`）。name / index / hidden / frozen_* / tab_color 至少一个。
+/// `update_sheet` 选项（`sheet update`）。name / index / hidden / frozen_* / tab_color 至少一个。
 #[derive(Debug, Clone, Default)]
 pub struct SheetUpdateOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -34,7 +34,7 @@ pub struct SheetUpdateOptions {
     pub tab_color: Option<String>,
 }
 
-/// `sheet_info` 选项（`sheet info`）。
+/// `get_sheet_info` 选项（`sheet info`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetInfoOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -45,7 +45,7 @@ pub struct SheetInfoOptions {
     pub include: Vec<String>,
 }
 
-/// `sheet_range_copy_to` / `sheet_range_move_to` 选项（`sheet range copy-to` / `move-to`）。
+/// `copy_range` / `move_range` 选项（`sheet range copy-to` / `move-to`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetRangeTransferOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -170,7 +170,7 @@ impl SheetStyle {
     }
 }
 
-/// `sheet_range_set_style` 选项（`sheet range set-style`）。
+/// `set_range_style` 选项（`sheet range set-style`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetSetStyleOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -183,7 +183,7 @@ pub struct SheetSetStyleOptions {
     pub style: SheetStyle,
 }
 
-/// `sheet_range_batch_set_style` 选项（`sheet range batch-set-style`）。`ranges` 与 `batch` 二选一。
+/// `batch_set_range_styles` 选项（`sheet range batch-set-style`）。`ranges` 与 `batch` 二选一。
 #[derive(Debug, Clone, Default)]
 pub struct SheetBatchSetStyleOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -198,7 +198,7 @@ pub struct SheetBatchSetStyleOptions {
     pub continue_on_error: bool,
 }
 
-/// `sheet_find` 选项（`sheet find`）。
+/// `find_cells` 选项（`sheet find`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetFindOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -221,7 +221,7 @@ pub struct SheetFindOptions {
     pub include_hidden: bool,
 }
 
-/// `sheet_replace` 选项（`sheet replace`）。
+/// `replace_text` 选项（`sheet replace`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetReplaceOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -246,7 +246,7 @@ pub struct SheetReplaceOptions {
     pub include_hidden: bool,
 }
 
-/// `sheet_csv_put` 选项（`sheet csv-put`）。
+/// `put_csv` 选项（`sheet csv-put`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetCsvPutOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -263,7 +263,7 @@ pub struct SheetCsvPutOptions {
     pub auto_convert: Option<bool>,
 }
 
-/// `sheet_csv_get` 选项（`sheet csv-get`）。
+/// `get_csv` 选项（`sheet csv-get`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetCsvGetOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -278,7 +278,7 @@ pub struct SheetCsvGetOptions {
     pub max_chars: Option<i64>,
 }
 
-/// `sheet_move_dimension` 选项（`sheet move-dimension`）。
+/// `move_dimension` 选项（`sheet move-dimension`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetMoveDimensionOptions {
     /// 表格文档 ID 或 URL
@@ -295,7 +295,7 @@ pub struct SheetMoveDimensionOptions {
     pub destination_index: String,
 }
 
-/// `sheet_update_dimension` 选项（`sheet update-dimension`）。
+/// `update_dimension` 选项（`sheet update-dimension`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetUpdateDimensionOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -316,7 +316,7 @@ pub struct SheetUpdateDimensionOptions {
     pub size_type: Option<String>,
 }
 
-/// `sheet_set_dropdown` 选项（`sheet set-dropdown`）。`options` 与 `source_range` 二选一。
+/// `set_dropdown` 选项（`sheet set-dropdown`）。`options` 与 `source_range` 二选一。
 #[derive(Debug, Clone, Default)]
 pub struct SheetSetDropdownOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -461,13 +461,13 @@ fn parse_json<T: serde::de::DeserializeOwned>(raw: &str, flag: &str) -> DtResult
     serde_json::from_str(raw).map_err(|e| verr(format!("--{flag} JSON 解析失败: {e}")))
 }
 
-impl DingTalkBot {
+impl crate::products::SheetApi<'_> {
     /* ---------------- 工作簿 / 工作表 ---------------- */
 
     /// 新建在线电子表格文档（dws `sheet create`）。写操作。
     ///
     /// `create_workspace_sheet {name, folderId?, workspaceId?}`。
-    pub async fn sheet_create(
+    pub async fn create_spreadsheet(
         &self,
         name: &str,
         folder: Option<&str>,
@@ -488,7 +488,7 @@ impl DingTalkBot {
     }
 
     /// 列出工作表（dws `sheet list`）。`get_all_sheets {nodeId}`，返回原始数据。
-    pub async fn sheet_list(&self, node: &str) -> ApiResult {
+    pub async fn list_sheets_atomic(&self, node: &str) -> ApiResult {
         let a = req(node, "node").map(|n| json!({ "nodeId": n }));
         self.sheet_read_raw("get_all_sheets", a).await
     }
@@ -497,7 +497,7 @@ impl DingTalkBot {
     ///
     /// `get_sheet {nodeId, sheetId?, include?}`；把服务端的 lastNonEmpty* 字段统一成
     /// `nonEmptyRange:{range, lastCell, lastRow, lastColumn}`（无法得出时为 null）。
-    pub async fn sheet_info(&self, o: SheetInfoOptions) -> ApiResult {
+    pub async fn get_sheet_info(&self, o: SheetInfoOptions) -> ApiResult {
         let tool = "get_sheet";
         if let Err(e) = req(&o.node, "node") {
             return fail(P, tool, e);
@@ -533,7 +533,7 @@ impl DingTalkBot {
     }
 
     /// 新建工作表（dws `sheet new`）。写操作。`create_sheet {name, nodeId}`。
-    pub async fn sheet_new(&self, node: &str, name: &str) -> ApiResult {
+    pub async fn create_sheet(&self, node: &str, name: &str) -> ApiResult {
         let args = req(node, "node").and_then(|_| {
             let mut i = Obj::new();
             i.insert("name".into(), json!(name));
@@ -545,7 +545,7 @@ impl DingTalkBot {
     /// 更新工作表属性（dws `sheet update`）。写操作。
     ///
     /// `update_sheet {sheetId, title?, index?, hidden?, frozenRowCount?, frozenColumnCount?, tabColor?, nodeId}`。
-    pub async fn sheet_update(&self, o: SheetUpdateOptions) -> ApiResult {
+    pub async fn update_sheet(&self, o: SheetUpdateOptions) -> ApiResult {
         let args = (|| {
             req(&o.node, "node")?;
             if o.name.is_none()
@@ -586,7 +586,7 @@ impl DingTalkBot {
     }
 
     /// 复制工作表（dws `sheet copy`）。写操作。`copy_sheet {nodeId, sheetId, title?, index?}`。
-    pub async fn sheet_copy(
+    pub async fn copy_sheet(
         &self,
         node: &str,
         sheet_id: &str,
@@ -612,7 +612,7 @@ impl DingTalkBot {
     }
 
     /// 删除工作表（dws `sheet delete-sheet`）。高危写操作。`delete_sheet {sheetId, nodeId}`。
-    pub async fn sheet_delete_sheet(&self, node: &str, sheet_id: &str) -> ApiResult {
+    pub async fn delete_sheet(&self, node: &str, sheet_id: &str) -> ApiResult {
         let args = req(node, "node").and_then(|_| {
             b::sheet_id_only(&obj(vec![("sheet-id", json!(sheet_id))])).map(|a| with_node(a, node))
         });
@@ -631,20 +631,20 @@ impl DingTalkBot {
     }
 
     /// 显示网格线（dws `sheet show-gridline`）。写操作。`set_gridline_visibility {sheetId, visibility:"visible", nodeId}`。
-    pub async fn sheet_show_gridline(&self, node: &str, sheet_id: &str) -> ApiResult {
+    pub async fn show_gridline(&self, node: &str, sheet_id: &str) -> ApiResult {
         self.sheet_gridline(node, sheet_id, "visible").await
     }
 
     /// 隐藏网格线（dws `sheet hide-gridline`）。写操作。`set_gridline_visibility {sheetId, visibility:"hidden", nodeId}`。
-    pub async fn sheet_hide_gridline(&self, node: &str, sheet_id: &str) -> ApiResult {
+    pub async fn hide_gridline(&self, node: &str, sheet_id: &str) -> ApiResult {
         self.sheet_gridline(node, sheet_id, "hidden").await
     }
 
     /* ---------------- 区域 ---------------- */
 
     /// 读取区域单元格（dws `sheet range read`）。返回服务端原始数据（可能被截断，见 hasMore），
-    /// 去掉全空的 dataValidation / hyperlink。严格读取请用 [`DingTalkBot::sheet_read`]。
-    pub async fn sheet_range_read(&self, o: super::SheetReadOptions) -> ApiResult {
+    /// 去掉全空的 dataValidation / hyperlink。严格读取请用 [`Self::read_range_strict`]。
+    pub async fn read_range(&self, o: super::SheetReadOptions) -> ApiResult {
         let tool = "get_cell_infos";
         if let Err(e) = req(&o.node, "node") {
             return fail(P, tool, e);
@@ -671,7 +671,7 @@ impl DingTalkBot {
     /// `values` 为二维 JSON 数组，每格是 `{type:"text",text}`、`{type:"richText",texts:[...]}`、
     /// `{dataValidation}`、`{cellStyles}`、`{hyperlink}` 或 `{}`（保留原值）。
     /// `set_cell_range {nodeId, sheetId, rangeAddress, cells}`。
-    pub async fn sheet_range_update(
+    pub async fn update_range(
         &self,
         node: &str,
         sheet_id: &str,
@@ -694,7 +694,7 @@ impl DingTalkBot {
 
     /// 清除区域（dws `sheet range clear`）。写操作。`clear_range {nodeId, sheetId, range, type?}`
     ///（type：content 默认 / format / all）。
-    pub async fn sheet_range_clear(
+    pub async fn clear_range(
         &self,
         node: &str,
         sheet_id: &str,
@@ -723,7 +723,7 @@ impl DingTalkBot {
     ///
     /// `sort_keys` 为 JSON 数组（如 `[{"column":"A","ascending":true}]`）。
     /// `sort_range {sheetId, range, sortKeys, hasHeader?, nodeId}`（has_header=true 时才发送）。
-    pub async fn sheet_range_sort(
+    pub async fn sort_range(
         &self,
         node: &str,
         sheet_id: &str,
@@ -753,7 +753,7 @@ impl DingTalkBot {
 
     /// 自动填充（dws `sheet range fill`）。写操作。
     /// `fill_range {nodeId, sheetId, sourceRange, destinationRange, fillType?}`（copy / onlystyle / withoutstyle）。
-    pub async fn sheet_range_fill(
+    pub async fn fill_range(
         &self,
         node: &str,
         sheet_id: &str,
@@ -783,7 +783,7 @@ impl DingTalkBot {
 
     /// 复制区域（dws `sheet range copy-to`）。写操作。
     /// `copy_range {nodeId, sheetId, sourceRange, destinationRange, targetSheetId?, pasteType?}`。
-    pub async fn sheet_range_copy_to(&self, o: SheetRangeTransferOptions) -> ApiResult {
+    pub async fn copy_range(&self, o: SheetRangeTransferOptions) -> ApiResult {
         let args = (|| {
             req(&o.node, "node")?;
             req(&o.sheet_id, "sheet-id")?;
@@ -809,7 +809,7 @@ impl DingTalkBot {
 
     /// 移动区域（dws `sheet range move-to`）。写操作。
     /// `move_range {sheetId, sourceRange, destinationRange, targetSheetId?, nodeId}`（paste_type 不使用）。
-    pub async fn sheet_range_move_to(&self, o: SheetRangeTransferOptions) -> ApiResult {
+    pub async fn move_range(&self, o: SheetRangeTransferOptions) -> ApiResult {
         let args = (|| {
             req(&o.node, "node")?;
             req(&o.sheet_id, "sheet-id")?;
@@ -832,7 +832,7 @@ impl DingTalkBot {
     /// 设置区域样式（dws `sheet range set-style`）。写操作。
     ///
     /// 按区域展开成 cells（每格 `{cellStyles, borderStyles?}`）后 `set_cell_range {sheetId, rangeAddress, cells, nodeId}`。
-    pub async fn sheet_range_set_style(&self, o: SheetSetStyleOptions) -> ApiResult {
+    pub async fn set_range_style(&self, o: SheetSetStyleOptions) -> ApiResult {
         let args = (|| {
             req(&o.node, "node")?;
             req(&o.sheet_id, "sheet-id")?;
@@ -850,7 +850,7 @@ impl DingTalkBot {
     ///
     /// 展开成多个 `set_cell_range` 子操作，一次 `batch_update {nodeId, operationsJson, continueOnError?}`；
     /// 最多 20 个区域、累计 200000 格。
-    pub async fn sheet_range_batch_set_style(&self, o: SheetBatchSetStyleOptions) -> ApiResult {
+    pub async fn batch_set_range_styles(&self, o: SheetBatchSetStyleOptions) -> ApiResult {
         let args = (|| {
             req(&o.node, "node")?;
             let ranges = opt(&o.ranges);
@@ -959,7 +959,7 @@ impl DingTalkBot {
     ///
     /// `ranges` 为 JSON 字符串数组，每项带工作表前缀（如 `["Sheet1!A1:B3"]`）；`clear_type` 默认 content。
     /// 展开成 `clear_range` 子操作后 `batch_update {nodeId, operationsJson}`。
-    pub async fn sheet_range_batch_clear(
+    pub async fn batch_clear_ranges(
         &self,
         node: &str,
         ranges: &str,
@@ -991,7 +991,7 @@ impl DingTalkBot {
     /// `operations` 为 JSON 数组，每项 `{toolName:<CLI 命令名，如 "range clear"、"merge-cells"、"update">,
     /// input:{kebab-case 参数，如 "sheet-id"}}`；逐项按单命令的同一套规则翻译成 MCP 工具与参数，再
     /// `batch_update {nodeId, operationsJson, continueOnError?}`。默认严格事务。
-    pub async fn sheet_batch_update(
+    pub async fn batch_update(
         &self,
         node: &str,
         operations: &str,
@@ -1028,7 +1028,7 @@ impl DingTalkBot {
 
     /// 查找单元格（dws `sheet find`）。
     /// `find_cells {nodeId, sheetId, text, range?, matchCase, matchEntireCell, useRegExp, matchFormulaText, includeHidden}`。
-    pub async fn sheet_find(&self, o: SheetFindOptions) -> ApiResult {
+    pub async fn find_cells(&self, o: SheetFindOptions) -> ApiResult {
         let args = (|| {
             req(&o.node, "node")?;
             req(&o.sheet_id, "sheet-id")?;
@@ -1053,7 +1053,7 @@ impl DingTalkBot {
 
     /// 查找并全部替换（dws `sheet replace`）。写操作。
     /// `replace_all {sheetId, text, replaceText, range?, matchCase, matchEntireCell, useRegExp, matchFormulaText, includeHidden, nodeId}`。
-    pub async fn sheet_replace(&self, o: SheetReplaceOptions) -> ApiResult {
+    pub async fn replace_text(&self, o: SheetReplaceOptions) -> ApiResult {
         let args = (|| {
             req(&o.node, "node")?;
             let mut i = obj(vec![
@@ -1076,7 +1076,7 @@ impl DingTalkBot {
 
     /// 在数据末尾追加行（dws `sheet append`）。写操作。`values` 为二维 JSON 数组。
     /// `append_rows {nodeId, sheetId, values}`。
-    pub async fn sheet_append(&self, node: &str, sheet_id: &str, values: &str) -> ApiResult {
+    pub async fn append_rows(&self, node: &str, sheet_id: &str, values: &str) -> ApiResult {
         let args = (|| {
             req(node, "node")?;
             req(sheet_id, "sheet-id")?;
@@ -1091,7 +1091,7 @@ impl DingTalkBot {
     ///
     /// `csv` 可为 `@文件路径`；去掉 `\r` 和 UTF-8 BOM。
     /// `set_range_from_csv {nodeId, sheetId, csv, startCell, allowOverwrite?, autoConvert?}`。
-    pub async fn sheet_csv_put(&self, o: SheetCsvPutOptions) -> ApiResult {
+    pub async fn put_csv(&self, o: SheetCsvPutOptions) -> ApiResult {
         let args = (|| {
             req(&o.node, "node")?;
             req(&o.sheet_id, "sheet-id")?;
@@ -1118,7 +1118,7 @@ impl DingTalkBot {
 
     /// 以 CSV 读取区域（dws `sheet csv-get`）。
     /// `get_range_as_csv {nodeId, sheetId?, range?, valueRenderOption?, maxChars?}`。
-    pub async fn sheet_csv_get(&self, o: SheetCsvGetOptions) -> ApiResult {
+    pub async fn get_csv(&self, o: SheetCsvGetOptions) -> ApiResult {
         let args = req(&o.node, "node").map(|_| {
             let mut a = obj(vec![("nodeId", json!(o.node))]);
             for (k, v) in [
@@ -1144,7 +1144,7 @@ impl DingTalkBot {
     ///
     /// `dimension`：ROWS / COLUMNS；`position`：ROWS 为行号如 "3"，COLUMNS 为列字母如 "A"；
     /// `length`：正整数字符串，最大 5000。`insert_dimension {sheetId, dimension, position, length, nodeId}`。
-    pub async fn sheet_insert_dimension(
+    pub async fn insert_dimension(
         &self,
         node: &str,
         sheet_id: &str,
@@ -1178,7 +1178,7 @@ impl DingTalkBot {
 
     /// 移动行或列（dws `sheet move-dimension`）。写操作。
     /// `move_dimension {nodeId, sheetId, dimension, startIndex, endIndex, destinationIndex}`（位置原样字符串）。
-    pub async fn sheet_move_dimension(&self, o: SheetMoveDimensionOptions) -> ApiResult {
+    pub async fn move_dimension(&self, o: SheetMoveDimensionOptions) -> ApiResult {
         let args = (|| {
             let dim = match o.dimension.as_str() {
                 "ROW" => "ROWS",
@@ -1214,7 +1214,7 @@ impl DingTalkBot {
 
     /// 在末尾追加行或列（dws `sheet add-dimension`）。写操作。`length` 1-5000。
     /// `add_dimension {nodeId, sheetId, dimension, length}`。
-    pub async fn sheet_add_dimension(
+    pub async fn add_dimension(
         &self,
         node: &str,
         sheet_id: &str,
@@ -1243,7 +1243,7 @@ impl DingTalkBot {
 
     /// 合并单元格（dws `sheet merge-cells`）。写操作。
     /// `merge_cells {nodeId, sheetId, rangeAddress, mergeType?}`（mergeAll 默认 / mergeRows / mergeColumns）。
-    pub async fn sheet_merge_cells(
+    pub async fn merge_cells(
         &self,
         node: &str,
         sheet_id: &str,
@@ -1269,7 +1269,7 @@ impl DingTalkBot {
     }
 
     /// 取消合并（dws `sheet unmerge-cells`）。写操作。`unmerge_range {nodeId, sheetId, rangeAddress}`。
-    pub async fn sheet_unmerge_cells(&self, node: &str, sheet_id: &str, range: &str) -> ApiResult {
+    pub async fn unmerge_cells(&self, node: &str, sheet_id: &str, range: &str) -> ApiResult {
         let args = (|| {
             req(node, "node")?;
             req(sheet_id, "sheet-id")?;
@@ -1282,7 +1282,7 @@ impl DingTalkBot {
 
     /// 删除行或列（dws `sheet delete-dimension`）。高危写操作。
     /// `delete_dimension {nodeId, sheetId, dimension, position, length}`。
-    pub async fn sheet_delete_dimension(
+    pub async fn delete_dimension(
         &self,
         node: &str,
         sheet_id: &str,
@@ -1312,7 +1312,7 @@ impl DingTalkBot {
 
     /// 更新行高列宽或显隐（dws `sheet update-dimension`）。写操作。
     /// `update_dimension {nodeId, sheetId, dimension, startIndex, length, hidden?, pixelSize?, sizeType?}`。
-    pub async fn sheet_update_dimension(&self, o: SheetUpdateDimensionOptions) -> ApiResult {
+    pub async fn update_dimension(&self, o: SheetUpdateDimensionOptions) -> ApiResult {
         let args = (|| {
             for (v, f) in [
                 (&o.node, "node"),
@@ -1385,7 +1385,7 @@ impl DingTalkBot {
 
     /// 创建行 / 列分组（dws `sheet group-dimension`）。写操作。`range` 为整行 / 整列（如 "3:7"、"C:F"）；
     /// `group_state`：expand（默认）/ fold。`group_dimension {nodeId, sheetId, range, groupState}`。
-    pub async fn sheet_group_dimension(
+    pub async fn group_dimension(
         &self,
         node: &str,
         sheet_id: &str,
@@ -1412,7 +1412,7 @@ impl DingTalkBot {
     }
 
     /// 取消行 / 列分组（dws `sheet ungroup-dimension`）。写操作。`ungroup_dimension {nodeId, sheetId, range}`。
-    pub async fn sheet_ungroup_dimension(
+    pub async fn ungroup_dimension(
         &self,
         node: &str,
         sheet_id: &str,
@@ -1430,7 +1430,7 @@ impl DingTalkBot {
 
     /// 设置下拉列表（dws `sheet set-dropdown`）。写操作。
     /// `set_dropdown_lists {nodeId, sheetId, range, options? | sourceRange:{sheetId, a1Notation}, enableMultiSelect?}`。
-    pub async fn sheet_set_dropdown(&self, o: SheetSetDropdownOptions) -> ApiResult {
+    pub async fn set_dropdown(&self, o: SheetSetDropdownOptions) -> ApiResult {
         let args = (|| {
             req(&o.node, "node")?;
             req(&o.sheet_id, "sheet-id")?;
@@ -1488,7 +1488,7 @@ impl DingTalkBot {
     }
 
     /// 查询下拉列表（dws `sheet get-dropdown`）。`get_dropdown_lists {nodeId, sheetId, range}`。
-    pub async fn sheet_get_dropdown(&self, node: &str, sheet_id: &str, range: &str) -> ApiResult {
+    pub async fn get_dropdown(&self, node: &str, sheet_id: &str, range: &str) -> ApiResult {
         let args = (|| {
             req(node, "node")?;
             req(sheet_id, "sheet-id")?;
@@ -1499,7 +1499,7 @@ impl DingTalkBot {
     }
 
     /// 删除下拉列表（dws `sheet delete-dropdown`）。高危写操作。`delete_dropdown_lists {nodeId, sheetId, range}`。
-    pub async fn sheet_delete_dropdown(
+    pub async fn delete_dropdown(
         &self,
         node: &str,
         sheet_id: &str,

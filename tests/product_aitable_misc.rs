@@ -75,7 +75,7 @@ async fn entity_search_reads_all_pages_and_dedupes() {
         })
     });
     let r = b
-        .aitable_entity_search(" department ", " 客户成功部 ")
+        .aitable().search_entities(" department ", " 客户成功部 ")
         .await;
     assert!(r.ok, "{r:?}");
     let v = calls(&c);
@@ -109,13 +109,13 @@ async fn entity_search_validates_and_fails_closed() {
             json!({"success":true,"candidates":[{"name":"张三","person":{"userId":"u","corpId":"c"}}]}),
         )
     });
-    assert!(!b.aitable_entity_search("USER", "张三").await.ok);
+    assert!(!b.aitable().search_entities("USER", "张三").await.ok);
     let long = "字".repeat(101);
-    let r = b.aitable_entity_search("PERSON", &long).await;
+    let r = b.aitable().search_entities("PERSON", &long).await;
     assert_eq!(r.error_code.as_deref(), Some("invalid_entity_reference"));
     assert!(calls(&c).is_empty());
     // 缺少 hasMore：候选集不完整，不返回部分结果。
-    let r = b.aitable_entity_search("PERSON", "张三").await;
+    let r = b.aitable().search_entities("PERSON", "张三").await;
     assert!(!r.ok);
     assert_eq!(r.error_code.as_deref(), Some("resolution_incomplete"));
     assert_eq!(pt(&c), vec!["aitable/search_entities"]);
@@ -133,7 +133,7 @@ fn ask_data(status: &str) -> Value {
 async fn ask_calls_main_and_returns_data() {
     let (b, c) = bot(false, |_, _, _| Ok(ask_data("done")));
     let r = b
-        .aitable_ask(AitableAskOptions {
+        .aitable().ask_question(AitableAskOptions {
             base_id: " base1 ".into(),
             question: Some(" 10月拜访了多少家门店 ".into()),
             table_ids: vec!["t1,t2".into()],
@@ -164,7 +164,7 @@ async fn ask_falls_back_to_helper_and_continues_pending() {
         }
     });
     let r = b
-        .aitable_ask(AitableAskOptions {
+        .aitable().ask_question(AitableAskOptions {
             base_id: "base1".into(),
             ask_id: Some("ask1".into()),
             ..Default::default()
@@ -186,7 +186,7 @@ async fn ask_validates_flags_and_response() {
         Ok(json!({"success":true,"status":"success","data":{"claims":[]}}))
     });
     let both = b
-        .aitable_ask(AitableAskOptions {
+        .aitable().ask_question(AitableAskOptions {
             base_id: "b".into(),
             question: Some("q".into()),
             ask_id: Some("a".into()),
@@ -195,7 +195,7 @@ async fn ask_validates_flags_and_response() {
         .await;
     assert!(!both.ok);
     let tables = b
-        .aitable_ask(AitableAskOptions {
+        .aitable().ask_question(AitableAskOptions {
             base_id: "b".into(),
             question: Some("q".into()),
             table_ids: (1..=7).map(|i| format!("t{i}")).collect(),
@@ -205,7 +205,7 @@ async fn ask_validates_flags_and_response() {
     assert!(tables.error.unwrap().contains("at most 6"));
     assert!(calls(&c).is_empty());
     let missing_md = b
-        .aitable_ask(AitableAskOptions {
+        .aitable().ask_question(AitableAskOptions {
             base_id: "b".into(),
             question: Some("q".into()),
             ..Default::default()
@@ -230,19 +230,19 @@ async fn api_key_create_list_revoke() {
             }
         })
     });
-    let r = b.aitable_api_key_create(" base1 ").await;
+    let r = b.aitable().create_api_key(" base1 ").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         r.data.unwrap(),
         json!({"keyId":KEY,"status":"ACTIVE","createdAt":1700000000000i64,"apiKey":"sk-1"})
     );
-    let r = b.aitable_api_key_list("base1").await;
+    let r = b.aitable().list_api_keys("base1").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         r.data.unwrap()["keys"][0]["createdBy"],
         json!({"userId":"u","corpId":"c"})
     );
-    let r = b.aitable_api_key_revoke("base1", KEY).await;
+    let r = b.aitable().revoke_api_key("base1", KEY).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(r.data.unwrap(), json!({"keyId":KEY,"revoked":true}));
     let v = calls(&c);
@@ -270,20 +270,20 @@ async fn api_key_errors_are_projected() {
             Ok(json!({"success":true,"status":"success","data":{"keys":[],"extra":1}}))
         }
     });
-    let r = b.aitable_api_key_create("base1").await;
+    let r = b.aitable().create_api_key("base1").await;
     assert!(!r.ok);
     assert_eq!(
         r.error_code.as_deref(),
         Some("SQL_SHEET_API_KEY_ALREADY_EXISTS")
     );
     assert!(!r.error.unwrap().contains("secret"));
-    let r = b.aitable_api_key_list("base1").await;
+    let r = b.aitable().list_api_keys("base1").await;
     assert_eq!(
         r.error_code.as_deref(),
         Some("SQL_SHEET_API_KEY_OPERATION_FAILED")
     );
     // 非规范 UUID 不发请求。
-    let r = b.aitable_api_key_revoke("base1", &KEY.to_uppercase()).await;
+    let r = b.aitable().revoke_api_key("base1", &KEY.to_uppercase()).await;
     assert!(r.error.unwrap().contains("UUID"));
     assert_eq!(calls(&c).len(), 2);
 }
@@ -291,10 +291,10 @@ async fn api_key_errors_are_projected() {
 #[tokio::test]
 async fn api_key_writes_respect_dry_run() {
     let (b, c) = bot(true, |_, _, _| Ok(json!({})));
-    let r = b.aitable_api_key_create("base1").await;
+    let r = b.aitable().create_api_key("base1").await;
     assert!(r.ok && r.dry_run);
     assert_eq!(r.arguments.unwrap(), json!({"baseId":"base1"}));
-    let r = b.aitable_api_key_revoke("base1", KEY).await;
+    let r = b.aitable().revoke_api_key("base1", KEY).await;
     assert!(r.ok && r.dry_run);
     assert!(calls(&c).is_empty());
 }
@@ -324,7 +324,7 @@ fn form_mock(read_back: Value) -> impl Fn(&str, &str, &Value) -> Result<Value, D
 async fn form_submit_verified_reads_back_typed_cells() {
     let (b, c) = bot(false, form_mock(json!({"fldName":"张三","fldAge":"18"})));
     let r = b
-        .aitable_form_submit_verified(AitableFormSubmitOptions {
+        .aitable().submit_form_verified(AitableFormSubmitOptions {
             base_id: "base1".into(),
             table_id: "tbl1".into(),
             view_id: "viwF".into(),
@@ -369,7 +369,7 @@ async fn form_submit_verified_reads_back_typed_cells() {
 async fn form_submit_verified_mismatch_keeps_receipt() {
     let (b, c) = bot(false, form_mock(json!({"fldName":"李四"})));
     let r = b
-        .aitable_form_submit_verified(AitableFormSubmitOptions {
+        .aitable().submit_form_verified(AitableFormSubmitOptions {
             base_id: "base1".into(),
             table_id: "tbl1".into(),
             view_id: "viwF".into(),
@@ -391,7 +391,7 @@ async fn form_submit_verified_mismatch_keeps_receipt() {
 async fn form_submit_verified_unknown_form_and_dry_run() {
     let (b, c) = bot(false, form_mock(json!({})));
     let r = b
-        .aitable_form_submit_verified(AitableFormSubmitOptions {
+        .aitable().submit_form_verified(AitableFormSubmitOptions {
             base_id: "base1".into(),
             table_id: "tbl1".into(),
             view_id: "viwOther".into(),
@@ -402,7 +402,7 @@ async fn form_submit_verified_unknown_form_and_dry_run() {
     assert!(r.error.unwrap().contains("absent"));
     assert_eq!(pt(&c), vec!["aitable-helper/list_form_views"]);
     let empty = b
-        .aitable_form_submit_verified(AitableFormSubmitOptions {
+        .aitable().submit_form_verified(AitableFormSubmitOptions {
             base_id: "base1".into(),
             table_id: "tbl1".into(),
             view_id: "viwF".into(),
@@ -413,7 +413,7 @@ async fn form_submit_verified_unknown_form_and_dry_run() {
 
     let (b, c) = bot(true, form_mock(json!({})));
     let r = b
-        .aitable_form_submit_verified(AitableFormSubmitOptions {
+        .aitable().submit_form_verified(AitableFormSubmitOptions {
             base_id: "base1".into(),
             table_id: "tbl1".into(),
             view_id: "viwF".into(),
@@ -438,7 +438,7 @@ async fn form_questions_create_and_delete_reuse_field_tools() {
         })
     });
     let r = b
-        .aitable_form_questions_create(AitableFormQuestionsCreateOptions {
+        .aitable().create_form_questions(AitableFormQuestionsCreateOptions {
             base_id: "base1".into(),
             table_id: "tbl1".into(),
             name: Some("电话".into()),
@@ -448,7 +448,7 @@ async fn form_questions_create_and_delete_reuse_field_tools() {
         .await;
     assert!(r.ok, "{r:?}");
     let r = b
-        .aitable_form_questions_delete("base1", "tbl1", "fld1")
+        .aitable().delete_form_questions("base1", "tbl1", "fld1")
         .await;
     assert!(r.ok, "{r:?}");
     let v = calls(&c);
@@ -480,17 +480,17 @@ async fn resolve_child_names_exactly() {
             ]}}),
         })
     });
-    let r = b.aitable_resolve_field("base1", "tbl1", " 标题 ").await;
+    let r = b.aitable().resolve_field("base1", "tbl1", " 标题 ").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         r.data.unwrap(),
         json!({"status":"resolved","entityType":"field","query":"标题","matchType":"exact","selected":{"id":"f1","name":"标题"}})
     );
-    let r = b.aitable_resolve_view("base1", "tbl1", "看板").await;
+    let r = b.aitable().resolve_view("base1", "tbl1", "看板").await;
     assert_eq!(r.error_code.as_deref(), Some("target_ambiguous"));
-    let r = b.aitable_resolve_field("base1", "tbl1", "不存在").await;
+    let r = b.aitable().resolve_field("base1", "tbl1", "不存在").await;
     assert_eq!(r.error_code.as_deref(), Some("target_not_found"));
-    let r = b.aitable_resolve_field("base/1", "tbl1", "标题").await;
+    let r = b.aitable().resolve_field("base/1", "tbl1", "标题").await;
     assert!(!r.ok);
     let v = calls(&c);
     assert_eq!(
@@ -511,7 +511,7 @@ async fn resolve_refuses_incomplete_directory() {
             json!({"success":true,"data":{"fields":[{"fieldId":"f1","fieldName":"标题"}],"hasMore":true,"nextCursor":"n"}}),
         )
     });
-    let r = b.aitable_resolve_field("base1", "tbl1", "标题").await;
+    let r = b.aitable().resolve_field("base1", "tbl1", "标题").await;
     assert_eq!(r.error_code.as_deref(), Some("target_incomplete"));
 }
 
@@ -525,7 +525,7 @@ async fn record_get_queries_by_ids() {
         )
     });
     let missing = b
-        .aitable_record_get(AitableRecordGetOptions {
+        .aitable().get_record(AitableRecordGetOptions {
             base_id: "base1".into(),
             table_id: "tbl1".into(),
             ..Default::default()
@@ -534,7 +534,7 @@ async fn record_get_queries_by_ids() {
     assert!(missing.error.unwrap().contains("record-ids"));
     assert!(calls(&c).is_empty());
     let r = b
-        .aitable_record_get(AitableRecordGetOptions {
+        .aitable().get_record(AitableRecordGetOptions {
             base_id: "base1".into(),
             table_id: "tbl1".into(),
             record_ids: vec!["rec1, rec2".into()],

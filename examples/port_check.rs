@@ -40,25 +40,25 @@ async fn main() -> anyhow::Result<()> {
     let self_cid = msg.as_ref().and_then(|m| m["conversationId"].as_str().map(str::to_string));
     println!("自聊消息 {mid:?} 会话 {self_cid:?}");
 
-    let s = bot.chat_search(ChatSearchOptions { query: "群".into(), limit: Some(5), ..Default::default() }).await;
-    show("chat_search", &s);
+    let s = bot.search_groups(ChatSearchOptions { query: "群".into(), limit: Some(5), ..Default::default() }).await;
+    show("search_groups", &s);
     let cid = s.data.as_ref().and_then(|d| d["chats"][0]["openConversationId"].as_str().map(str::to_string));
 
-    show("chat_list_mine", &bot.chat_list_mine(ChatListMineOptions { limit: Some(5), ..Default::default() }).await);
-    show("category_list", &bot.category_list().await);
-    show("chat_join_requests", &bot.chat_join_requests(Some(5), None).await);
-    show("bot_search_mine", &bot.bot_search_mine(None, 1, Some(5)).await);
-    show("bot_find", &bot.bot_find("助手", Some(3), None).await);
-    show("event_schema(todo)", &bot.event_schema("user_todo_task_create", None).await);
+    show("list_my_chats", &bot.list_my_chats(ChatListMineOptions { limit: Some(5), ..Default::default() }).await);
+    show("list_categories", &bot.list_categories().await);
+    show("list_join_requests", &bot.list_join_requests(Some(5), None).await);
+    show("search_my_bots", &bot.search_my_bots(None, 1, Some(5)).await);
+    show("find_bot", &bot.find_bot("助手", Some(3), None).await);
+    show("get_event_schema(todo)", &bot.get_event_schema("user_todo_task_create", None).await);
     if let Some(m) = &mid {
-        show("read_status", &bot.read_status(m, None, Vec::<String>::new()).await);
+        show("get_read_status", &bot.get_read_status(m, None, Vec::<String>::new()).await);
     }
     if let Some(c) = &self_cid {
         show("list_pins(自聊)", &bot.list_pins(c, None, Some(5)).await);
     }
     if let Some(c) = &cid {
-        show("chat_bots", &bot.chat_bots(c).await);
-        show("chat_roles", &bot.chat_roles(c).await);
+        show("list_group_bots", &bot.list_group_bots(c).await);
+        show("list_group_roles", &bot.list_group_roles(c).await);
         show("list_pins(群)", &bot.list_pins(c, None, Some(5)).await);
     }
 

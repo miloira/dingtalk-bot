@@ -2,7 +2,7 @@
 use serde_json::{json, Map, Value};
 
 use super::*;
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::verr;
 
@@ -10,7 +10,7 @@ use crate::products::oa::common::verr;
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `doc_create` / `doc_create_with_media` 选项（`doc +create` / `doc +create-with-media`）。
+/// `create_doc` / `create_doc_with_media` 选项（`doc +create` / `doc +create-with-media`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocCreateOptions {
     /// 新文档名称；省略时从 Markdown 首个一级标题提取，否则“未命名文档”
@@ -23,11 +23,11 @@ pub struct DocCreateOptions {
     pub folder: Option<String>,
     /// 目标知识库 ID
     pub workspace: Option<String>,
-    /// 仅 `doc_create_with_media`：1-20 个工作目录内非空普通文件的相对路径，按顺序追加到正文末尾
+    /// 仅 `create_doc_with_media`：1-20 个工作目录内非空普通文件的相对路径，按顺序追加到正文末尾
     pub media_files: Vec<String>,
 }
 
-/// `doc_fetch` 选项（`doc +fetch`）。`node` 与 `query` 必须且只能提供一个。
+/// `get_content` 选项（`doc +fetch`）。`node` 与 `query` 必须且只能提供一个。
 #[derive(Debug, Clone, Default)]
 pub struct DocFetchOptions {
     /// 文档 ID 或 URL
@@ -66,7 +66,7 @@ pub struct DocFetchOptions {
     pub include_comments: bool,
 }
 
-/// `doc_inspect` 选项（`doc +inspect`）。
+/// `inspect_doc` 选项（`doc +inspect`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocInspectOptions {
     /// 文档 ID 或 URL（必填）
@@ -83,7 +83,7 @@ pub struct DocInspectOptions {
     pub include_comments: bool,
 }
 
-/// `doc_update` 选项（`doc +update`）。
+/// `update_content` 选项（`doc +update`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocUpdateOptions {
     /// 文档 ID 或 URL（必填）
@@ -121,7 +121,7 @@ pub struct DocUpdateOptions {
     pub src_block_ids: Option<String>,
 }
 
-/// `doc_checkpoint_update` 选项（`doc +checkpoint-update`）。
+/// `update_content_with_checkpoint` 选项（`doc +checkpoint-update`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocCheckpointUpdateOptions {
     /// 文档 ID 或 URL（必填）
@@ -134,7 +134,7 @@ pub struct DocCheckpointUpdateOptions {
     pub force: bool,
 }
 
-/// `doc_block_list` 选项（`doc block list`）。
+/// `list_blocks` 选项（`doc block list`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocBlockListOptions {
     /// 文档 ID 或 URL（必填）
@@ -151,7 +151,7 @@ pub struct DocBlockListOptions {
     pub block_id: Option<String>,
 }
 
-/// `doc_block_insert` 选项（`doc block insert`）。
+/// `insert_block` 选项（`doc block insert`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocBlockInsertOptions {
     /// 文档 ID 或 URL（必填）
@@ -178,7 +178,7 @@ pub struct DocBlockInsertOptions {
     pub suggestion: bool,
 }
 
-/// `doc_block_update` 选项（`doc block update`）。`block_id` 与成对的 `start/end_block_id` 二选一。
+/// `update_block` 选项（`doc block update`）。`block_id` 与成对的 `start/end_block_id` 二选一。
 #[derive(Debug, Clone, Default)]
 pub struct DocBlockUpdateOptions {
     /// 文档 ID 或 URL（必填）
@@ -205,7 +205,7 @@ pub struct DocBlockUpdateOptions {
     pub suggestion: bool,
 }
 
-/// `doc_script` 选项（`doc +script`）。
+/// `prepare_script` 选项（`doc +script`）。
 #[derive(Debug, Clone, Default)]
 pub struct DocScriptOptions {
     /// 本地动作：init-draft（在工作目录下建独立草稿目录）/ parse（只检查内容）
@@ -461,7 +461,7 @@ fn project_complete_comments(data: &Value) -> DtResult<Vec<Value>> {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::DocApi<'_> {
     /// dws `docresolver.Resolve`：`node` 直接作为目标；`query` 跨页搜索后唯一解析（精确标题优先）。
     pub(super) async fn doc_resolve_target(&self, node: &str, query: &str) -> R<Value> {
         let (node, query) = (node.trim(), query.trim());
@@ -591,12 +591,12 @@ impl DingTalkBot {
     ///
     /// `create_document`（Markdown 首片随创建写入）→ JSONML 时 `update_document` overwrite / 长 Markdown 逐片
     /// append → 回读 `get_document_content`（无内容时 `get_document_info`）验证。写操作。
-    pub async fn doc_create(&self, o: DocCreateOptions) -> ApiResult {
+    pub async fn create_doc(&self, o: DocCreateOptions) -> ApiResult {
         if !o.media_files.is_empty() {
             return finish(
                 P,
                 "create_document",
-                Err(verr("doc_create 不接受 media_files；请使用 doc_create_with_media").into()),
+                Err(verr("doc().create_doc 不接受 media_files；请使用 doc().create_doc_with_media").into()),
             );
         }
         let r = self.doc_create_impl(o, false).await;
@@ -604,7 +604,7 @@ impl DingTalkBot {
     }
 
     /// 创建文档并按顺序上传本地图片 / 附件追加到正文末尾（dws `doc +create-with-media`）。写操作。
-    pub async fn doc_create_with_media(&self, o: DocCreateOptions) -> ApiResult {
+    pub async fn create_doc_with_media(&self, o: DocCreateOptions) -> ApiResult {
         let r = self.doc_create_impl(o, true).await;
         finish(P, "create_document", r)
     }
@@ -830,7 +830,7 @@ impl DingTalkBot {
     ///
     /// `detail=simple` 且 `scope=full` 时读 Markdown，否则读 JSONML（`get_document_content`）；keyword / chapter 在本地投影。
     /// `query` 时先跨页搜索唯一解析目标。`include_comments` 时再完整读取评论（`doc-comment/list_comments`）。
-    pub async fn doc_fetch(&self, o: DocFetchOptions) -> ApiResult {
+    pub async fn get_content(&self, o: DocFetchOptions) -> ApiResult {
         let r = self.doc_fetch_impl(o).await;
         finish(P, "get_document_content", r)
     }
@@ -886,11 +886,11 @@ impl DingTalkBot {
             return Err(verr("块上下文数量不得为负").into());
         }
         if o.revision.is_some() {
-            return Err(verr("--revision 不支持：revision 是文档编辑版本号（JSONML 读取响应返回，供 doc_update expected_revision 条件写使用），不是历史版本号；读历史版本请用 version").into());
+            return Err(verr("--revision 不支持：revision 是文档编辑版本号（JSONML 读取响应返回，供 doc().update_content expected_revision 条件写使用），不是历史版本号；读历史版本请用 version").into());
         }
         if o.version.is_some_and(|v| v < 0) {
             return Err(verr(
-                "--version 必须为非负整数历史版本号（0 表示初始版本，从 doc_version_list 获取）",
+                "--version 必须为非负整数历史版本号（0 表示初始版本，从 doc().list_versions 获取）",
             )
             .into());
         }
@@ -995,7 +995,7 @@ impl DingTalkBot {
     ///
     /// `get_document_info` + 可选 `get_document_style` / `list_permission` / `list_doc_versions` /
     /// `list_document_blocks`（jsonml）/ `doc-comment/list_comments`。任一可选读取失败时 `ok=false`，`data` 里带已读到的部分。
-    pub async fn doc_inspect(&self, o: DocInspectOptions) -> ApiResult {
+    pub async fn inspect_doc(&self, o: DocInspectOptions) -> ApiResult {
         let r = async {
             let node = req(&o.node, "node")?;
             let info = self.doc_rcall(P, "get_document_info", json!({ "nodeId": node })).await?;
@@ -1038,7 +1038,7 @@ impl DingTalkBot {
     }
 
     /// 获取文档元信息（dws `doc info`，`get_document_info`）。只读，原始响应。
-    pub async fn doc_info(&self, node: &str) -> ApiResult {
+    pub async fn get_info(&self, node: &str) -> ApiResult {
         let args = req(node, "node").map(|n| json!({ "nodeId": n }));
         self.doc_read(P, "get_document_info", args).await
     }
@@ -1049,7 +1049,7 @@ impl DingTalkBot {
     /// `insert_document_block` / `update_document_block` / `delete_document_block` 后回读 `list_document_blocks`；
     /// Markdown / JSONML 序列与范围替换由服务端原子处理（不回读）；str_replace 要求唯一纯文本块匹配；
     /// block_copy_insert_after 逐个复制源块并校验相邻位置。写操作。
-    pub async fn doc_update(&self, o: DocUpdateOptions) -> ApiResult {
+    pub async fn update_content(&self, o: DocUpdateOptions) -> ApiResult {
         let r = self.doc_update_impl(o).await;
         finish(P, "update_document", r)
     }
@@ -1790,7 +1790,7 @@ impl DingTalkBot {
     /// 先保存可回滚版本，再更新并读回验证（dws `doc +checkpoint-update`）。
     ///
     /// `save_doc_version` → `update_document`（Markdown 分片；首片用 mode，其余 append）→ 回读 `get_document_content`。写操作。
-    pub async fn doc_checkpoint_update(&self, o: DocCheckpointUpdateOptions) -> ApiResult {
+    pub async fn update_content_with_checkpoint(&self, o: DocCheckpointUpdateOptions) -> ApiResult {
         let r = async {
             let node = req(&o.node, "node")?;
             let mode = enum_or(&o.mode, "append", &["append", "overwrite"], "mode")?;
@@ -1880,10 +1880,10 @@ impl DingTalkBot {
         finish(P, "update_document", r)
     }
 
-    /// 在文档末尾追加一段文本（dws `doc +doc-append`，兼容入口；新场景用 [`Self::doc_update`] append）。
+    /// 在文档末尾追加一段文本（dws `doc +doc-append`，兼容入口；新场景用 [`Self::update_content`] append）。
     ///
     /// `update_document`（mode=append）。超过 30000 字符时报错（不做分片）。写操作。
-    pub async fn doc_append(&self, doc: &str, content: &str) -> ApiResult {
+    pub async fn append_text(&self, doc: &str, content: &str) -> ApiResult {
         let args = (|| {
             let node = req(doc, "doc")
                 .map_err(|_| verr("--doc 不能为空，请提供文档 documentId/nodeId 或文档 URL"))?;
@@ -1893,7 +1893,7 @@ impl DingTalkBot {
             let n = content.trim().chars().count();
             if n > CHUNK_RUNES {
                 return Err(verr(format!(
-                    "--text 长度 {n} 字符超过单次写入上限 {CHUNK_RUNES}；本命令只用于追加一小段文本，不做自动分片；请改用 doc_update append"
+                    "--text 长度 {n} 字符超过单次写入上限 {CHUNK_RUNES}；本命令只用于追加一小段文本，不做自动分片；请改用 doc().update_content append"
                 ))
                 .with_code("doc_append_content_too_long"));
             }
@@ -1904,7 +1904,7 @@ impl DingTalkBot {
     }
 
     /// 查询文档一级块元素（dws `doc block list`，`list_document_blocks`）。只读，原始响应。
-    pub async fn doc_block_list(&self, o: DocBlockListOptions) -> ApiResult {
+    pub async fn list_blocks(&self, o: DocBlockListOptions) -> ApiResult {
         let args = (|| {
             let node = req(&o.node, "node")?;
             let f = opt(&o.content_format);
@@ -1938,7 +1938,7 @@ impl DingTalkBot {
     ///
     /// `content_format=markdown` 或给了 `jsonml_nodes` 时按序列写入；`jsonml` 时 `element` 是单个 JSONML 节点；
     /// 否则按 element > heading > content 构造块。
-    pub async fn doc_block_insert(&self, o: DocBlockInsertOptions) -> ApiResult {
+    pub async fn insert_block(&self, o: DocBlockInsertOptions) -> ApiResult {
         let args = (|| {
             let node = req(&o.node, "node")?;
             let f = opt(&o.content_format);
@@ -1997,7 +1997,7 @@ impl DingTalkBot {
     }
 
     /// 更新指定块或顶层闭区间（dws `doc block update`，`update_document_block`）。写操作，原始响应。
-    pub async fn doc_block_update(&self, o: DocBlockUpdateOptions) -> ApiResult {
+    pub async fn update_block(&self, o: DocBlockUpdateOptions) -> ApiResult {
         let args = (|| {
             let node = req(&o.node, "node")?;
             let block = opt(&o.block_id);
@@ -2046,7 +2046,7 @@ impl DingTalkBot {
     }
 
     /// 删除块元素（dws `doc block delete`，`delete_document_block`）。`block_id` 支持逗号分隔（去重后 ≤50）。写操作。
-    pub async fn doc_block_delete(
+    pub async fn delete_block(
         &self,
         node: &str,
         block_id: &str,
@@ -2069,7 +2069,7 @@ impl DingTalkBot {
     ///
     /// init-draft 在工作目录下建 `doc-draft-*` 目录与空草稿；parse 统计字数 / 块类型（`node` 时读
     /// `get_document_content`）。检查不通过时 `ok=false`，`data` 带统计。
-    pub async fn doc_script(&self, o: DocScriptOptions) -> ApiResult {
+    pub async fn prepare_script(&self, o: DocScriptOptions) -> ApiResult {
         let r = async {
             let command = t(&o.command);
             if command != "init-draft" && command != "parse" {

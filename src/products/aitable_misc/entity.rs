@@ -323,14 +323,14 @@ async fn search(bot: &DingTalkBot, et: &str, query: &str) -> DtResult<Vec<Candid
     ))
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 搜索 AI 表格人员 / 部门 / 群组实体候选（dws `aitable entity search`）。
     ///
     /// `entity_type` 为 PERSON / DEPARTMENT / GROUP；`keyword` 去空白后 1～100 个 UTF-16 字符。
     /// 完整读取 `aitable/search_entities` 所有页（每页 50，最多 50 页），按稳定身份去重，不自动选择重名或模糊结果。
     /// 返回 `{entityType, keyword, candidates:[{name, description?, reference:{userId+corpId | userRef |
     /// departmentId | departmentKey | cid}}], profile?}`；只读，不更新任何 View。
-    pub async fn aitable_entity_search(&self, entity_type: &str, keyword: &str) -> ApiResult {
+    pub async fn search_entities(&self, entity_type: &str, keyword: &str) -> ApiResult {
         let prepared = (|| {
             let et = parse_entity_type(entity_type)?;
             let kw = keyword.trim();

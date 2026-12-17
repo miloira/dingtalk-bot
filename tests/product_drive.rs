@@ -92,45 +92,45 @@ async fn simple_reads_send_dws_arguments() {
     let (b, c) = bot(ok_any);
     let cases: Vec<(ApiResult, &str, &str, Value)> = vec![
         (
-            b.drive_list_spaces(Some(10), Some("mySpace"), Some("t"))
+            b.drive().list_spaces(Some(10), Some("mySpace"), Some("t"))
                 .await,
             "drive",
             "list_spaces",
             json!({ "maxResults": 10, "spaceType": "mySpace", "nextToken": "t" }),
         ),
         (
-            b.drive_stats("n").await,
+            b.drive().get_stats("n").await,
             "drive",
             "get_node_stats",
             json!({ "nodeId": "n" }),
         ),
         (
-            b.drive_quota(None, Some("s1")).await,
+            b.drive().get_quota(None, Some("s1")).await,
             "drive",
             "get_storage_quota",
             json!({ "spaceId": "s1" }),
         ),
         (
-            b.drive_quota_apps(Some(5), Some("c"), Some("used-quota"), Some("asc"))
+            b.drive().list_app_quotas(Some(5), Some("c"), Some("used-quota"), Some("asc"))
                 .await,
             "drive",
             "list_storage_apps",
             json!({ "maxResults": 5, "nextToken": "c", "orderBy": "usedQuota", "order": "asc" }),
         ),
         (
-            b.drive_permission_get_setting("n").await,
+            b.drive().get_permission_setting("n").await,
             "drive",
             "get_permission_setting",
             json!({ "nodeId": "n" }),
         ),
         (
-            b.drive_permission_apply_info("n").await,
+            b.drive().get_permission_apply_info("n").await,
             "drive",
             "query_permission_apply_info",
             json!({ "nodeId": "n" }),
         ),
         (
-            b.drive_permission_list(
+            b.drive().list_permissions(
                 "n",
                 Some(20),
                 Some("editor, reader"),
@@ -143,19 +143,19 @@ async fn simple_reads_send_dws_arguments() {
             json!({ "nodeId": "n", "pageSize": 20, "nextToken": "tok", "filterRoleIds": ["EDITOR", "READER"], "workspaceId": "w" }),
         ),
         (
-            b.drive_publish_get("f").await,
+            b.drive().get_publish("f").await,
             "drive",
             "get_file_publish_status",
             json!({ "fileId": "f" }),
         ),
         (
-            b.drive_recycle_list(Some("s"), Some(30), Some("c")).await,
+            b.drive().list_recycle_bin(Some("s"), Some(30), Some("c")).await,
             "drive",
             "list_recycle_items",
             json!({ "spaceId": "s", "maxResults": 30, "nextCursor": "c" }),
         ),
         (
-            b.drive_recent(DriveRecentOptions {
+            b.drive().list_recent(DriveRecentOptions {
                 operate_type: vec![1],
                 creator_type: Some(0),
                 file_types: vec![2],
@@ -169,7 +169,7 @@ async fn simple_reads_send_dws_arguments() {
             json!({ "fileTypes": [2], "operateTypes": [1], "creatorType": 0, "resourceOrgIds": [9], "maxResults": 5, "nextToken": "x" }),
         ),
         (
-            b.drive_star_list(DriveStarListOptions {
+            b.drive().list_stars(DriveStarListOptions {
                 limit: Some(3),
                 cursor: Some("c".into()),
                 order_by: Some("createTime".into()),
@@ -183,13 +183,13 @@ async fn simple_reads_send_dws_arguments() {
             json!({ "limit": 3, "cursor": "c", "orderBy": "createTime", "sortType": "asc", "supportResourceTypes": ["DENTRY"], "contentTypes": ["doc"] }),
         ),
         (
-            b.drive_cover("n").await,
+            b.drive().get_cover("n").await,
             "drive",
             "get_cover",
             json!({ "nodeId": "n" }),
         ),
         (
-            b.drive_upload_info("a.pdf", 12, Some("s"), Some("application/pdf"), Some("dx"))
+            b.drive().get_upload_info("a.pdf", 12, Some("s"), Some("application/pdf"), Some("dx"))
                 .await,
             "drive",
             "get_upload_info",
@@ -210,31 +210,31 @@ async fn simple_writes_send_dws_arguments_and_respect_dry_run() {
     let (b, c) = bot(ok_any);
     let cases: Vec<(ApiResult, &str, &str, Value)> = vec![
         (
-            b.drive_mkdir("资料", Some("s"), Some("dx")).await,
+            b.drive().make_dir("资料", Some("s"), Some("dx")).await,
             "drive",
             "create_folder",
             json!({ "name": "资料", "spaceId": "s", "parentId": "dx" }),
         ),
         (
-            b.drive_commit("a.pdf", 3, "u1", None, None).await,
+            b.drive().commit_upload("a.pdf", 3, "u1", None, None).await,
             "drive",
             "commit_upload",
             json!({ "fileName": "a.pdf", "fileSize": 3, "uploadId": "u1" }),
         ),
         (
-            b.drive_delete("n").await,
+            b.drive().delete_file("n").await,
             "doc",
             "delete_document",
             json!({ "nodeId": "n" }),
         ),
         (
-            b.drive_shortcut("n", Some("fx"), Some("w")).await,
+            b.drive().create_shortcut_atomic("n", Some("fx"), Some("w")).await,
             "drive",
             "create_shortcut",
             json!({ "nodeId": "n", "targetFolderId": "fx", "workspaceId": "w" }),
         ),
         (
-            b.drive_permission_add(DrivePermissionOptions {
+            b.drive().add_permission(DrivePermissionOptions {
                 node: "n".into(),
                 users: Some("u1, u2".into()),
                 role: Some("editor".into()),
@@ -246,7 +246,7 @@ async fn simple_writes_send_dws_arguments_and_respect_dry_run() {
             json!({ "nodeId": "n", "roleId": "EDITOR", "userIds": ["u1", "u2"] }),
         ),
         (
-            b.drive_permission_update(DrivePermissionOptions {
+            b.drive().update_permission(DrivePermissionOptions {
                 node: "n".into(),
                 members: Some(
                     r#"[{"type":"USER","id":"u","corpId":"c","roleId":"reader"}]"#.into(),
@@ -261,7 +261,7 @@ async fn simple_writes_send_dws_arguments_and_respect_dry_run() {
             json!({ "nodeId": "n", "members": [{ "type": "USER", "id": "u", "corpId": "c", "roleId": "READER" }], "notify": true, "workspaceId": "w" }),
         ),
         (
-            b.drive_permission_remove(DrivePermissionOptions {
+            b.drive().remove_permission(DrivePermissionOptions {
                 node: "n".into(),
                 users: Some("u1".into()),
                 ..Default::default()
@@ -272,64 +272,64 @@ async fn simple_writes_send_dws_arguments_and_respect_dry_run() {
             json!({ "nodeId": "n", "userIds": ["u1"] }),
         ),
         (
-            b.drive_permission_transfer_owner(Some("n"), None, "u9", Some("EDITOR"), Some(false))
+            b.drive().transfer_owner(Some("n"), None, "u9", Some("EDITOR"), Some(false))
                 .await,
             "doc",
             "transfer_owner",
             json!({ "newOwnerId": "u9", "nodeId": "n", "reserveOldOwnerRole": "EDITOR", "recursiveChange": false }),
         ),
         (
-            b.drive_permission_apply("n", "reader", "a,b", Some("DEFAULT"), Some("看一下"))
+            b.drive().apply_permission("n", "reader", "a,b", Some("DEFAULT"), Some("看一下"))
                 .await,
             "drive",
             "apply_permission",
             json!({ "nodeId": "n", "roleId": "READER", "receivers": ["a", "b"], "notifyMode": "DEFAULT", "reason": "看一下" }),
         ),
         (
-            b.drive_recycle_restore("r1").await,
+            b.drive().restore_from_recycle_bin("r1").await,
             "drive",
             "restore_recycle_item",
             json!({ "recycleItemId": "r1" }),
         ),
         (
-            b.drive_folder_create("F", Some("p"), Some("w")).await,
+            b.drive().create_folder_atomic("F", Some("p"), Some("w")).await,
             "doc",
             "create_folder",
             json!({ "name": "F", "folderId": "p", "workspaceId": "w" }),
         ),
         (
-            b.drive_publish_set("f", Some("READER"), Some(""), Some(7))
+            b.drive().set_publish("f", Some("READER"), Some(""), Some(7))
                 .await,
             "drive",
             "set_file_publish",
             json!({ "fileId": "f", "published": true, "publishPermission": "READER", "requirePassword": false, "expireDays": 7 }),
         ),
         (
-            b.drive_publish_unset("f").await,
+            b.drive().unset_publish("f").await,
             "drive",
             "set_file_publish",
             json!({ "fileId": "f", "published": false }),
         ),
         (
-            b.drive_star_add("n").await,
+            b.drive().add_star("n").await,
             "drive",
             "mark_star",
             json!({ "nodeId": "n" }),
         ),
         (
-            b.drive_star_remove("n").await,
+            b.drive().remove_star("n").await,
             "drive",
             "unmark_star",
             json!({ "nodeId": "n" }),
         ),
         (
-            b.drive_revert("n", 3).await,
+            b.drive().revert_version_atomic("n", 3).await,
             "drive",
             "revert_file_version",
             json!({ "nodeId": "n", "version": 3 }),
         ),
         (
-            b.drive_permission_set_share_scope(DriveShareScopeOptions {
+            b.drive().set_share_scope(DriveShareScopeOptions {
                 node: "n".into(),
                 visibility: "PUBLIC".into(),
                 role: Some("READER".into()),
@@ -354,7 +354,7 @@ async fn simple_writes_send_dws_arguments_and_respect_dry_run() {
     // dry_run：不调用，密码打码
     let (b, c) = mk(true, None, ok_any);
     let r = b
-        .drive_permission_set_share_scope(DriveShareScopeOptions {
+        .drive().set_share_scope(DriveShareScopeOptions {
             node: "n".into(),
             visibility: "PUBLIC".into(),
             password: Some("ab12".into()),
@@ -370,14 +370,14 @@ async fn simple_writes_send_dws_arguments_and_respect_dry_run() {
 async fn leaf_validation_matches_dws() {
     let (b, c) = bot(ok_any);
     assert!(
-        !b.drive_mkdir("x", None, Some("12345")).await.ok,
+        !b.drive().make_dir("x", None, Some("12345")).await.ok,
         "纯数字 folder 是 dentryId"
     );
-    assert!(!b.drive_quota(Some("a"), Some("s")).await.ok);
-    assert!(!b.drive_quota_apps(Some(99), None, None, None).await.ok);
-    assert!(!b.drive_quota_apps(None, None, Some("bad"), None).await.ok);
+    assert!(!b.drive().get_quota(Some("a"), Some("s")).await.ok);
+    assert!(!b.drive().list_app_quotas(Some(99), None, None, None).await.ok);
+    assert!(!b.drive().list_app_quotas(None, None, Some("bad"), None).await.ok);
     assert!(
-        !b.drive_permission_list("n", Some(51), None, None, None)
+        !b.drive().list_permissions("n", Some(51), None, None, None)
             .await
             .ok
     );
@@ -387,13 +387,13 @@ async fn leaf_validation_matches_dws() {
         members: Some("[]".into()),
         ..Default::default()
     };
-    assert!(!b.drive_permission_add(both).await.ok);
+    assert!(!b.drive().add_permission(both).await.ok);
     let no_role = DrivePermissionOptions {
         node: "n".into(),
         users: Some("u".into()),
         ..Default::default()
     };
-    assert!(!b.drive_permission_add(no_role).await.ok);
+    assert!(!b.drive().add_permission(no_role).await.ok);
     let priv_role = DriveShareScopeOptions {
         node: "n".into(),
         visibility: "PRIVATE".into(),
@@ -401,7 +401,7 @@ async fn leaf_validation_matches_dws() {
         ..Default::default()
     };
     assert!(b
-        .drive_permission_set_share_scope(priv_role)
+        .drive().set_share_scope(priv_role)
         .await
         .error
         .unwrap()
@@ -412,21 +412,21 @@ async fn leaf_validation_matches_dws() {
         password: Some("abc".into()),
         ..Default::default()
     };
-    assert!(!b.drive_permission_set_share_scope(bad_pwd).await.ok);
+    assert!(!b.drive().set_share_scope(bad_pwd).await.ok);
     let org_pwd = DriveShareScopeOptions {
         node: "n".into(),
         visibility: "ORGANIZATION".into(),
         expire_days: Some(1),
         ..Default::default()
     };
-    assert!(!b.drive_permission_set_share_scope(org_pwd).await.ok);
+    assert!(!b.drive().set_share_scope(org_pwd).await.ok);
     assert!(
-        !b.drive_permission_transfer_owner(Some("n"), Some("w"), "u", None, None)
+        !b.drive().transfer_owner(Some("n"), Some("w"), "u", None, None)
             .await
             .ok
     );
-    assert!(!b.drive_revert("n", 0).await.ok);
-    assert!(!b.drive_task_get("zip", "1").await.ok);
+    assert!(!b.drive().revert_version_atomic("n", 0).await.ok);
+    assert!(!b.drive().get_task("zip", "1").await.ok);
     assert!(all(&c).is_empty(), "校验失败不应发请求: {:?}", all(&c));
 }
 
@@ -444,7 +444,7 @@ async fn list_routes_and_modes() {
     });
     // 默认：钉盘单页，limit 封顶 50
     let r = b
-        .drive_list(DriveListOptions {
+        .drive().list_files(DriveListOptions {
             limit: Some(99),
             folder: Some("dx".into()),
             order_by: Some("name".into()),
@@ -460,7 +460,7 @@ async fn list_routes_and_modes() {
     c.lock().unwrap().clear();
     // pattern 页内过滤
     let r = b
-        .drive_list(DriveListOptions {
+        .drive().list_files(DriveListOptions {
             pattern: Some("日报".into()),
             ..Default::default()
         })
@@ -471,7 +471,7 @@ async fn list_routes_and_modes() {
     );
     c.lock().unwrap().clear();
     // workspace → doc/list_nodes
-    b.drive_list(DriveListOptions {
+    b.drive().list_files(DriveListOptions {
         workspace: Some("w".into()),
         folder: Some("fd".into()),
         limit: Some(10),
@@ -489,7 +489,7 @@ async fn list_routes_and_modes() {
     );
     c.lock().unwrap().clear();
     // versions
-    b.drive_list(DriveListOptions {
+    b.drive().list_files(DriveListOptions {
         versions: true,
         node: Some("n".into()),
         limit: Some(5),
@@ -507,7 +507,7 @@ async fn list_routes_and_modes() {
     c.lock().unwrap().clear();
     // latest：倒序扫描，只要文件
     let r = b
-        .drive_list(DriveListOptions {
+        .drive().list_files(DriveListOptions {
             latest: Some(1),
             ..Default::default()
         })
@@ -520,7 +520,7 @@ async fn list_routes_and_modes() {
     c.lock().unwrap().clear();
     // depth=2：BFS 进入子目录，按 rel_path 排序
     let r = b
-        .drive_list(DriveListOptions {
+        .drive().list_files(DriveListOptions {
             depth: Some(2),
             ..Default::default()
         })
@@ -539,7 +539,7 @@ async fn list_routes_and_modes() {
     c.lock().unwrap().clear();
     // type 过滤：全量扫描，单层时去掉装饰字段
     let r = b
-        .drive_list(DriveListOptions {
+        .drive().list_files(DriveListOptions {
             node_type: Some("folder".into()),
             ..Default::default()
         })
@@ -549,7 +549,7 @@ async fn list_routes_and_modes() {
     assert!(items[0].get("rel_path").is_none());
     // 互斥
     assert!(
-        !b.drive_list(DriveListOptions {
+        !b.drive().list_files(DriveListOptions {
             latest: Some(3),
             limit: Some(1),
             ..Default::default()
@@ -558,7 +558,7 @@ async fn list_routes_and_modes() {
         .ok
     );
     assert!(
-        !b.drive_list(DriveListOptions {
+        !b.drive().list_files(DriveListOptions {
             depth: Some(6),
             ..Default::default()
         })
@@ -566,7 +566,7 @@ async fn list_routes_and_modes() {
         .ok
     );
     assert!(
-        !b.drive_list(DriveListOptions {
+        !b.drive().list_files(DriveListOptions {
             node_type: Some("file".into()),
             cursor: Some("c".into()),
             ..Default::default()
@@ -575,7 +575,7 @@ async fn list_routes_and_modes() {
         .ok
     );
     assert!(
-        !b.drive_list(DriveListOptions {
+        !b.drive().list_files(DriveListOptions {
             workspace: Some("w".into()),
             pattern: Some("x".into()),
             ..Default::default()
@@ -594,7 +594,7 @@ async fn info_merges_doc_metadata() {
             json!({ "success": true, "result": { "nodeId": "f", "name": "真实名" } })
         })
     });
-    let r = b.drive_info("f", Some("s")).await;
+    let r = b.drive().get_file_info("f", Some("s")).await;
     assert_eq!(
         arg(&c, "drive", "get_file_info"),
         json!({ "fileId": "f", "spaceId": "s" })
@@ -612,7 +612,7 @@ async fn info_merges_doc_metadata() {
 async fn search_aggregates_and_routes() {
     let (b, c) = bot(|p, _, _| Ok(json!({ "from": p })));
     let r = b
-        .drive_search(DriveSearchOptions {
+        .drive().search_files(DriveSearchOptions {
             query: "合同".into(),
             extensions: vec!["pdf".into()],
             created_from: Some(0),
@@ -632,7 +632,7 @@ async fn search_aggregates_and_routes() {
     assert_eq!(d["drive_results"]["from"], "drive");
     assert_eq!(d["doc_results"]["from"], "doc");
     c.lock().unwrap().clear();
-    b.drive_search(DriveSearchOptions {
+    b.drive().search_files(DriveSearchOptions {
         query: "q".into(),
         target: Some("file".into()),
         cursor: Some("p2".into()),
@@ -644,7 +644,7 @@ async fn search_aggregates_and_routes() {
         json!({ "keyword": "q", "searchTarget": "file", "pageToken": "p2" })
     );
     assert!(
-        !b.drive_search(DriveSearchOptions {
+        !b.drive().search_files(DriveSearchOptions {
             query: "q".into(),
             cursor: Some("p".into()),
             ..Default::default()
@@ -665,7 +665,7 @@ async fn copy_move_poll_async_task() {
             _ => json!({}),
         })
     });
-    let r = b.drive_copy("n", Some("fx"), None, Some(1)).await;
+    let r = b.drive().copy_file("n", Some("fx"), None, Some(1)).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         arg(&c, "doc", "copy_document"),
@@ -680,7 +680,7 @@ async fn copy_move_poll_async_task() {
         json!({ "id": "t1", "type": "copy", "status": "SUCCESS", "resultName": "x" })
     );
     c.lock().unwrap().clear();
-    let r = b.drive_move("n", None, Some("w"), Some(1)).await;
+    let r = b.drive().move_file("n", None, Some("w"), Some(1)).await;
     assert!(r.ok);
     assert_eq!(
         arg(&c, "doc", "move_document"),
@@ -695,7 +695,7 @@ async fn copy_move_poll_async_task() {
             json!({ "taskId": "t2" })
         })
     });
-    let r = b.drive_copy("n", None, None, Some(1)).await;
+    let r = b.drive().copy_file("n", None, None, Some(1)).await;
     assert!(!r.ok);
     assert_eq!(r.data.unwrap()["status"], "PARTIAL_FAILED");
 }
@@ -709,7 +709,7 @@ async fn rename_strips_current_extension() {
             json!({ "success": true })
         })
     });
-    let r = b.drive_rename("n", "报告.PDF").await;
+    let r = b.drive().rename_file("n", "报告.PDF").await;
     assert!(r.ok);
     assert_eq!(arg(&c, "drive", "get_file_info"), json!({ "fileId": "n" }));
     assert_eq!(
@@ -730,7 +730,7 @@ async fn task_and_export_flows() {
             _ => json!({}),
         })
     });
-    let r = b.drive_task_get("import", "9").await;
+    let r = b.drive().get_task("import", "9").await;
     assert_eq!(
         only(&c),
         (
@@ -741,13 +741,13 @@ async fn task_and_export_flows() {
     );
     assert_eq!(r.data.unwrap()["status"], "SUCCESS");
     c.lock().unwrap().clear();
-    let r = b.drive_export_get("j9").await;
+    let r = b.drive().get_export("j9").await;
     assert_eq!(only(&c).2, json!({ "taskId": "j9", "taskType": "export" }));
     assert!(r.ok);
     c.lock().unwrap().clear();
     // 自动推断格式 + 轮询 + 无 output 只返回地址
     let r = b
-        .drive_export(DriveExportOptions {
+        .drive().export_file(DriveExportOptions {
             node: "n".into(),
             poll_interval_ms: Some(1),
             ..Default::default()
@@ -764,7 +764,7 @@ async fn task_and_export_flows() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .drive_export(DriveExportOptions {
+        .drive().export_file(DriveExportOptions {
             node: "n".into(),
             export_format: Some("md".into()),
             async_mode: true,
@@ -777,7 +777,7 @@ async fn task_and_export_flows() {
     );
     assert_eq!(r.data.unwrap()["status"], "PENDING");
     assert!(
-        !b.drive_export(DriveExportOptions {
+        !b.drive().export_file(DriveExportOptions {
             node: "n".into(),
             export_format: Some("zip".into()),
             ..Default::default()
@@ -807,7 +807,7 @@ async fn download_and_upload_stop_after_mcp_when_http_unreachable() {
     });
     // url_only：只返回地址
     let r = b
-        .drive_download(DriveDownloadOptions {
+        .drive().download_file(DriveDownloadOptions {
             node: "n".into(),
             space_id: Some("s".into()),
             url_only: true,
@@ -833,7 +833,7 @@ async fn download_and_upload_stop_after_mcp_when_http_unreachable() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .drive_download_version(DriveDownloadOptions {
+        .drive().download_version_atomic(DriveDownloadOptions {
             node: "n".into(),
             version: Some(4),
             output: Some("out/".into()),
@@ -846,16 +846,16 @@ async fn download_and_upload_stop_after_mcp_when_http_unreachable() {
         json!({ "nodeId": "n", "version": 4 })
     );
     c.lock().unwrap().clear();
-    let r = b.drive_download_strict("n", None, "x.bin").await;
+    let r = b.drive().download_file_strict("n", None, "x.bin").await;
     assert!(!r.ok);
     assert_eq!(arg(&c, "drive", "download_file"), json!({ "fileId": "n" }));
     c.lock().unwrap().clear();
     assert!(
-        !b.drive_download_strict("n", None, "../x").await.ok,
+        !b.drive().download_file_strict("n", None, "../x").await.ok,
         "不能离开工作目录"
     );
     assert!(
-        !b.drive_download(DriveDownloadOptions {
+        !b.drive().download_file(DriveDownloadOptions {
             node: "n".into(),
             version: Some(0),
             ..Default::default()
@@ -866,7 +866,7 @@ async fn download_and_upload_stop_after_mcp_when_http_unreachable() {
     // 上传：凭证调用参数正确，PUT 失败后不提交
     c.lock().unwrap().clear();
     let r = b
-        .drive_upload(DriveUploadOptions {
+        .drive().upload_file(DriveUploadOptions {
             file: "a.txt".into(),
             folder: Some("dx".into()),
             mime_type: Some("text/plain".into()),
@@ -884,7 +884,7 @@ async fn download_and_upload_stop_after_mcp_when_http_unreachable() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .drive_upload(DriveUploadOptions {
+        .drive().upload_file(DriveUploadOptions {
             file: "a.txt".into(),
             workspace: Some("w".into()),
             node: Some("old".into()),
@@ -902,7 +902,7 @@ async fn download_and_upload_stop_after_mcp_when_http_unreachable() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .drive_upload_verified(DriveUploadStrictOptions {
+        .drive().upload_file_verified(DriveUploadStrictOptions {
             file: "a.txt".into(),
             node: Some("old".into()),
             ..Default::default()
@@ -915,7 +915,7 @@ async fn download_and_upload_stop_after_mcp_when_http_unreachable() {
     );
     // 路径安全
     assert!(
-        !b.drive_upload(DriveUploadOptions {
+        !b.drive().upload_file(DriveUploadOptions {
             file: "../a.txt".into(),
             ..Default::default()
         })
@@ -923,7 +923,7 @@ async fn download_and_upload_stop_after_mcp_when_http_unreachable() {
         .ok
     );
     assert!(
-        !b.drive_upload_verified(DriveUploadStrictOptions {
+        !b.drive().upload_file_verified(DriveUploadStrictOptions {
             file: "a.txt".into(),
             workspace: Some("w".into()),
             mime_type: Some("x".into()),
@@ -935,7 +935,7 @@ async fn download_and_upload_stop_after_mcp_when_http_unreachable() {
     // dry_run：不访问网络
     let (b, c) = mk(true, Some(dir.clone()), ok_any);
     let r = b
-        .drive_upload_verified(DriveUploadStrictOptions {
+        .drive().upload_file_verified(DriveUploadStrictOptions {
             file: "a.txt".into(),
             space_id: Some("s".into()),
             ..Default::default()
@@ -944,7 +944,7 @@ async fn download_and_upload_stop_after_mcp_when_http_unreachable() {
     assert!(r.dry_run);
     assert_eq!(r.data.unwrap()["sizeBytes"], 3);
     let r = b
-        .drive_upload(DriveUploadOptions {
+        .drive().upload_file(DriveUploadOptions {
             file: "a.txt".into(),
             ..Default::default()
         })
@@ -977,7 +977,7 @@ async fn comment_commands() {
         })
     });
     let r = b
-        .drive_comment_list(DriveCommentListOptions {
+        .drive().list_comments(DriveCommentListOptions {
             node: "f".into(),
             scope: Some("whole".into()),
             ..Default::default()
@@ -998,68 +998,68 @@ async fn comment_commands() {
     );
     assert_eq!(d["comments"][0]["creator"]["userId"], "u");
     c.lock().unwrap().clear();
-    let r = b.drive_comment_create("123", Some("s"), "内容").await;
+    let r = b.drive().create_comment("123", Some("s"), "内容").await;
     assert_eq!(
         only(&c).2,
         json!({ "fileId": "123", "content": "内容", "spaceId": "s" })
     );
     assert_eq!(r.data.unwrap()["commentId"], "c3");
     assert!(
-        !b.drive_comment_create("123", None, "x").await.ok,
+        !b.drive().create_comment("123", None, "x").await.ok,
         "数字 dentry ID 需要 space_id"
     );
     c.lock().unwrap().clear();
 
     let cases: Vec<(ApiResult, &str, Value)> = vec![
         (
-            b.drive_comment_list_v2("f", Some(20), Some("t"), Some("unresolved"))
+            b.drive().list_comments_v2("f", Some(20), Some("t"), Some("unresolved"))
                 .await,
             "list_comments",
             json!({ "nodeId": "f", "pageSize": 20, "nextToken": "t", "resolveStatus": "unresolved", "commentType": "global" }),
         ),
         (
-            b.drive_comment_create_v2("f", "c").await,
+            b.drive().create_comment_v2("f", "c").await,
             "create_comment",
             json!({ "nodeId": "f", "content": "c" }),
         ),
         (
-            b.drive_comment_reply("f", "k", "re").await,
+            b.drive().reply_comment("f", "k", "re").await,
             "reply_comment",
             json!({ "nodeId": "f", "replyCommentKey": "k", "content": "re", "emoji": false }),
         ),
         (
-            b.drive_comment_update("f", "k", "new").await,
+            b.drive().update_comment("f", "k", "new").await,
             "update_comment",
             json!({ "nodeId": "f", "commentKey": "k", "content": "new" }),
         ),
         (
-            b.drive_comment_delete("f", "k").await,
+            b.drive().delete_comment("f", "k").await,
             "delete_comment",
             json!({ "nodeId": "f", "commentKey": "k" }),
         ),
         (
-            b.drive_comment_batch_query("f", &["k1".into(), " k2 ".into()])
+            b.drive().batch_get_comments("f", &["k1".into(), " k2 ".into()])
                 .await,
             "batch_query_comments",
             json!({ "nodeId": "f", "comments": [{ "topicId": "global", "commentKey": "k1" }, { "topicId": "global", "commentKey": "k2" }] }),
         ),
         (
-            b.drive_comment_resolve("f", "k").await,
+            b.drive().resolve_comment("f", "k").await,
             "resolve_comment",
             json!({ "nodeId": "f", "commentKey": "k" }),
         ),
         (
-            b.drive_comment_restore("f", "k").await,
+            b.drive().restore_comment("f", "k").await,
             "restore_comment",
             json!({ "nodeId": "f", "commentKey": "k" }),
         ),
         (
-            b.drive_comment_react_reply("f", "k", "鼓掌").await,
+            b.drive().react_comment("f", "k", "鼓掌").await,
             "reply_comment",
             json!({ "nodeId": "f", "replyCommentKey": "k", "content": "鼓掌", "emoji": true }),
         ),
         (
-            b.drive_comment_list_replies("f", "k", Some(5), None).await,
+            b.drive().list_comment_replies("f", "k", Some(5), None).await,
             "list_replies",
             json!({ "nodeId": "f", "commentKey": "k", "pageSize": 5, "topicId": "global" }),
         ),
@@ -1072,16 +1072,16 @@ async fn comment_commands() {
         assert_eq!(sent[i].2, a, "{t}");
     }
     c.lock().unwrap().clear();
-    let r = b.drive_comment_list_replies("f", "k", None, None).await;
+    let r = b.drive().list_comment_replies("f", "k", None, None).await;
     let d = r.data.unwrap();
     assert_eq!(
         (d["scope"].as_str(), d["nextToken"].as_str()),
         (Some("DIRECT"), Some("p2"))
     );
-    assert!(!b.drive_comment_react_reply("f", "k", "😄").await.ok);
-    assert!(!b.drive_comment_list_v2("f", Some(51), None, None).await.ok);
+    assert!(!b.drive().react_comment("f", "k", "😄").await.ok);
+    assert!(!b.drive().list_comments_v2("f", Some(51), None, None).await.ok);
     assert!(
-        !b.drive_comment_list(DriveCommentListOptions {
+        !b.drive().list_comments(DriveCommentListOptions {
             node: "f".into(),
             all: true,
             cursor: Some("1".into()),
@@ -1121,7 +1121,7 @@ async fn strict_lists_paginate_and_project() {
         })
     });
     let r = b
-        .drive_list_strict(DriveListStrictOptions {
+        .drive().list_files_strict(DriveListStrictOptions {
             page_all: true,
             folder: Some("dx".into()),
             ..Default::default()
@@ -1144,7 +1144,7 @@ async fn strict_lists_paginate_and_project() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .drive_search_strict(DriveSearchStrictOptions {
+        .drive().search_files_strict(DriveSearchStrictOptions {
             query: "q".into(),
             target: Some("file".into()),
             modified_from: Some(5),
@@ -1161,7 +1161,7 @@ async fn strict_lists_paginate_and_project() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .drive_recent_strict(DriveRecentStrictOptions {
+        .drive().list_recent_strict(DriveRecentStrictOptions {
             operate_type: Some(1),
             ..Default::default()
         })
@@ -1176,7 +1176,7 @@ async fn strict_lists_paginate_and_project() {
     );
     assert_eq!(r.data.unwrap()["nextCursor"], "c2");
     c.lock().unwrap().clear();
-    let r = b.drive_search_docs("季度", Some(3)).await;
+    let r = b.drive().search_docs("季度", Some(3)).await;
     assert_eq!(
         only(&c),
         (
@@ -1190,7 +1190,7 @@ async fn strict_lists_paginate_and_project() {
         json!({ "name": "t", "nodeId": "d1" })
     );
     assert!(
-        !b.drive_list_strict(DriveListStrictOptions {
+        !b.drive().list_files_strict(DriveListStrictOptions {
             max_pages: Some(3),
             ..Default::default()
         })
@@ -1199,7 +1199,7 @@ async fn strict_lists_paginate_and_project() {
     );
     // 缺字段不是空结果
     let (b, _) = bot(|_, _, _| Ok(json!({ "result": {} })));
-    let r = b.drive_list_strict(DriveListStrictOptions::default()).await;
+    let r = b.drive().list_files_strict(DriveListStrictOptions::default()).await;
     assert!(!r.ok);
     assert_eq!(
         r.error_code.as_deref(),
@@ -1218,13 +1218,13 @@ async fn strict_objects_and_inspect() {
             _ => json!({}),
         })
     });
-    let r = b.drive_info_strict("f", Some("s")).await;
+    let r = b.drive().get_file_info_strict("f", Some("s")).await;
     assert_eq!(only(&c).2, json!({ "fileId": "f", "spaceId": "s" }));
     assert_eq!(r.data.unwrap()["name"], "资料");
     c.lock().unwrap().clear();
-    assert!(b.drive_stats_strict("n").await.ok);
-    assert!(!b.drive_cover_strict("n").await.ok);
-    assert!(b.drive_publish_get_strict("f").await.ok);
+    assert!(b.drive().get_stats_strict("n").await.ok);
+    assert!(!b.drive().get_cover_strict("n").await.ok);
+    assert!(b.drive().get_publish_strict("f").await.ok);
     let calls = all(&c);
     assert_eq!(
         calls[0],
@@ -1248,7 +1248,7 @@ async fn strict_objects_and_inspect() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .drive_inspect(DriveInspectOptions {
+        .drive().inspect_node(DriveInspectOptions {
             node: "f".into(),
             include_stats: true,
             include_cover: true,
@@ -1280,7 +1280,7 @@ async fn verified_writes_read_back() {
             _ => json!({}),
         })
     });
-    let r = b.drive_create_folder("项目资料", None, Some("px")).await;
+    let r = b.drive().create_folder("项目资料", None, Some("px")).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         arg(&c, "drive", "create_folder"),
@@ -1288,7 +1288,7 @@ async fn verified_writes_read_back() {
     );
     assert_eq!(r.data.unwrap()["nodeId"], "nf");
     c.lock().unwrap().clear();
-    let r = b.drive_create_shortcut("n", Some("fx"), None).await;
+    let r = b.drive().create_shortcut("n", Some("fx"), None).await;
     assert!(r.ok);
     assert_eq!(
         arg(&c, "drive", "create_shortcut"),
@@ -1296,7 +1296,7 @@ async fn verified_writes_read_back() {
     );
     assert_eq!(arg(&c, "drive", "get_file_info"), json!({ "fileId": "sc" }));
     c.lock().unwrap().clear();
-    let r = b.drive_copy_verified("src", Some("fx"), None).await;
+    let r = b.drive().copy_file_verified("src", Some("fx"), None).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         arg(&c, "doc", "copy_document"),
@@ -1304,16 +1304,16 @@ async fn verified_writes_read_back() {
     );
     assert_eq!(r.data.unwrap()["nodeId"], "copy1");
     c.lock().unwrap().clear();
-    let r = b.drive_move_verified("n", Some("fx"), Some("w")).await;
+    let r = b.drive().move_file_verified("n", Some("fx"), Some("w")).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         arg(&c, "doc", "move_document"),
         json!({ "nodeId": "n", "targetFolderId": "fx", "workspaceId": "w" })
     );
-    let r = b.drive_move_verified("n", Some("other"), None).await;
+    let r = b.drive().move_file_verified("n", Some("other"), None).await;
     assert_eq!(r.error_code.as_deref(), Some("readback_folder_mismatch"));
     c.lock().unwrap().clear();
-    let r = b.drive_delete_verified("n").await;
+    let r = b.drive().delete_file_verified("n").await;
     assert_eq!(
         only(&c),
         (
@@ -1324,8 +1324,8 @@ async fn verified_writes_read_back() {
     );
     assert_eq!(r.data.unwrap()["success"], true);
     c.lock().unwrap().clear();
-    assert!(b.drive_star_add_verified("n").await.ok);
-    assert!(b.drive_star_remove_verified("n").await.ok);
+    assert!(b.drive().add_star_verified("n").await.ok);
+    assert!(b.drive().remove_star_verified("n").await.ok);
     assert_eq!(
         all(&c)[0],
         ("drive".into(), "mark_star".into(), json!({ "nodeId": "n" }))
@@ -1341,7 +1341,7 @@ async fn verified_writes_read_back() {
     // 普通文件不能 +copy
     let (b, c) =
         bot(|_, _, _| Ok(json!({ "result": { "nodeId": "n", "extension": "pdf", "x": 1 } })));
-    let r = b.drive_copy_verified("n", None, None).await;
+    let r = b.drive().copy_file_verified("n", None, None).await;
     assert_eq!(
         r.error_code.as_deref(),
         Some("ordinary_file_copy_unsupported")
@@ -1351,7 +1351,7 @@ async fn verified_writes_read_back() {
     let (b, c) = mk(true, None, |_, _, _| {
         Ok(json!({ "result": { "nodeId": "n", "extension": "adoc" } }))
     });
-    let r = b.drive_copy_verified("n", None, None).await;
+    let r = b.drive().copy_file_verified("n", None, None).await;
     assert!(r.dry_run);
     assert_eq!(only(&c).1, "get_document_info");
 }
@@ -1385,20 +1385,20 @@ async fn rename_publish_recycle_and_versions() {
             _ => json!({}),
         })
     });
-    let r = b.drive_rename_verified("n", "报告.pdf").await;
+    let r = b.drive().rename_file_verified("n", "报告.pdf").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         arg(&c, "doc", "rename_document"),
         json!({ "nodeId": "n", "newName": "报告" })
     );
     c.lock().unwrap().clear();
-    let r = b.drive_publish_set_verified("f", Some("READER")).await;
+    let r = b.drive().set_publish_verified("f", Some("READER")).await;
     assert!(r.ok);
     assert_eq!(
         arg(&c, "drive", "set_file_publish"),
         json!({ "fileId": "f", "published": true, "publishPermission": "READER" })
     );
-    let r = b.drive_publish_unset_verified("f").await;
+    let r = b.drive().unset_publish_verified("f").await;
     assert_eq!(
         r.error_code.as_deref(),
         Some("readback_mismatch"),
@@ -1406,7 +1406,7 @@ async fn rename_publish_recycle_and_versions() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .drive_recycle_list_strict(Some("s"), None, Some("c"))
+        .drive().list_recycle_bin_strict(Some("s"), None, Some("c"))
         .await;
     assert_eq!(
         only(&c).2,
@@ -1417,7 +1417,7 @@ async fn rename_publish_recycle_and_versions() {
         json!({ "recycleItemId": "r1", "originalName": "a.pdf", "deleteTime": 1 })
     );
     c.lock().unwrap().clear();
-    let r = b.drive_recycle_restore_verified("r1").await;
+    let r = b.drive().restore_from_recycle_bin_verified("r1").await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         arg(&c, "drive", "list_recycle_items"),
@@ -1429,18 +1429,18 @@ async fn rename_publish_recycle_and_versions() {
     );
     assert_eq!(r.data.unwrap()["nodeId"], "back");
     assert_eq!(
-        b.drive_recycle_restore_verified("zz")
+        b.drive().restore_from_recycle_bin_verified("zz")
             .await
             .error_code
             .as_deref(),
         Some("recycle_item_not_found")
     );
     c.lock().unwrap().clear();
-    let r = b.drive_star_list_strict(None, None, &["doc".into()]).await;
+    let r = b.drive().list_stars_strict(None, None, &["doc".into()]).await;
     assert_eq!(only(&c).2, json!({ "limit": 20, "contentTypes": ["doc"] }));
     assert_eq!(r.data.unwrap()["items"][0]["createTime"], 2);
     c.lock().unwrap().clear();
-    let r = b.drive_version_history("n", None, Some("c")).await;
+    let r = b.drive().list_versions("n", None, Some("c")).await;
     assert_eq!(
         only(&c),
         (
@@ -1451,15 +1451,15 @@ async fn rename_publish_recycle_and_versions() {
     );
     assert_eq!(r.data.unwrap()["count"], 2);
     c.lock().unwrap().clear();
-    let r = b.drive_version_get("n", 1).await;
+    let r = b.drive().get_version("n", 1).await;
     assert_eq!(only(&c).2, json!({ "nodeId": "n", "maxResults": 50 }));
     assert_eq!(r.data.unwrap()["version"]["version"], "1");
     assert_eq!(
-        b.drive_version_get("n", 7).await.error_code.as_deref(),
+        b.drive().get_version("n", 7).await.error_code.as_deref(),
         Some("version_not_found")
     );
     c.lock().unwrap().clear();
-    let r = b.drive_version_revert("n", 2).await;
+    let r = b.drive().revert_version("n", 2).await;
     assert!(r.ok);
     assert_eq!(
         arg(&c, "drive", "revert_file_version"),
@@ -1467,13 +1467,13 @@ async fn rename_publish_recycle_and_versions() {
     );
     assert_eq!(r.data.unwrap()["revertedTo"], 2);
     c.lock().unwrap().clear();
-    let r = b.drive_version_download("n", 2, "v.pdf").await;
+    let r = b.drive().download_version("n", 2, "v.pdf").await;
     assert!(!r.ok, "HTTP 不可达");
     assert_eq!(
         arg(&c, "drive", "download_file_version"),
         json!({ "nodeId": "n", "version": 2 })
     );
-    assert!(!b.drive_version_revert("n", 0).await.ok);
+    assert!(!b.drive().revert_version("n", 0).await.ok);
 }
 
 #[tokio::test]
@@ -1483,7 +1483,7 @@ async fn find_file_projects_four_fields() {
             json!({ "result": { "items": [{ "fileName": "合同.pdf", "extension": "pdf", "dentryId": "d1", "size": 12.0 }] } }),
         )
     });
-    let r = b.drive_find_file(" 合同 ").await;
+    let r = b.drive().find_file(" 合同 ").await;
     assert_eq!(
         only(&c),
         (
@@ -1521,7 +1521,7 @@ async fn status_compares_md5_and_paths() {
     std::fs::write(dir.join("m/local.txt"), b"x").unwrap();
     let (b, c) = mk(false, Some(dir.clone()), remote_tree);
     let r = b
-        .drive_status(DriveStatusOptions {
+        .drive().compare_folder(DriveStatusOptions {
             local_folder: "m".into(),
             remote_folder: "root".into(),
             space_id: Some("s".into()),
@@ -1542,7 +1542,7 @@ async fn status_compares_md5_and_paths() {
     assert_eq!(d["new_local"], json!([{ "rel_path": "local.txt" }]));
     assert_eq!(d["new_remote"], json!([{ "rel_path": "remote.txt" }]));
     assert!(
-        !b.drive_status(DriveStatusOptions {
+        !b.drive().compare_folder(DriveStatusOptions {
             local_folder: "..".into(),
             remote_folder: "root".into(),
             ..Default::default()
@@ -1563,7 +1563,7 @@ async fn pull_push_sync_plans_and_skips() {
     // dry_run 计划
     let (b, c) = mk(true, Some(dir.clone()), remote_tree);
     let r = b
-        .drive_pull(DriveMirrorOptions {
+        .drive().pull_folder(DriveMirrorOptions {
             local_folder: "m".into(),
             remote_folder: "root".into(),
             ..Default::default()
@@ -1577,7 +1577,7 @@ async fn pull_push_sync_plans_and_skips() {
     );
     assert!(all(&c).iter().all(|x| x.1 == "list_files"));
     let r = b
-        .drive_push(DriveMirrorOptions {
+        .drive().push_folder(DriveMirrorOptions {
             local_folder: "m".into(),
             remote_folder: "root".into(),
             if_exists: Some("overwrite".into()),
@@ -1588,7 +1588,7 @@ async fn pull_push_sync_plans_and_skips() {
     assert_eq!(d["plan"]["summary"]["planned_folders"], 1);
     assert_eq!(d["plan"]["summary"]["planned_uploads"], 3);
     let r = b
-        .drive_sync(DriveSyncOptions {
+        .drive().sync_folder(DriveSyncOptions {
             local_folder: "m".into(),
             remote_folder: "root".into(),
             on_conflict: Some("keep-both".into()),
@@ -1612,7 +1612,7 @@ async fn pull_push_sync_plans_and_skips() {
     // 执行：pull skip 已存在；push 先建目录，已存在文件 skip，新文件上传（HTTP 不可达 → failed）
     let (b, c) = mk(false, Some(dir.clone()), remote_tree);
     let r = b
-        .drive_pull(DriveMirrorOptions {
+        .drive().pull_folder(DriveMirrorOptions {
             local_folder: "m".into(),
             remote_folder: "root".into(),
             ..Default::default()
@@ -1625,7 +1625,7 @@ async fn pull_push_sync_plans_and_skips() {
     );
     c.lock().unwrap().clear();
     let r = b
-        .drive_push(DriveMirrorOptions {
+        .drive().push_folder(DriveMirrorOptions {
             local_folder: "m".into(),
             remote_folder: "root".into(),
             ..Default::default()
@@ -1645,7 +1645,7 @@ async fn pull_push_sync_plans_and_skips() {
     assert_eq!(d["summary"]["failed"], 1);
     // sync：ask 不支持；skip 冲突
     assert!(
-        !b.drive_sync(DriveSyncOptions {
+        !b.drive().sync_folder(DriveSyncOptions {
             local_folder: "m".into(),
             remote_folder: "root".into(),
             on_conflict: Some("ask".into()),
@@ -1655,7 +1655,7 @@ async fn pull_push_sync_plans_and_skips() {
         .ok
     );
     assert!(
-        !b.drive_pull(DriveMirrorOptions {
+        !b.drive().pull_folder(DriveMirrorOptions {
             local_folder: "m".into(),
             remote_folder: "root".into(),
             if_exists: Some("bad".into()),

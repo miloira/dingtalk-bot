@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 
 use super::common::*;
 use super::protocol::datasource_source_config;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{fail, verr};
 
@@ -15,7 +15,7 @@ pub struct DatasourceCreateOptions {
     /// 数据源类型，目前支持审批 `OA`（必填，原样透传）。
     pub datasource_type: String,
     /// 源配置 JSON 对象字符串（必填，校验为对象后按字符串原样下发）。
-    /// processCode / name / iconUrl / url 从 `aitable_datasource_list_sources` 结果原样透传；
+    /// processCode / name / iconUrl / url 从 `list_datasource_sources` 结果原样透传；
     /// dataType（time_range / start_time / recent_time）、recentDays、startDate、endDate、keepRemovedFields 由调用方设置。
     pub source_config: String,
     /// 是否开启自动同步，默认 false；始终下发。
@@ -64,13 +64,13 @@ fn auto_sync(v: &Option<String>) -> DtResult<Option<String>> {
     }
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 为指定 AI 表格创建数据源同步配置（创建数据源表并触发首次全量同步）
     /// （dws `aitable +datasource-create` / `aitable datasource create`）。
     ///
     /// 调用 `aitable/create_datasource {baseId, datasourceType, sourceConfig, auto, autoSyncSetting?}`；
     /// sourceConfig / autoSyncSetting 校验为 JSON 对象后按字符串下发。返回新建数据源表 ID 和同步任务 ID。
-    pub async fn aitable_datasource_create(&self, o: DatasourceCreateOptions) -> ApiResult {
+    pub async fn create_datasource(&self, o: DatasourceCreateOptions) -> ApiResult {
         let args = (|| {
             check_json_obj("source-config", &o.source_config)?;
             let mut a = json!({
@@ -101,7 +101,7 @@ impl DingTalkBot {
     /// `aitable/get_datasource_config` 读取当前 OA sourceConfig 原样提交（读取或校验失败时不更新，
     /// error_code=`datasource_config_unavailable`）。调用
     /// `aitable/update_datasource_config {baseId, tableId, sourceConfig, auto?, autoSyncSetting?}`。
-    pub async fn aitable_datasource_update(&self, o: DatasourceUpdateOptions) -> ApiResult {
+    pub async fn update_datasource(&self, o: DatasourceUpdateOptions) -> ApiResult {
         const T: &str = "update_datasource_config";
         let prep = (|| {
             let mut a = json!({ "baseId": o.base_id, "tableId": o.table_id });
@@ -170,7 +170,7 @@ impl DingTalkBot {
     ///
     /// `table_ids` 去空白、去空项后必须 1～5 个；调用 `aitable/run_datasource_sync {baseId, tableIds}`。
     /// 整体 success 时仍需逐项检查 `tasks[].status`（SYNC_RUNNING 视为稍后重试）。
-    pub async fn aitable_datasource_sync(&self, base_id: &str, table_ids: &[String]) -> ApiResult {
+    pub async fn sync_datasource(&self, base_id: &str, table_ids: &[String]) -> ApiResult {
         let ids = trim_non_empty(table_ids);
         let args = if ids.is_empty() || ids.len() > 5 {
             Err(verr(format!(
@@ -194,7 +194,7 @@ impl DingTalkBot {
     ///
     /// 调用 `aitable/get_datasource_sync_status {baseId, tableId, taskIds}`。仅 RUNNING 需要继续轮询；
     /// FINISHED / FAILED / NOT_FOUND 为终态；UNKNOWN 不可断言也不继续轮询。
-    pub async fn aitable_datasource_sync_status(
+    pub async fn get_datasource_sync_status(
         &self,
         base_id: &str,
         table_id: &str,
@@ -223,7 +223,7 @@ impl DingTalkBot {
     /// 获取数据源表的同步配置信息（dws `aitable +datasource-get-config` / `aitable datasource get-config`）。
     ///
     /// 调用 `aitable/get_datasource_config {baseId, tableId}`；仅适用于 sync=true 的 OA 数据源表。
-    pub async fn aitable_datasource_get_config(&self, base_id: &str, table_id: &str) -> ApiResult {
+    pub async fn get_datasource_config(&self, base_id: &str, table_id: &str) -> ApiResult {
         self.read(
             P_MAIN,
             "get_datasource_config",
@@ -236,7 +236,7 @@ impl DingTalkBot {
     ///
     /// 调用 `aitable/list_datasource_sources {baseId, datasourceType}`；每条 result 是下游原始 JSON 字符串
     /// （OA 场景含 approvals 数组）。
-    pub async fn aitable_datasource_list_sources(
+    pub async fn list_datasource_sources(
         &self,
         base_id: &str,
         datasource_type: &str,
@@ -253,7 +253,7 @@ impl DingTalkBot {
     ///
     /// `source_config` 校验为 JSON 对象后按字符串下发；调用
     /// `aitable/get_datasource_fields {baseId, datasourceType, sourceConfig}`。
-    pub async fn aitable_datasource_get_fields(
+    pub async fn get_datasource_fields(
         &self,
         base_id: &str,
         datasource_type: &str,

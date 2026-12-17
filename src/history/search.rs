@@ -54,7 +54,7 @@ pub struct SearchMessagesOptions {
     pub download: DownloadTo,
 }
 
-/// `at_me_messages` 选项（对应 `chat +at-me`）。
+/// `list_at_me_messages` 选项（对应 `chat +at-me`）。
 #[derive(Debug, Clone, Default)]
 pub struct AtMeOptions {
     /// 只看指定群（cid 或群名）
@@ -581,7 +581,7 @@ impl DingTalkBot {
     }
 
     /// 最近 @我 的消息（`chat/search_at_me_message`），默认 7 天，支持自动翻页与条数上限。
-    pub async fn at_me_messages(&self, o: AtMeOptions) -> ApiResult {
+    pub async fn list_at_me_messages(&self, o: AtMeOptions) -> ApiResult {
         match self.at_me_inner(o).await {
             Ok(r) => r,
             Err(e) => super::fail(e, "chat/search_at_me_message"),

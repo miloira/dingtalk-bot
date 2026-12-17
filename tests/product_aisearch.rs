@@ -58,7 +58,7 @@ async fn person_search_adds_evidence() {
             { "title": "张三", "meta": { "name": "张三", "nick": "三哥" }, "userId": "u1" },
             { "title": "李四" } ] }))
     });
-    let r = b.aisearch_person("张三", ["name, department"]).await;
+    let r = b.aisearch().search_people_atomic("张三", ["name, department"]).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(
         calls(&c),
@@ -80,9 +80,9 @@ async fn person_search_adds_evidence() {
         json!([{ "domain": "contact.userId", "value": "u1" }])
     );
     // 维度默认 all
-    b.aisearch_person("x", Vec::<String>::new()).await;
+    b.aisearch().search_people_atomic("x", Vec::<String>::new()).await;
     assert_eq!(calls(&c)[1].2["dimension"], json!(["all"]));
-    assert!(!b.aisearch_person("", ["all"]).await.ok);
+    assert!(!b.aisearch().search_people_atomic("", ["all"]).await.ok);
 }
 
 #[tokio::test]
@@ -96,7 +96,7 @@ async fn person_supervisor_relation() {
             Ok(json!({ "success": true, "result": [] }))
         }
     });
-    let r = b.aisearch_person("张三的上级", ["supervisor"]).await;
+    let r = b.aisearch().search_people_atomic("张三的上级", ["supervisor"]).await;
     let cs = calls(&c);
     assert_eq!(cs.len(), 2);
     assert_eq!(cs[1].2, json!({ "keyword": "张三", "dimension": ["name"] }));
@@ -117,7 +117,7 @@ async fn enterprise_search_args_and_compaction() {
             { "sourceType": "mail", "title": "e", "snippet": "无关" } ] }))
     });
     let r = b
-        .aisearch_enterprise(EnterpriseSearchOptions {
+        .aisearch().search_enterprise_atomic(EnterpriseSearchOptions {
             queries: vec!["发版".into()],
             types: vec!["im,doc".into(), "mail".into()],
             time_range: Some("未知时间".into()),
@@ -157,7 +157,7 @@ async fn enterprise_search_args_and_compaction() {
 async fn enterprise_defaults_and_null_queries() {
     let (b, c) = bot(|_, _, _| Ok(json!({ "success": true, "result": [] })));
     let r = b
-        .aisearch_enterprise(EnterpriseSearchOptions::default())
+        .aisearch().search_enterprise_atomic(EnterpriseSearchOptions::default())
         .await;
     assert_eq!(
         calls(&c)[0].2,
@@ -183,7 +183,7 @@ async fn enterprise_resolves_unique_exact_candidates() {
         _ => Ok(json!({ "success": true })),
     });
     let r = b
-        .aisearch_enterprise(EnterpriseSearchOptions {
+        .aisearch().search_enterprise_atomic(EnterpriseSearchOptions {
             queries: vec!["智能化方案".into()],
             types: vec!["document".into(), "todo".into(), "minute".into()],
             ..Default::default()
@@ -229,7 +229,7 @@ async fn enterprise_calendar_fallback_and_time_evidence() {
         _ => unreachable!(),
     });
     let r = b
-        .aisearch_enterprise(EnterpriseSearchOptions {
+        .aisearch().search_enterprise_atomic(EnterpriseSearchOptions {
             queries: vec!["周会".into()],
             types: vec!["all".into()],
             time_range: Some("今天".into()),
@@ -280,7 +280,7 @@ async fn behavior_resolves_messages() {
         _ => unreachable!("{p}/{t}"),
     });
     let r = b
-        .aisearch_behavior(BehaviorSearchOptions {
+        .aisearch().search_behaviors_atomic(BehaviorSearchOptions {
             queries: vec!["发版".into()],
             types: vec!["im".into()],
             behavior_type: Some("send".into()),
@@ -318,7 +318,7 @@ async fn behavior_resolves_messages() {
 #[tokio::test]
 async fn behavior_defaults() {
     let (b, c) = bot(|_, _, _| Ok(json!({ "success": true, "result": [] })));
-    b.aisearch_behavior(BehaviorSearchOptions::default()).await;
+    b.aisearch().search_behaviors_atomic(BehaviorSearchOptions::default()).await;
     assert_eq!(
         calls(&c),
         vec![(
@@ -335,7 +335,7 @@ async fn search_person_shortcut_strict() {
         Ok(json!({ "success": true, "result": [
             { "sourceType": " person ", "userId": " u1 ", "url": "", "name": "张三" } ] }))
     });
-    let r = b.aisearch_search_person("张三", ["name,duty"]).await;
+    let r = b.aisearch().search_people("张三", ["name,duty"]).await;
     assert_eq!(
         calls(&c),
         vec![(
@@ -349,20 +349,20 @@ async fn search_person_shortcut_strict() {
         json!({ "count": 1, "matches": [{ "sourceType": "person", "userId": "u1", "name": "张三" }] })
     );
     assert_eq!(
-        b.aisearch_search_person("x", ["all", "name"])
+        b.aisearch().search_people("x", ["all", "name"])
             .await
             .error_code
             .as_deref(),
         Some("conflicting_selector")
     );
     assert_eq!(
-        b.aisearch_search_person("x", ["foo"])
+        b.aisearch().search_people("x", ["foo"])
             .await
             .error_code
             .as_deref(),
         Some("invalid_selector")
     );
-    assert!(!b.aisearch_search_person(" ", ["all"]).await.ok);
+    assert!(!b.aisearch().search_people(" ", ["all"]).await.ok);
     assert_eq!(calls(&c).len(), 1);
 }
 
@@ -371,12 +371,12 @@ async fn search_person_shortcut_rejects_bad_items() {
     let (b, _) = bot(|_, _, _| {
         Ok(json!({ "success": true, "result": [{ "sourceType": "doc", "url": "x" }] }))
     });
-    let r = b.aisearch_search_person("x", Vec::<String>::new()).await;
+    let r = b.aisearch().search_people("x", Vec::<String>::new()).await;
     assert_eq!(r.error_code.as_deref(), Some("unexpected_item_source"));
     let (b, _) = bot(|_, _, _| {
         Ok(json!({ "success": true, "result": [{ "sourceType": "person", "name": "无 ID" }] }))
     });
-    let r = b.aisearch_search_person("x", Vec::<String>::new()).await;
+    let r = b.aisearch().search_people("x", Vec::<String>::new()).await;
     assert_eq!(r.error_code.as_deref(), Some("missing_item_identity"));
 }
 
@@ -384,14 +384,14 @@ async fn search_person_shortcut_rejects_bad_items() {
 async fn unavailable_shortcuts_validate_without_calling() {
     let (b, c) = bot(|_, _, _| Ok(json!({ "success": true })));
     let r = b
-        .aisearch_search_enterprise(EnterpriseSearchOptions {
+        .aisearch().search_enterprise(EnterpriseSearchOptions {
             queries: vec!["发布方案".into()],
             ..Default::default()
         })
         .await;
     assert_eq!(r.error_code.as_deref(), Some("capability_unavailable"));
     let r = b
-        .aisearch_search_enterprise(EnterpriseSearchOptions {
+        .aisearch().search_enterprise(EnterpriseSearchOptions {
             queries: vec!["x".into()],
             types: vec!["mail".into()],
             ..Default::default()
@@ -399,7 +399,7 @@ async fn unavailable_shortcuts_validate_without_calling() {
         .await;
     assert_eq!(r.error_code.as_deref(), Some("unsupported_search_type"));
     let r = b
-        .aisearch_search_behavior(BehaviorSearchOptions {
+        .aisearch().search_behaviors(BehaviorSearchOptions {
             types: vec!["mail".into()],
             chat_scope: Some("群".into()),
             ..Default::default()
@@ -407,7 +407,7 @@ async fn unavailable_shortcuts_validate_without_calling() {
         .await;
     assert_eq!(r.error_code.as_deref(), Some("invalid_chat_scope"));
     let r = b
-        .aisearch_search_behavior(BehaviorSearchOptions::default())
+        .aisearch().search_behaviors(BehaviorSearchOptions::default())
         .await;
     assert_eq!(r.error_code.as_deref(), Some("capability_unavailable"));
     assert!(calls(&c).is_empty());

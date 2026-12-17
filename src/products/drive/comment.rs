@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use serde_json::{json, Map, Value};
 
 use super::common::*;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 
 const SERVER: &str = "doc-comment";
@@ -424,7 +424,7 @@ fn node_space(node: &str, space: &Option<String>) -> DtResult<(String, Option<St
 
 use crate::products::common::utf16_len;
 
-impl DingTalkBot {
+impl crate::products::DriveApi<'_> {
     async fn comment_write(&self, label: &str, tool: &str, a: DtResult<Value>) -> ApiResult {
         let to = a
             .as_ref()
@@ -437,7 +437,7 @@ impl DingTalkBot {
 
     /// 旧评论体系列表（dws `drive comment list`，已废弃 → `doc-comment/list_file_comments`）。只读。
     /// 严格校验 fileId / total / hasMore / items；`all` 自动翻页最多 10 页（每页 200）。
-    pub async fn drive_comment_list(&self, o: DriveCommentListOptions) -> ApiResult {
+    pub async fn list_comments(&self, o: DriveCommentListOptions) -> ApiResult {
         const OP: &str = "doc-comment/list_file_comments";
         let r = async {
             let (node, space) = node_space(&o.node, &o.space_id)?;
@@ -519,7 +519,7 @@ impl DingTalkBot {
 
     /// 旧评论体系创建全文评论（dws `drive comment create`，已废弃 → `doc-comment/create_file_comment`）。
     /// `content` 去空白后非空，UTF-16 长度 ≤ 2099。返回 `{nodeId, commentId, ...}`。
-    pub async fn drive_comment_create(
+    pub async fn create_comment(
         &self,
         node: &str,
         space_id: Option<&str>,
@@ -581,7 +581,7 @@ impl DingTalkBot {
 
     /// 新体系全局评论列表（dws `drive comment list-v2` → `doc-comment/list_comments`，commentType=global）。只读。
     /// `limit` 1-50（默认 50）；`resolve_status`：resolved | unresolved。
-    pub async fn drive_comment_list_v2(
+    pub async fn list_comments_v2(
         &self,
         node: &str,
         limit: Option<i64>,
@@ -614,7 +614,7 @@ impl DingTalkBot {
     }
 
     /// 新体系创建全局评论（dws `drive comment create-v2` → `doc-comment/create_comment`）。
-    pub async fn drive_comment_create_v2(&self, node: &str, content: &str) -> ApiResult {
+    pub async fn create_comment_v2(&self, node: &str, content: &str) -> ApiResult {
         let a = (|| {
             let n = required(node, "node")?;
             if content.trim().is_empty() {
@@ -627,7 +627,7 @@ impl DingTalkBot {
     }
 
     /// 回复评论（dws `drive comment reply` → `doc-comment/reply_comment`，emoji=false）。
-    pub async fn drive_comment_reply(
+    pub async fn reply_comment(
         &self,
         node: &str,
         comment_key: &str,
@@ -646,7 +646,7 @@ impl DingTalkBot {
     }
 
     /// 修改评论内容（dws `drive comment update` → `doc-comment/update_comment`）。
-    pub async fn drive_comment_update(
+    pub async fn update_comment(
         &self,
         node: &str,
         comment_key: &str,
@@ -665,7 +665,7 @@ impl DingTalkBot {
     }
 
     /// 永久删除评论或回复（dws `drive comment delete` → `doc-comment/delete_comment`）。
-    pub async fn drive_comment_delete(&self, node: &str, comment_key: &str) -> ApiResult {
+    pub async fn delete_comment(&self, node: &str, comment_key: &str) -> ApiResult {
         let a = (|| {
             Ok(
                 json!({ "nodeId": required(node, "node")?, "commentKey": required(comment_key, "comment-key")? }),
@@ -677,7 +677,7 @@ impl DingTalkBot {
 
     /// 按 commentKey 批量查询全局评论（dws `drive comment batch-query` → `doc-comment/batch_query_comments`，
     /// 每项补 topicId=global，最多 100 条）。只读。
-    pub async fn drive_comment_batch_query(
+    pub async fn batch_get_comments(
         &self,
         node: &str,
         comment_keys: &[String],
@@ -710,7 +710,7 @@ impl DingTalkBot {
     }
 
     /// 标记评论已解决（dws `drive comment resolve` → `doc-comment/resolve_comment`）。
-    pub async fn drive_comment_resolve(&self, node: &str, comment_key: &str) -> ApiResult {
+    pub async fn resolve_comment(&self, node: &str, comment_key: &str) -> ApiResult {
         let a = (|| {
             Ok(
                 json!({ "nodeId": required(node, "node")?, "commentKey": required(comment_key, "comment-key")? }),
@@ -721,7 +721,7 @@ impl DingTalkBot {
     }
 
     /// 恢复为未解决（dws `drive comment restore` → `doc-comment/restore_comment`）。
-    pub async fn drive_comment_restore(&self, node: &str, comment_key: &str) -> ApiResult {
+    pub async fn restore_comment(&self, node: &str, comment_key: &str) -> ApiResult {
         let a = (|| {
             Ok(
                 json!({ "nodeId": required(node, "node")?, "commentKey": required(comment_key, "comment-key")? }),
@@ -733,7 +733,7 @@ impl DingTalkBot {
 
     /// 表情回复（dws `drive comment react-reply` → `doc-comment/reply_comment`，emoji=true）。
     /// `reaction` 必须是受支持的钉钉表情名称（如 憨笑、鼓掌、比心、赞），不是 Unicode Emoji。
-    pub async fn drive_comment_react_reply(
+    pub async fn react_comment(
         &self,
         node: &str,
         comment_key: &str,
@@ -756,7 +756,7 @@ impl DingTalkBot {
     /// 评论的直接子回复（dws `drive comment list-replies` → `doc-comment/list_replies`，topicId=global）。只读。
     /// `page_size` 1-50（默认 20）。返回 `{nodeId, scope: DIRECT, topicId, commentKey, replies, complete,
     /// scannedCount, stopReason, nextToken?}`。
-    pub async fn drive_comment_list_replies(
+    pub async fn list_comment_replies(
         &self,
         node: &str,
         comment_key: &str,

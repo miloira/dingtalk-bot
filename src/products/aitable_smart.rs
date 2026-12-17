@@ -11,7 +11,7 @@ use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::DtError;
 use crate::guards::StrList;
 
@@ -195,7 +195,7 @@ fn id_string(v: Option<&Value>) -> Option<String> {
     }
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// dws `ResolveBaseName`：`search_bases` 逐页读完（最多 50 页）后再选择。
     async fn ait_resolve_base(&self, name: &str, fuzzy: bool) -> Resolved {
         let q = name.trim();
@@ -253,7 +253,7 @@ impl DingTalkBot {
 
     /// 按名称解析唯一的 Base（dws `aitable +resolve-base`）。
     /// 返回 `{resolved: true, status, matchType: exact|fuzzy, baseId, name}`。只读。
-    pub async fn aitable_resolve_base(&self, name: &str, fuzzy: bool) -> ApiResult {
+    pub async fn resolve_base(&self, name: &str, fuzzy: bool) -> ApiResult {
         match self.ait_resolve_base(name, fuzzy).await {
             Ok((c, m)) => ok("search_bases", json!({ "resolved": true, "status": "resolved", "matchType": m, "baseId": c.id, "name": c.name })),
             Err(f) => fail("search_bases", *f),
@@ -262,7 +262,7 @@ impl DingTalkBot {
 
     /// 在某个 Base 里按名称解析唯一的数据表（dws `aitable +resolve-table`）。
     /// 返回 `{resolved: true, status, matchType, tableId, name, base}`。只读。
-    pub async fn aitable_resolve_table(&self, base_id: &str, name: &str, fuzzy: bool) -> ApiResult {
+    pub async fn resolve_table(&self, base_id: &str, name: &str, fuzzy: bool) -> ApiResult {
         match self.ait_resolve_table(base_id, name, fuzzy).await {
             Ok((c, m)) => ok(
                 "get_tables",
@@ -274,7 +274,7 @@ impl DingTalkBot {
 
     /// 列出 Base 里的全部数据表（dws `aitable +list-tables`），投影成 `{tables: [{tableId, tableName}]}`。
     /// 识别不出列表时原样返回服务端响应（与 dws 相同）。只读。
-    pub async fn aitable_list_tables(&self, base_id: &str) -> ApiResult {
+    pub async fn list_tables(&self, base_id: &str) -> ApiResult {
         let b = base_id.trim();
         if b.is_empty() {
             return ApiResult::invalid("base_id 不能为空");
@@ -300,7 +300,7 @@ impl DingTalkBot {
 
     /// 在指定数据表里按关键词全文查记录（dws `aitable +find-record`）；`query` 省略时返回前若干条。
     /// 原样返回 `query_records` 的响应。只读。
-    pub async fn aitable_find_record(&self, base_id: &str, table_id: &str, query: Option<&str>) -> ApiResult {
+    pub async fn find_record(&self, base_id: &str, table_id: &str, query: Option<&str>) -> ApiResult {
         if base_id.trim().is_empty() || table_id.trim().is_empty() {
             return ApiResult::invalid("base_id 和 table_id 不能为空");
         }
@@ -314,7 +314,7 @@ impl DingTalkBot {
     /// 批量获取记录分享链接（dws `aitable +record-share-links`）：去重后每 20 条一批调用
     /// `aitable-helper/get_record_share_url`，合并成 `{base, table, total, batches, items: [{recordId, shareUrl}], errors?}`。
     /// 某一批失败记在 `errors` 里，不影响其他批；有失败批次时 `ok=false`。只读。
-    pub async fn aitable_record_share_links(
+    pub async fn get_record_share_links(
         &self,
         base_id: &str,
         table_id: &str,

@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 
 use super::common::*;
 use super::transfer::{self, DriveUpload};
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::files;
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::parse_flex_millis;
@@ -465,7 +465,7 @@ fn depth_page(route: Route, v: &Value) -> (Vec<Value>, String, bool) {
 
 const DEPTH_MAX_ITEMS: usize = 2000;
 
-impl DingTalkBot {
+impl crate::products::DriveApi<'_> {
     async fn leaf_write(
         &self,
         label: &str,
@@ -486,7 +486,7 @@ impl DingTalkBot {
     /// 默认 `drive/list_files`；`workspace` → `doc/list_nodes`；`versions` → `drive/list_file_versions`；
     /// `depth>1` 或 `node_type/start/end` → 广度优先全量扫描（上限 2000 条），返回 `{items, maxDepth, truncated, errors}`；
     /// `latest` → 按修改时间取 Top-N（`{items}`）；`pattern` 为客户端名称过滤。只读。
-    pub async fn drive_list(&self, o: DriveListOptions) -> ApiResult {
+    pub async fn list_files(&self, o: DriveListOptions) -> ApiResult {
         let r = self.drive_list_inner(o).await;
         finish("drive/list_files", r)
     }
@@ -956,7 +956,7 @@ impl DingTalkBot {
 
     /// 钉盘空间列表（dws `drive list-spaces`，已废弃 → `drive/list_spaces`）。只读。
     /// `space_type`：orgSpace（默认）| mySpace。
-    pub async fn drive_list_spaces(
+    pub async fn list_spaces(
         &self,
         limit: Option<i64>,
         space_type: Option<&str>,
@@ -977,7 +977,7 @@ impl DingTalkBot {
 
     /// 文件元数据（dws `drive info` → `drive/get_file_info`）。钉钉在线文档自动补查 `doc/get_document_info`，
     /// 并把钉盘独有字段（dentryId / path / fileSize / extension / type）合并进去。只读。
-    pub async fn drive_info(&self, node: &str, space_id: Option<&str>) -> ApiResult {
+    pub async fn get_file_info(&self, node: &str, space_id: Option<&str>) -> ApiResult {
         const OP: &str = "drive/get_file_info";
         let r = async {
             let node = required(node, "node")?;
@@ -1045,9 +1045,9 @@ impl DingTalkBot {
     /// 下载钉盘文件到工作目录（dws `drive download`：`drive/download_file` → HTTP GET）。
     /// `version` > 0 时等价 `drive download-version`；`url_only` 只返回签名地址。
     /// 返回 `{success, nodeId, version, savedPath, sizeBytes}`。分片 / 并发 / 断点续传未移植（整文件下载）。
-    pub async fn drive_download(&self, o: DriveDownloadOptions) -> ApiResult {
+    pub async fn download_file(&self, o: DriveDownloadOptions) -> ApiResult {
         if o.version.is_some() {
-            return self.drive_download_version(o).await;
+            return self.download_version_atomic(o).await;
         }
         let mut a = json!({ "fileId": o.node });
         if let Some(s) = some(&o.space_id) {
@@ -1058,7 +1058,7 @@ impl DingTalkBot {
     }
 
     /// 下载文件历史版本（dws `drive download-version` → `drive/download_file_version`）。`version` 必须为正整数。
-    pub async fn drive_download_version(&self, o: DriveDownloadOptions) -> ApiResult {
+    pub async fn download_version_atomic(&self, o: DriveDownloadOptions) -> ApiResult {
         let v = o.version.unwrap_or(0);
         if v <= 0 {
             return Self::invalid_for(
@@ -1147,7 +1147,7 @@ impl DingTalkBot {
     }
 
     /// 创建钉盘文件夹（dws `drive mkdir` → `drive/create_folder`）。
-    pub async fn drive_mkdir(
+    pub async fn make_dir(
         &self,
         name: &str,
         space_id: Option<&str>,
@@ -1169,7 +1169,7 @@ impl DingTalkBot {
     }
 
     /// 获取上传凭证（dws `drive upload-info` → `drive/get_upload_info`）。只读（不写入钉盘）。
-    pub async fn drive_upload_info(
+    pub async fn get_upload_info(
         &self,
         file_name: &str,
         file_size: i64,
@@ -1204,7 +1204,7 @@ impl DingTalkBot {
     }
 
     /// 提交已上传的文件（dws `drive commit` → `drive/commit_upload`）。
-    pub async fn drive_commit(
+    pub async fn commit_upload(
         &self,
         file_name: &str,
         file_size: i64,
@@ -1237,7 +1237,7 @@ impl DingTalkBot {
     /// 上传本地文件（dws `drive upload`）：钉盘 `get_upload_info` → PUT → `commit_upload`；
     /// 传 `workspace` 时走文档空间 `get_file_upload_info` → PUT → `commit_uploaded_file`。返回 commit 响应。
     /// 本地文件限制在工作目录内；dry_run 只返回计划。
-    pub async fn drive_upload(&self, o: DriveUploadOptions) -> ApiResult {
+    pub async fn upload_file(&self, o: DriveUploadOptions) -> ApiResult {
         let ws = some(&o.workspace);
         let op = if ws.is_some() {
             "doc/commit_uploaded_file"
@@ -1335,7 +1335,7 @@ impl DingTalkBot {
 
     /// 搜索（dws `drive search`）。`target` 为 file / space 时只调 `drive/search_files`；
     /// 默认（all）聚合 `drive/search_files` + `doc/search_documents`，返回 `{drive_results, doc_results}`（聚合不支持续页）。只读。
-    pub async fn drive_search(&self, o: DriveSearchOptions) -> ApiResult {
+    pub async fn search_files(&self, o: DriveSearchOptions) -> ApiResult {
         const OP: &str = "drive/search_files";
         let r = async {
             let kw = required(&o.query, "query")?;
@@ -1405,7 +1405,7 @@ impl DingTalkBot {
     }
 
     /// 删除文件 / 文件夹到回收站（dws `drive delete` → `doc/delete_document`）。
-    pub async fn drive_delete(&self, node: &str) -> ApiResult {
+    pub async fn delete_file(&self, node: &str) -> ApiResult {
         let a = required(node, "node").map(|n| json!({ "nodeId": n }));
         self.leaf_write("driveDelete", "doc", "delete_document", a)
             .await
@@ -1413,7 +1413,7 @@ impl DingTalkBot {
 
     /// 复制文件 / 文档（dws `drive copy` → `doc/copy_document`）；返回 taskId 时自动轮询
     /// `drive/query_task`（type=copy），成功返回任务结果，PARTIAL_FAILED 时 `ok=false`。
-    pub async fn drive_copy(
+    pub async fn copy_file(
         &self,
         node: &str,
         folder: Option<&str>,
@@ -1432,7 +1432,7 @@ impl DingTalkBot {
     }
 
     /// 移动文件 / 文档（dws `drive move` → `doc/move_document`，异步任务自动轮询，type=move）。
-    pub async fn drive_move(
+    pub async fn move_file(
         &self,
         node: &str,
         folder: Option<&str>,
@@ -1498,7 +1498,7 @@ impl DingTalkBot {
 
     /// 重命名（dws `drive rename` → `doc/rename_document`）。执行前读 `drive/get_file_info`，
     /// 只去掉与当前扩展名完全匹配的一层后缀；dry_run 时不预读。
-    pub async fn drive_rename(&self, node: &str, name: &str) -> ApiResult {
+    pub async fn rename_file(&self, node: &str, name: &str) -> ApiResult {
         const OP: &str = "doc/rename_document";
         let (node, mut new_name) = match (required(node, "node"), required(name, "name")) {
             (Ok(n), Ok(m)) => (n, m),
@@ -1541,13 +1541,13 @@ impl DingTalkBot {
     }
 
     /// 节点统计（dws `drive stats` → `drive/get_node_stats`）。只读。
-    pub async fn drive_stats(&self, node: &str) -> ApiResult {
+    pub async fn get_stats(&self, node: &str) -> ApiResult {
         self.read("drive", "get_node_stats", json!({ "nodeId": node }))
             .await
     }
 
     /// 存储配额（dws `drive quota` → `drive/get_storage_quota`）。`app` 与 `space` 互斥。只读。
-    pub async fn drive_quota(&self, app: Option<&str>, space: Option<&str>) -> ApiResult {
+    pub async fn get_quota(&self, app: Option<&str>, space: Option<&str>) -> ApiResult {
         let (app, space) = (
             app.filter(|s| !s.is_empty()),
             space.filter(|s| !s.is_empty()),
@@ -1568,7 +1568,7 @@ impl DingTalkBot {
 
     /// 各应用存储用量（dws `drive quota apps` → `drive/list_storage_apps`）。只读。
     /// `order_by`：used-quota / standard-used-quota / exclusive-used-quota；`order`：asc / desc。
-    pub async fn drive_quota_apps(
+    pub async fn list_app_quotas(
         &self,
         limit: Option<i64>,
         cursor: Option<&str>,
@@ -1612,7 +1612,7 @@ impl DingTalkBot {
     }
 
     /// 查询异步任务（dws `drive task get` → `drive/query_task`）。`task_type`：export | import | copy | move。只读。
-    pub async fn drive_task_get(&self, task_type: &str, id: &str) -> ApiResult {
+    pub async fn get_task(&self, task_type: &str, id: &str) -> ApiResult {
         const OP: &str = "drive/query_task";
         let r = async {
             let ty = required(task_type, "type")?;
@@ -1633,7 +1633,7 @@ impl DingTalkBot {
     /// 导出通用文档（dws `drive export`：`doc/submit_export_job` → 轮询 `drive/query_task` → 可选下载）。
     /// 未指定格式时按 `doc/get_document_info` 的扩展名推断（adoc→docx，axls→xlsx，appt→pptx，其余 docx）。
     /// `output` 为工作目录内路径；已存在目录时按导出文件名落盘。
-    pub async fn drive_export(&self, o: DriveExportOptions) -> ApiResult {
+    pub async fn export_file(&self, o: DriveExportOptions) -> ApiResult {
         const OP: &str = "doc/submit_export_job";
         let node = match required(&o.node, "node") {
             Ok(n) => n,
@@ -1744,12 +1744,12 @@ impl DingTalkBot {
     }
 
     /// 查询导出任务（dws `drive export get` → `drive/query_task` type=export）。只读。
-    pub async fn drive_export_get(&self, task_id: &str) -> ApiResult {
-        self.drive_task_get("export", task_id).await
+    pub async fn get_export(&self, task_id: &str) -> ApiResult {
+        self.get_task("export", task_id).await
     }
 
     /// 创建快捷方式（dws `drive shortcut` → `drive/create_shortcut`）。
-    pub async fn drive_shortcut(
+    pub async fn create_shortcut_atomic(
         &self,
         node: &str,
         folder: Option<&str>,
@@ -1803,7 +1803,7 @@ impl DingTalkBot {
     }
 
     /// 添加协作者（dws `drive permission add` → `doc/add_permission`）。旧格式 `users` + `role`，新格式 `members`。
-    pub async fn drive_permission_add(&self, o: DrivePermissionOptions) -> ApiResult {
+    pub async fn add_permission(&self, o: DrivePermissionOptions) -> ApiResult {
         self.leaf_write(
             "drivePermissionAdd",
             "doc",
@@ -1814,7 +1814,7 @@ impl DingTalkBot {
     }
 
     /// 修改协作者角色（dws `drive permission update` → `doc/update_permission`）。
-    pub async fn drive_permission_update(&self, o: DrivePermissionOptions) -> ApiResult {
+    pub async fn update_permission(&self, o: DrivePermissionOptions) -> ApiResult {
         self.leaf_write(
             "drivePermissionUpdate",
             "doc",
@@ -1825,7 +1825,7 @@ impl DingTalkBot {
     }
 
     /// 移除协作者（dws `drive permission remove` → `doc/remove_permission`；`members` 只需 type / id）。
-    pub async fn drive_permission_remove(&self, o: DrivePermissionOptions) -> ApiResult {
+    pub async fn remove_permission(&self, o: DrivePermissionOptions) -> ApiResult {
         self.leaf_write(
             "drivePermissionRemove",
             "doc",
@@ -1836,7 +1836,7 @@ impl DingTalkBot {
     }
 
     /// 协作者列表（dws `drive permission list` → `doc/list_permission`）。`limit` 1-50，`filter_role` 逗号分隔。只读。
-    pub async fn drive_permission_list(
+    pub async fn list_permissions(
         &self,
         node: &str,
         limit: Option<i64>,
@@ -1867,7 +1867,7 @@ impl DingTalkBot {
     }
 
     /// 分享设置（dws `drive permission get-setting` → `drive/get_permission_setting`）。只读。
-    pub async fn drive_permission_get_setting(&self, node: &str) -> ApiResult {
+    pub async fn get_permission_setting(&self, node: &str) -> ApiResult {
         self.read("drive", "get_permission_setting", json!({ "nodeId": node }))
             .await
     }
@@ -1875,7 +1875,7 @@ impl DingTalkBot {
     /// 设置分享范围（dws `drive permission set-share-scope` → `drive/set_share_scope`）。
     /// 档位决定适用参数：PRIVATE 无其他参数；ORGANIZATION 用 role / partner / can_search / can_recommend；
     /// PUBLIC 用 role / password / expire_days。dry_run 预览里密码打码。
-    pub async fn drive_permission_set_share_scope(&self, o: DriveShareScopeOptions) -> ApiResult {
+    pub async fn set_share_scope(&self, o: DriveShareScopeOptions) -> ApiResult {
         let a = (|| {
             let node = required(&o.node, "node")?;
             let vis = o.visibility.trim();
@@ -1986,7 +1986,7 @@ impl DingTalkBot {
 
     /// 转交所有者（dws `drive permission transfer-owner` → `doc/transfer_owner`）。`node` 与 `workspace` 二选一。
     /// `reserve_role`：MANAGER / EDITOR / DOWNLOADER / READER / NONE。
-    pub async fn drive_permission_transfer_owner(
+    pub async fn transfer_owner(
         &self,
         node: Option<&str>,
         workspace: Option<&str>,
@@ -2024,7 +2024,7 @@ impl DingTalkBot {
     }
 
     /// 权限申请信息（dws `drive permission apply-info` → `drive/query_permission_apply_info`）。只读。
-    pub async fn drive_permission_apply_info(&self, node: &str) -> ApiResult {
+    pub async fn get_permission_apply_info(&self, node: &str) -> ApiResult {
         self.read(
             "drive",
             "query_permission_apply_info",
@@ -2035,7 +2035,7 @@ impl DingTalkBot {
 
     /// 申请权限（dws `drive permission apply` → `drive/apply_permission`）。
     /// `role`：EDITOR / DOWNLOADER / READER；`users` 为审批人；`notify_mode`：DEFAULT / MSG_ACCOUNT / SINGLE_CHAT。
-    pub async fn drive_permission_apply(
+    pub async fn apply_permission(
         &self,
         node: &str,
         role_id: &str,
@@ -2061,7 +2061,7 @@ impl DingTalkBot {
     }
 
     /// 回收站列表（dws `drive recycle list` → `drive/list_recycle_items`）。只读。
-    pub async fn drive_recycle_list(
+    pub async fn list_recycle_bin(
         &self,
         space_id: Option<&str>,
         limit: Option<i64>,
@@ -2082,14 +2082,14 @@ impl DingTalkBot {
     }
 
     /// 恢复回收项（dws `drive recycle restore` → `drive/restore_recycle_item`）。
-    pub async fn drive_recycle_restore(&self, id: &str) -> ApiResult {
+    pub async fn restore_from_recycle_bin(&self, id: &str) -> ApiResult {
         let a = required(id, "id").map(|i| json!({ "recycleItemId": i }));
         self.leaf_write("driveRecycleRestore", "drive", "restore_recycle_item", a)
             .await
     }
 
     /// 在文档空间建文件夹（dws `drive folder create`，已废弃 → `doc/create_folder`）。
-    pub async fn drive_folder_create(
+    pub async fn create_folder_atomic(
         &self,
         name: &str,
         folder: Option<&str>,
@@ -2111,7 +2111,7 @@ impl DingTalkBot {
 
     /// 设置互联网公开（dws `drive publish set` → `drive/set_file_publish` published=true）。
     /// `password`：Some("") 清除，Some(非空) 设置；`expire_days`：0=永久。
-    pub async fn drive_publish_set(
+    pub async fn set_publish(
         &self,
         node: &str,
         permission: Option<&str>,
@@ -2150,7 +2150,7 @@ impl DingTalkBot {
     }
 
     /// 关闭互联网公开（dws `drive publish unset` → `drive/set_file_publish` published=false）。
-    pub async fn drive_publish_unset(&self, node: &str) -> ApiResult {
+    pub async fn unset_publish(&self, node: &str) -> ApiResult {
         self.leaf_write(
             "drivePublishUnset",
             "drive",
@@ -2161,7 +2161,7 @@ impl DingTalkBot {
     }
 
     /// 互联网公开状态（dws `drive publish get` → `drive/get_file_publish_status`）。只读。
-    pub async fn drive_publish_get(&self, node: &str) -> ApiResult {
+    pub async fn get_publish(&self, node: &str) -> ApiResult {
         match required(node, "node") {
             Ok(n) => {
                 self.read("drive", "get_file_publish_status", json!({ "fileId": n }))
@@ -2172,7 +2172,7 @@ impl DingTalkBot {
     }
 
     /// 最近文档（dws `drive recent` → `doc/get_recent_list`）。只读。
-    pub async fn drive_recent(&self, o: DriveRecentOptions) -> ApiResult {
+    pub async fn list_recent(&self, o: DriveRecentOptions) -> ApiResult {
         let mut a = Map::new();
         if !o.file_types.is_empty() {
             a.insert("fileTypes".into(), json!(o.file_types));
@@ -2196,21 +2196,21 @@ impl DingTalkBot {
     }
 
     /// 收藏（dws `drive star add` → `drive/mark_star`）。
-    pub async fn drive_star_add(&self, node: &str) -> ApiResult {
+    pub async fn add_star(&self, node: &str) -> ApiResult {
         let a = required(node, "node").map(|n| json!({ "nodeId": n }));
         self.leaf_write("driveStarAdd", "drive", "mark_star", a)
             .await
     }
 
     /// 取消收藏（dws `drive star remove` → `drive/unmark_star`）。
-    pub async fn drive_star_remove(&self, node: &str) -> ApiResult {
+    pub async fn remove_star(&self, node: &str) -> ApiResult {
         let a = required(node, "node").map(|n| json!({ "nodeId": n }));
         self.leaf_write("driveStarRemove", "drive", "unmark_star", a)
             .await
     }
 
     /// 收藏列表（dws `drive star list` → `drive/get_star_list`）。只读。
-    pub async fn drive_star_list(&self, o: DriveStarListOptions) -> ApiResult {
+    pub async fn list_stars(&self, o: DriveStarListOptions) -> ApiResult {
         let mut a = Map::new();
         if let Some(l) = o.limit.filter(|l| *l > 0) {
             a.insert("limit".into(), json!(l));
@@ -2234,13 +2234,13 @@ impl DingTalkBot {
     }
 
     /// 封面（dws `drive cover` → `drive/get_cover`）。只读。
-    pub async fn drive_cover(&self, node: &str) -> ApiResult {
+    pub async fn get_cover(&self, node: &str) -> ApiResult {
         self.read("drive", "get_cover", json!({ "nodeId": node }))
             .await
     }
 
     /// 回滚到历史版本（dws `drive revert` → `drive/revert_file_version`）。`version` 必须为正整数。
-    pub async fn drive_revert(&self, node: &str, version: i64) -> ApiResult {
+    pub async fn revert_version_atomic(&self, node: &str, version: i64) -> ApiResult {
         let a = (|| {
             let n = required(node, "node")?;
             if version <= 0 {

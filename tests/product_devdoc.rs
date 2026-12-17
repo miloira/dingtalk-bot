@@ -51,7 +51,7 @@ async fn search_projects_documents_and_pagination() {
         } }))
     });
     let r = b
-        .devdoc_search(DevdocSearchOptions {
+        .devdoc().search_docs(DevdocSearchOptions {
             query: " OAuth2 ".into(),
             page: None,
             size: Some(2),
@@ -89,7 +89,7 @@ async fn search_validates_input_and_fails_closed() {
         ("x", None, Some(51)),
     ] {
         let r = b
-            .devdoc_search(DevdocSearchOptions {
+            .devdoc().search_docs(DevdocSearchOptions {
                 query: q.into(),
                 page: p,
                 size: s,
@@ -99,7 +99,7 @@ async fn search_validates_input_and_fails_closed() {
     }
     assert!(c.lock().unwrap().is_empty());
     let r = b
-        .devdoc_search(DevdocSearchOptions {
+        .devdoc().search_docs(DevdocSearchOptions {
             query: "x".into(),
             ..Default::default()
         })

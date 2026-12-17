@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 
 use super::common::*;
 use super::protocol::*;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::DtError;
 use crate::products::oa::common::{done, fail, verr};
 
@@ -94,11 +94,11 @@ fn share_type_ok(v: &Option<String>) -> Result<(), DtError> {
     }
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 获取 dashboard config 的结构示例（dws `aitable +dashboard-config-example` / `aitable dashboard config-example`）。
     ///
     /// 调用 `aitable/get_dashboard_config_example`（参数 `{}`），原样返回响应。
-    pub async fn aitable_dashboard_config_example(&self) -> ApiResult {
+    pub async fn get_dashboard_config_example(&self) -> ApiResult {
         self.read(P_MAIN, "get_dashboard_config_example", json!({}))
             .await
     }
@@ -107,7 +107,7 @@ impl DingTalkBot {
     ///
     /// 调用 `aitable/get_dashboard {baseId, dashboardId}`，原样返回 MCP 响应
     /// （保留 `data.meta.schemaVersion` 的原始 JSON 类型与 `schemaVersionTypeVerified`、charts 摘要）。
-    pub async fn aitable_dashboard_get(&self, base_id: &str, dashboard_id: &str) -> ApiResult {
+    pub async fn get_dashboard(&self, base_id: &str, dashboard_id: &str) -> ApiResult {
         self.read(
             P_MAIN,
             "get_dashboard",
@@ -121,7 +121,7 @@ impl DingTalkBot {
     /// `config` 解析为 JSON 对象，`name` 提供时写入 `config.name`；两者都没有时报错。
     /// 拒绝 schemaVersion / isAppMode 等只读字段（原子命令的校验）。调用 `aitable/update_dashboard
     /// {baseId, dashboardId, config}`。
-    pub async fn aitable_dashboard_update(&self, o: DashboardUpdateOptions) -> ApiResult {
+    pub async fn update_dashboard(&self, o: DashboardUpdateOptions) -> ApiResult {
         let args = (|| {
             let mut cfg = match &o.config {
                 Some(c) => parse_obj("config", c)?,
@@ -149,7 +149,7 @@ impl DingTalkBot {
     /// 删除仪表盘（级联删除其 chart，不可逆）（dws `aitable +dashboard-delete` / `aitable dashboard delete`）。
     ///
     /// 调用 `aitable/delete_dashboard {baseId, dashboardId, confirm:true, reason?}`。
-    pub async fn aitable_dashboard_delete(
+    pub async fn delete_dashboard(
         &self,
         base_id: &str,
         dashboard_id: &str,
@@ -173,7 +173,7 @@ impl DingTalkBot {
     ///
     /// 仅在用户明确要求统一按行重排时使用：会改变图表位置、宽高及叠放关系。
     /// 调用 `aitable-helper/align_dashboard {baseId, dashboardId, isAppMode?, expectedLayoutFingerprint?}`。
-    pub async fn aitable_dashboard_arrange(&self, o: DashboardArrangeOptions) -> ApiResult {
+    pub async fn arrange_dashboard(&self, o: DashboardArrangeOptions) -> ApiResult {
         let mut args = json!({ "baseId": o.base_id, "dashboardId": o.dashboard_id });
         if let Some(v) = o.is_app_mode {
             args["isAppMode"] = json!(v);
@@ -194,7 +194,7 @@ impl DingTalkBot {
     /// 查询仪表盘分享配置（dws `aitable +dashboard-share-get` / `aitable dashboard share get`）。
     ///
     /// 调用 `aitable/get_dashboard_share {baseId, dashboardId}`。
-    pub async fn aitable_dashboard_share_get(
+    pub async fn get_dashboard_share(
         &self,
         base_id: &str,
         dashboard_id: &str,
@@ -211,7 +211,7 @@ impl DingTalkBot {
     ///
     /// 调用 `aitable/update_dashboard_share {baseId, dashboardId, enabled, shareType?, allowBackToDoc?}`；
     /// `share_type` 只能是 PUBLIC / ORG。
-    pub async fn aitable_dashboard_share_update(
+    pub async fn update_dashboard_share(
         &self,
         o: DashboardShareUpdateOptions,
     ) -> ApiResult {
@@ -240,7 +240,7 @@ impl DingTalkBot {
     ///
     /// 调用 `aitable/get_base {baseId}`；要求返回的 baseId 与请求一致、`dashboards` 是数组且每项有唯一
     /// dashboardId。返回 `{baseId, count, dashboards}`。
-    pub async fn aitable_dashboard_list(&self, base_id: &str) -> ApiResult {
+    pub async fn list_dashboards(&self, base_id: &str) -> ApiResult {
         const T: &str = "get_base";
         let r = self.read(P_MAIN, T, json!({ "baseId": base_id })).await;
         if !r.ok {
@@ -283,7 +283,7 @@ impl DingTalkBot {
     /// 返回 `{baseId, dashboardId, totalColumns, geometryVerified, pageReadableVerified:false, issues,
     /// excludedChildItems, sizeIssues, sizeCheckedChartIds, designVerified?, designIssues?,
     /// regionCoverageVerified?, regions?}`。不修改布局。
-    pub async fn aitable_dashboard_diagnose(&self, o: DashboardDiagnoseOptions) -> ApiResult {
+    pub async fn diagnose_dashboard(&self, o: DashboardDiagnoseOptions) -> ApiResult {
         const T: &str = "get_dashboard";
         let (b, d) = (o.base_id.as_str(), o.dashboard_id.as_str());
         let r = self
@@ -397,7 +397,7 @@ impl DingTalkBot {
     /// 调用 `aitable-helper/preview_dashboard_layout {baseId, dashboardId, isAppMode}`；要求返回目标一致、
     /// `preview=true`、非空 `layoutFingerprint`，并含对象数组 `beforeLayout` 与 `layout`。返回响应 data。
     /// 只读，不写入；预览不能证明页面可读或原子 CAS。
-    pub async fn aitable_dashboard_preview(
+    pub async fn preview_dashboard(
         &self,
         base_id: &str,
         dashboard_id: &str,
@@ -442,7 +442,7 @@ impl DingTalkBot {
     /// `aitable/create_dashboard {baseId, config}`，取回执中的 dashboardId 后 `get_dashboard` 读回，核对 ID、
     /// 名称（dashboardName / name）以及 config 其它声明键。返回 `aitable.composite.v1` 回执；
     /// dry_run 时只返回计划。
-    pub async fn aitable_dashboard_create(&self, o: DashboardCreateOptions) -> ApiResult {
+    pub async fn create_dashboard(&self, o: DashboardCreateOptions) -> ApiResult {
         const T: &str = "create_dashboard";
         let mut cfg = match &o.config {
             Some(c) => match parse_obj("config", c) {
@@ -524,7 +524,7 @@ impl DingTalkBot {
     ///
     /// `config` 非空时解析为对象，`name` 非空时写入 `config.name`；两者都为空时报错；拒绝只读 metadata。
     /// 调用 `aitable/create_dashboard {baseId, config}`，原样返回回执。
-    pub async fn aitable_dashboard_create_raw(&self, o: DashboardCreateRawOptions) -> ApiResult {
+    pub async fn create_dashboard_raw(&self, o: DashboardCreateRawOptions) -> ApiResult {
         let args = (|| {
             let mut cfg = match o.config.as_deref().filter(|c| !c.is_empty()) {
                 Some(c) => parse_obj_strict("config", c, false)?,

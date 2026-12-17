@@ -21,7 +21,7 @@ const SERVICE_PAGE: usize = 20;
 /// dws `recordQueryMaxConsecutiveEmptyPages`。
 const MAX_EMPTY_PAGES: usize = 3;
 
-/// `aitable_form_submit_verified` 的参数（dws `aitable +form-submit`）。
+/// `submit_form_verified` 的参数（dws `aitable +form-submit`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFormSubmitOptions {
     /// Base ID（必填）
@@ -34,7 +34,7 @@ pub struct AitableFormSubmitOptions {
     pub value: Value,
 }
 
-/// `aitable_form_questions_create` 的参数（dws `aitable form questions create`，入参与 `field create` 一致）。
+/// `create_form_questions` 的参数（dws `aitable form questions create`，入参与 `field create` 一致）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableFormQuestionsCreateOptions {
     /// Base ID（必填）
@@ -382,7 +382,7 @@ fn need(v: &str, flag: &str) -> DtResult<String> {
     }
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 提交已分享表单并按返回 rowId 精确读回核对写入值（dws `aitable +form-submit`）。
     ///
     /// 流程：`aitable-helper/list_form_views` 确认 viewId 唯一存在 → `aitable/submit_form`
@@ -391,7 +391,7 @@ impl DingTalkBot {
     /// 结果为 `aitable.composite.v1`：成功时 `result = {recordId, record}`、`verification.status=verified`；
     /// 提交后任何一步失败都返回 `ok=false`、`error_code=aitable_composite_unknown`，`data` 保留回执
     /// （含 `knownSideEffects` 里的 recordId）——记录可能已写入，不要重复提交。dry_run 时返回 `status=planned` 的计划。
-    pub async fn aitable_form_submit_verified(&self, o: AitableFormSubmitOptions) -> ApiResult {
+    pub async fn submit_form_verified(&self, o: AitableFormSubmitOptions) -> ApiResult {
         const TOOL: &str = "submit_form";
         let prepared = (|| {
             let base = need(&o.base_id, "base-id")?;
@@ -484,12 +484,12 @@ impl DingTalkBot {
     ///
     /// 入参与 `field create` 一致：`fields` 批量（单次最多 15 个，允许部分成功），或 `name` + `field_type` 单题
     /// （可带 `config` / `ai_config`）。题目设为必填需创建后再用表单字段更新单独设置。
-    /// 实际调用与 [`Self::aitable_field_create_atomic`] 相同（`aitable/create_fields`，不等待读回）。
-    pub async fn aitable_form_questions_create(
+    /// 实际调用与 [`Self::create_field_atomic`] 相同（`aitable/create_fields`，不等待读回）。
+    pub async fn create_form_questions(
         &self,
         o: AitableFormQuestionsCreateOptions,
     ) -> ApiResult {
-        self.aitable_field_create_atomic(AitableFieldCreateAtomicOptions {
+        self.create_field_atomic(AitableFieldCreateAtomicOptions {
             base_id: o.base_id,
             table_id: o.table_id,
             fields: o.fields,
@@ -504,15 +504,15 @@ impl DingTalkBot {
 
     /// 从表单删除题目，即删除表字段，不可逆（dws `aitable form questions delete`，等价于 `aitable field delete`）。
     ///
-    /// 一次删除一个字段；只想在表单里隐藏题目用 `aitable_form_field_hide` / `aitable_form_questions_remove`。
-    /// 实际调用与 [`Self::aitable_field_delete`] 相同（`aitable/delete_field`）。
-    pub async fn aitable_form_questions_delete(
+    /// 一次删除一个字段；只想在表单里隐藏题目用 `hide_form_field` / `remove_form_questions`。
+    /// 实际调用与 [`Self::delete_field`] 相同（`aitable/delete_field`）。
+    pub async fn delete_form_questions(
         &self,
         base_id: &str,
         table_id: &str,
         field_id: &str,
     ) -> ApiResult {
-        self.aitable_field_delete(base_id, table_id, field_id).await
+        self.delete_field(base_id, table_id, field_id).await
     }
 }
 

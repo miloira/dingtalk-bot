@@ -7,7 +7,7 @@
 //! （按快捷命令的严格校验实现）；语义不同的（如 `update title` 与 `+update`）各自一个方法。
 //! 每个方法注释第一行标了对应的 dws 命令。
 //!
-//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 //! 快捷命令在 dry_run 下与 dws `--dry-run` 一样只返回执行计划（`data.executed=false`），不访问远端。
 //! 本地文件（上传的音视频、下载 / 导出目标）都限制在 [`BotOptions::cwd`](crate::bot::BotOptions::cwd) 内。
 
@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{files, DtError, DtResult, ErrorKind};
 use crate::products::oa::common::parse_flex_millis;
 use data::{bad, result_obj, task_uuid, Page};
@@ -975,7 +975,7 @@ struct UploadArgs<'a> {
 /* 方法                                                                */
 /* ------------------------------------------------------------------ */
 
-impl DingTalkBot {
+impl crate::products::MinutesApi<'_> {
     /* ---------------- 内部 ---------------- */
 
     async fn mrd(&self, tool: &str, args: Value) -> DtResult<Value> {
@@ -1776,12 +1776,12 @@ impl DingTalkBot {
     /// `belongingConditionId=created`；校验分页完整性并投影为 taskUuid / title / creator / startTime /
     /// endTime / url / status；`page_all` 时自动翻页（上限 `page_limit`）。读到一部分后失败时 `ok=false`，
     /// `data` 保留已读结果与 nextToken。
-    pub async fn minutes_list_mine(&self, opts: MinutesListOptions) -> ApiResult {
+    pub async fn list_my_minutes(&self, opts: MinutesListOptions) -> ApiResult {
         self.list_scope("mine", "created", &opts).await
     }
 
     /// 查询他人共享给我的听记（dws `minutes list shared` / `minutes +list-shared`）。
-    pub async fn minutes_list_shared(&self, opts: MinutesListOptions) -> ApiResult {
+    pub async fn list_shared_minutes(&self, opts: MinutesListOptions) -> ApiResult {
         self.list_scope("shared", "shared", &opts).await
     }
 
@@ -1789,12 +1789,12 @@ impl DingTalkBot {
     ///
     /// 不带 `page_all` 时是 `belongingConditionId=noLimit` 的一页预览（`complete` 总是 false）；
     /// 带 `page_all` 时分别追完 mine / shared、按 taskUuid 去重，两个范围都耗尽后才 `complete=true`。
-    pub async fn minutes_list_all(&self, opts: MinutesListOptions) -> ApiResult {
+    pub async fn list_all_minutes(&self, opts: MinutesListOptions) -> ApiResult {
         self.list_scope("all", "noLimit", &opts).await
     }
 
     /// 按范围、标题关键词和时间搜索听记（dws `minutes +search`）。
-    pub async fn minutes_search(&self, o: MinutesSearchOptions) -> ApiResult {
+    pub async fn search_minutes(&self, o: MinutesSearchOptions) -> ApiResult {
         let tool = "+search";
         let query = o.query.clone().unwrap_or_default();
         if some_str(&o.query).is_none()
@@ -1883,34 +1883,34 @@ impl DingTalkBot {
     /* ================================================================ */
 
     /// 听记基础信息（dws `minutes get info`）：创建人、起止时间、标题、访问链接。
-    pub async fn minutes_get_info(&self, id: &str) -> ApiResult {
+    pub async fn get_info(&self, id: &str) -> ApiResult {
         self.read_task("get_minutes_basic_info", id).await
     }
 
     /// 听记 AI 摘要（dws `minutes get summary`），Markdown。
-    pub async fn minutes_get_summary(&self, id: &str) -> ApiResult {
+    pub async fn get_summary(&self, id: &str) -> ApiResult {
         self.read_task("get_minutes_ai_summary", id).await
     }
 
     /// 听记关键字列表（dws `minutes get keywords`）。
-    pub async fn minutes_get_keywords(&self, id: &str) -> ApiResult {
+    pub async fn get_keywords(&self, id: &str) -> ApiResult {
         self.read_task("get_minutes_keywords", id).await
     }
 
     /// 听记中提取的待办事项（dws `minutes get todos`）。
-    pub async fn minutes_get_todos(&self, id: &str) -> ApiResult {
+    pub async fn get_todos(&self, id: &str) -> ApiResult {
         self.read_task("list_minutes_todos", id).await
     }
 
     /// 听记音频 / 视频地址（dws `minutes get audio`）：需要读权限；已删除、无痕、临存过期时不返回。
-    pub async fn minutes_get_audio(&self, id: &str) -> ApiResult {
+    pub async fn get_audio(&self, id: &str) -> ApiResult {
         self.read_task("query_minutes_audio_url", id).await
     }
 
     /// 听记语音转写原文的一页（dws `minutes get transcription`）。
     ///
     /// `direction`：`"0"` 正序（默认）/ `"1"` 倒序；`cursor` 为上一页的 nextToken。
-    pub async fn minutes_get_transcription(
+    pub async fn get_transcription(
         &self,
         id: &str,
         direction: Option<&str>,
@@ -1929,7 +1929,7 @@ impl DingTalkBot {
     }
 
     /// 批量查询听记详情（dws `minutes get batch`）：标题、时长、参与人、创建时间、状态。
-    pub async fn minutes_get_batch(&self, ids: &[String]) -> ApiResult {
+    pub async fn batch_get_minutes(&self, ids: &[String]) -> ApiResult {
         let tool = "batch_get_minutes_details";
         let ids = csv_list(ids);
         if ids.is_empty() {
@@ -1943,7 +1943,7 @@ impl DingTalkBot {
     ///
     /// 单个目标可用 `output` 指定路径，批量下载到 `output_dir`（默认 `minutes-downloads/`），不覆盖已有文件。
     /// `url_only` 时只返回临时签名 URL。任一失败时 `ok=false`，`data` 里有逐项结果。
-    pub async fn minutes_download(&self, o: MinutesDownloadOptions) -> ApiResult {
+    pub async fn download_media(&self, o: MinutesDownloadOptions) -> ApiResult {
         let tool = "+download";
         let ids = unique(&o.ids);
         if ids.is_empty() || ids.len() > 50 {
@@ -2022,7 +2022,7 @@ impl DingTalkBot {
     /* ================================================================ */
 
     /// 修改听记标题（dws `minutes update title`）。
-    pub async fn minutes_update_title(&self, id: &str, title: &str) -> ApiResult {
+    pub async fn update_title(&self, id: &str, title: &str) -> ApiResult {
         let tool = "update_minutes_title";
         let args = required(id, "id").and_then(|id| {
             required(title, "title")?;
@@ -2040,7 +2040,7 @@ impl DingTalkBot {
     }
 
     /// 更新纪要内容（dws `minutes update summary`）：全量覆盖，不做读回校验。
-    pub async fn minutes_update_summary(&self, id: &str, content: &str) -> ApiResult {
+    pub async fn update_summary(&self, id: &str, content: &str) -> ApiResult {
         let tool = "update_minutes_summary";
         let args = required(id, "id").and_then(|id| {
             required(content, "content")?;
@@ -2058,7 +2058,7 @@ impl DingTalkBot {
     /// 读取现状、更新听记标题并读回验证（dws `minutes +update`）。
     ///
     /// 标题未变化时不写（`changed=false`）；读回不一致时 `ok=false`（`minutes_title_verification_failed`）。
-    pub async fn minutes_update_title_verified(&self, id: &str, title: &str) -> ApiResult {
+    pub async fn update_title_verified(&self, id: &str, title: &str) -> ApiResult {
         let tool = "+update";
         let (id, title) = match (required(id, "id"), required(title, "title")) {
             (Ok(i), Ok(t)) => (i, t),
@@ -2129,7 +2129,7 @@ impl DingTalkBot {
     ///
     /// 新纪要丢失原有 Markdown 图片引用时拒绝写入；读回全文不一致时 `ok=false`。
     /// （dws 的 `@file` / stdin 输入属于 CLI 层，这里直接传入正文。）
-    pub async fn minutes_update_summary_verified(&self, id: &str, content: &str) -> ApiResult {
+    pub async fn update_summary_verified(&self, id: &str, content: &str) -> ApiResult {
         let tool = "+summary";
         let id = match required(id, "id") {
             Ok(v) => v,
@@ -2210,7 +2210,7 @@ impl DingTalkBot {
     }
 
     /// 查找替换段落和纪要中匹配的文字（dws `minutes replace-text`）。
-    pub async fn minutes_replace_text(&self, id: &str, search: &str, replace: &str) -> ApiResult {
+    pub async fn replace_text(&self, id: &str, search: &str, replace: &str) -> ApiResult {
         let tool = "replace_minutes_text";
         let args = (|| {
             let id = required(id, "id")?;
@@ -2278,22 +2278,22 @@ impl DingTalkBot {
     ///
     /// 只有回执明确返回 taskUuid 时 `data.bound=true`；否则 `controlReady=false` 并说明原因，
     /// 不要用“最新一条听记”去猜录音目标。
-    pub async fn minutes_record_start(&self, session_id: Option<&str>) -> ApiResult {
+    pub async fn start_record(&self, session_id: Option<&str>) -> ApiResult {
         self.record_cmd("create", None, session_id).await
     }
 
     /// 暂停听记录音（dws `minutes record pause` / `minutes +record-pause`）。
-    pub async fn minutes_record_pause(&self, id: &str, session_id: Option<&str>) -> ApiResult {
+    pub async fn pause_record(&self, id: &str, session_id: Option<&str>) -> ApiResult {
         self.record_cmd("pause", Some(id), session_id).await
     }
 
     /// 恢复听记录音（dws `minutes record resume` / `minutes +record-resume`）。
-    pub async fn minutes_record_resume(&self, id: &str, session_id: Option<&str>) -> ApiResult {
+    pub async fn resume_record(&self, id: &str, session_id: Option<&str>) -> ApiResult {
         self.record_cmd("resume", Some(id), session_id).await
     }
 
     /// 结束听记录音（dws `minutes record stop` / `minutes +record-stop`）：结束后不能再恢复。
-    pub async fn minutes_record_stop(&self, id: &str, session_id: Option<&str>) -> ApiResult {
+    pub async fn stop_record(&self, id: &str, session_id: Option<&str>) -> ApiResult {
         self.record_cmd("end", Some(id), session_id).await
     }
 
@@ -2301,7 +2301,7 @@ impl DingTalkBot {
     ///
     /// 停止已生效但产物未就绪时 `ok=false`（`minutes_record_wrap_up_incomplete`），`data` 里保留 taskUuid
     /// 与已就绪的产物；不要重复 stop。
-    pub async fn minutes_record_wrap_up(&self, o: MinutesRecordWrapUpOptions) -> ApiResult {
+    pub async fn wrap_up_record(&self, o: MinutesRecordWrapUpOptions) -> ApiResult {
         let tool = "+record-wrap-up";
         let id = match required(&o.id, "id") {
             Ok(v) => v,
@@ -2397,12 +2397,12 @@ impl DingTalkBot {
     }
 
     /// 创建文件上传会话（dws `minutes upload create`）：返回 sessionId 与 presignedUrl（HTTP PUT 目标）。
-    pub async fn minutes_upload_create(&self, opts: MinutesUploadCreateOptions) -> ApiResult {
+    pub async fn create_upload(&self, opts: MinutesUploadCreateOptions) -> ApiResult {
         self.upload_create(opts, false).await
     }
 
     /// 创建上传会话并在生成后推送闪记卡片（dws `minutes upload create-and-notify`）。
-    pub async fn minutes_upload_create_and_notify(
+    pub async fn create_upload_and_notify(
         &self,
         opts: MinutesUploadCreateOptions,
     ) -> ApiResult {
@@ -2410,7 +2410,7 @@ impl DingTalkBot {
     }
 
     /// 完成文件上传并创建听记（dws `minutes upload complete`）：同一 sessionId 重复调用幂等。
-    pub async fn minutes_upload_complete(&self, session_id: &str) -> ApiResult {
+    pub async fn complete_upload(&self, session_id: &str) -> ApiResult {
         let tool = "complete_upload_session";
         let args = required(session_id, "session-id").map(|s| json!({ "sessionId": s }));
         self.write(
@@ -2423,7 +2423,7 @@ impl DingTalkBot {
     }
 
     /// 取消文件上传会话（dws `minutes upload cancel`）。
-    pub async fn minutes_upload_cancel(&self, session_id: &str) -> ApiResult {
+    pub async fn cancel_upload(&self, session_id: &str) -> ApiResult {
         let tool = "cancel_upload_session";
         let args = required(session_id, "session-id").map(|s| json!({ "sessionId": s }));
         self.write(
@@ -2471,19 +2471,19 @@ impl DingTalkBot {
     ///
     /// create → 预签名 PUT → complete（服务端仍在处理时有界重试）→ 读回详情。PUT 失败会取消会话；
     /// complete 结果未知时保留 sessionId、不自动取消（`minutes_upload_completion_unknown`）。
-    pub async fn minutes_upload(&self, opts: MinutesUploadOptions) -> ApiResult {
+    pub async fn upload_file(&self, opts: MinutesUploadOptions) -> ApiResult {
         self.upload_shortcut(opts, false).await
     }
 
     /// 上传本地音视频创建听记并在生成后推送闪记卡片（dws `minutes +upload-and-notify`）。
-    pub async fn minutes_upload_and_notify(&self, opts: MinutesUploadOptions) -> ApiResult {
+    pub async fn upload_file_and_notify(&self, opts: MinutesUploadOptions) -> ApiResult {
         self.upload_shortcut(opts, true).await
     }
 
     /// 本地音视频直传听记并等待分析产物，可选思维导图和发言人洞察（dws `minutes +upload-and-analyze`）。
     ///
     /// 后续分析失败时 `ok=false`，`data` 里仍有已创建的 taskUuid 与恢复动作（用 `resume_id` 继续，不要重传）。
-    pub async fn minutes_upload_and_analyze(&self, o: MinutesUploadAndAnalyzeOptions) -> ApiResult {
+    pub async fn upload_file_and_analyze(&self, o: MinutesUploadAndAnalyzeOptions) -> ApiResult {
         let tool = "+upload-and-analyze";
         let file = some_str(&o.file).map(str::to_string);
         let resume = some_str(&o.resume_id).map(str::to_string);
@@ -2598,7 +2598,7 @@ impl DingTalkBot {
     /* ================================================================ */
 
     /// 创建思维导图（dws `minutes mind-graph create`）。
-    pub async fn minutes_mind_graph_create(&self, id: &str) -> ApiResult {
+    pub async fn create_mind_graph(&self, id: &str) -> ApiResult {
         let tool = "create_mind_graph";
         let args = required(id, "id").map(|id| json!({ "taskUuid": id }));
         self.write(
@@ -2611,7 +2611,7 @@ impl DingTalkBot {
     }
 
     /// 查询思维导图状态（dws `minutes mind-graph status`）：taskStatus 0=处理中，1=成功，2=失败。
-    pub async fn minutes_mind_graph_status(&self, id: &str) -> ApiResult {
+    pub async fn get_mind_graph_status(&self, id: &str) -> ApiResult {
         self.read_task("query_mind_graph_status", id).await
     }
 
@@ -2619,7 +2619,7 @@ impl DingTalkBot {
     ///
     /// 默认 timeout 90 秒、interval 3 秒；`resume=true` 只继续轮询不重复创建。失败 / 超时时 `ok=false`，
     /// `data` 里有可继续查询的 taskUuid。
-    pub async fn minutes_mindmap(&self, o: MinutesPollOptions) -> ApiResult {
+    pub async fn generate_mind_graph(&self, o: MinutesPollOptions) -> ApiResult {
         let tool = "+mindmap";
         let id = match required(&o.id, "id") {
             Ok(v) => v,
@@ -2643,7 +2643,7 @@ impl DingTalkBot {
     }
 
     /// 替换发言人（dws `minutes speaker replace`）。
-    pub async fn minutes_speaker_replace(&self, o: MinutesSpeakerReplaceOptions) -> ApiResult {
+    pub async fn replace_speaker(&self, o: MinutesSpeakerReplaceOptions) -> ApiResult {
         let tool = "replace_speaker";
         let args = (|| {
             let id = required(&o.id, "id")?;
@@ -2668,7 +2668,7 @@ impl DingTalkBot {
     ///
     /// 源昵称在逐字稿中不存在时拒绝写入；替换后源昵称仍存在或目标昵称数量不足时 `ok=false`。
     /// 只验证昵称数量，不证明 UID 关联。
-    pub async fn minutes_speaker_replace_verified(
+    pub async fn replace_speaker_verified(
         &self,
         o: MinutesSpeakerReplaceOptions,
     ) -> ApiResult {
@@ -2749,7 +2749,7 @@ impl DingTalkBot {
     }
 
     /// 触发创建发言人段落总结任务（dws `minutes speaker summary create`）。
-    pub async fn minutes_speaker_summary_create(&self, ids: &[String]) -> ApiResult {
+    pub async fn create_speaker_summary(&self, ids: &[String]) -> ApiResult {
         let tool = "create_speaker_summary";
         let list = csv_list(ids);
         let args = if list.is_empty() {
@@ -2767,7 +2767,7 @@ impl DingTalkBot {
     }
 
     /// 查询发言人段落总结结果（dws `minutes speaker summary get`）。
-    pub async fn minutes_speaker_summary_get(&self, ids: &[String]) -> ApiResult {
+    pub async fn get_speaker_summary(&self, ids: &[String]) -> ApiResult {
         let tool = "get_speaker_summary";
         let list = csv_list(ids);
         if list.is_empty() {
@@ -2780,7 +2780,7 @@ impl DingTalkBot {
     ///
     /// 默认 timeout 180 秒、interval 3 秒。只有明确完成且有总结正文才 `complete=true`；pending / 超时时
     /// `ok=false`，`data.recovery` 里有续查参数（`resume=true` + `task_id`，不要重复创建）。
-    pub async fn minutes_speaker_insights(&self, o: MinutesPollOptions) -> ApiResult {
+    pub async fn generate_speaker_insights(&self, o: MinutesPollOptions) -> ApiResult {
         let tool = "+speaker-insights";
         let id = match required(&o.id, "id") {
             Ok(v) => v,
@@ -2817,13 +2817,13 @@ impl DingTalkBot {
     /* ================================================================ */
 
     /// 添加个人热词（dws `minutes hot-word add`）。
-    pub async fn minutes_hot_word_add(&self, words: &[String]) -> ApiResult {
+    pub async fn add_hot_word(&self, words: &[String]) -> ApiResult {
         self.hot_word_write("add_personal_hot_word", "听记添加热词", words)
             .await
     }
 
     /// 批量删除个人热词（dws `minutes hot-word delete`）。
-    pub async fn minutes_hot_word_delete(&self, words: &[String]) -> ApiResult {
+    pub async fn delete_hot_word(&self, words: &[String]) -> ApiResult {
         self.hot_word_write("delete_personal_hotword", "听记删除热词", words)
             .await
     }
@@ -2845,19 +2845,19 @@ impl DingTalkBot {
     }
 
     /// 查询我的热词列表（dws `minutes hot-word list`）。
-    pub async fn minutes_hot_word_list(&self) -> ApiResult {
+    pub async fn list_hot_words(&self) -> ApiResult {
         self.read(P, "list_my_hotwords", json!({})).await
     }
 
     /// 读取个人热词、只新增缺失项并读回验证（dws `minutes +prepare-asr`）。不删除任何现有热词。
-    pub async fn minutes_prepare_asr(&self, words: &[String]) -> ApiResult {
+    pub async fn prepare_hot_words(&self, words: &[String]) -> ApiResult {
         self.asr(words, false).await
     }
 
     /// 把个人热词精确同步为目标集合：新增缺失项、删除多余项并读回验证（dws `minutes +sync-asr`）。
     ///
     /// 会删除目标集合之外的现有热词，调用前请确认删除范围。
-    pub async fn minutes_sync_asr(&self, words: &[String]) -> ApiResult {
+    pub async fn sync_hot_words(&self, words: &[String]) -> ApiResult {
         self.asr(words, true).await
     }
 
@@ -2970,7 +2970,7 @@ impl DingTalkBot {
     /* ================================================================ */
 
     /// 批量添加听记成员并设置权限（dws `minutes permission add`）。
-    pub async fn minutes_permission_add(&self, o: MinutesPermissionAddOptions) -> ApiResult {
+    pub async fn add_permissions(&self, o: MinutesPermissionAddOptions) -> ApiResult {
         let tool = "add_member_permission";
         let ids = csv_list(&o.ids);
         let args = (|| {
@@ -3015,7 +3015,7 @@ impl DingTalkBot {
     }
 
     /// 批量移除听记成员权限（dws `minutes permission remove`）。
-    pub async fn minutes_permission_remove(
+    pub async fn remove_permissions(
         &self,
         ids: &[String],
         member_uids: &[String],
@@ -3040,7 +3040,7 @@ impl DingTalkBot {
     }
 
     /// 为当前用户申请听记权限（dws `minutes permission apply`）：policy 2=可编辑, 3=可查看/下载, 4=仅查看。
-    pub async fn minutes_permission_apply(&self, id: &str, policy: i64) -> ApiResult {
+    pub async fn apply_permission_atomic(&self, id: &str, policy: i64) -> ApiResult {
         let tool = "apply_minutes_permission";
         let args = required(id, "id").and_then(|id| {
             if !(2..=4).contains(&policy) {
@@ -3058,7 +3058,7 @@ impl DingTalkBot {
     }
 
     /// 为当前用户申请语义化的听记访问权限（dws `minutes +apply-permission`）：`view` / `download` / `edit`。
-    pub async fn minutes_apply_permission(&self, id: &str, permission: &str) -> ApiResult {
+    pub async fn apply_permission(&self, id: &str, permission: &str) -> ApiResult {
         let tool = "apply_minutes_permission";
         let id = match required(id, "id") {
             Ok(v) => v,
@@ -3157,7 +3157,7 @@ impl DingTalkBot {
     ///
     /// 每个成员一次 `add_member_permission`；`failure_policy=stop`（默认）首错停止，未执行的成员列在
     /// `data.unattempted`。写回执不证明成员最终权限。
-    pub async fn minutes_share(&self, o: MinutesShareOptions) -> ApiResult {
+    pub async fn share_minutes(&self, o: MinutesShareOptions) -> ApiResult {
         let tool = "+share";
         let ids = unique(&o.ids);
         let uids = unique(&o.member_uids);
@@ -3235,7 +3235,7 @@ impl DingTalkBot {
     ///
     /// 先逐个读取听记基础信息做预检；随后每个成员一次 `remove_member_permission`，并校验 resultMap
     /// 覆盖每个听记 × 成员。任何部分失败都 `ok=false`。
-    pub async fn minutes_unshare(&self, o: MinutesUnshareOptions) -> ApiResult {
+    pub async fn unshare_minutes(&self, o: MinutesUnshareOptions) -> ApiResult {
         let tool = "+unshare";
         let ids = unique(&o.ids);
         let members = unique(&o.member_uids);
@@ -3291,12 +3291,12 @@ impl DingTalkBot {
     /* ================================================================ */
 
     /// 查询我的听记标签 / 分组列表（dws `minutes tag list`）。
-    pub async fn minutes_tag_list(&self) -> ApiResult {
+    pub async fn list_tags(&self) -> ApiResult {
         self.read(P, "query_user_tag_list", json!({})).await
     }
 
     /// 根据标签 ID 查询听记列表（dws `minutes tag query`）：`limit` → maxResults，`cursor` → nextToken。
-    pub async fn minutes_tag_query(
+    pub async fn list_minutes_by_tag(
         &self,
         tag_id: &str,
         limit: Option<i64>,
@@ -3318,7 +3318,7 @@ impl DingTalkBot {
     }
 
     /// 创建听记自定义标签（dws `minutes tag create`）：名称非空白且最多 50 个 UTF-16 单元。
-    pub async fn minutes_tag_create(&self, display_name: &str) -> ApiResult {
+    pub async fn create_tag(&self, display_name: &str) -> ApiResult {
         let tool = "create_minutes_tag";
         let args = if display_name.trim().is_empty() || utf16_len(display_name) > 50 {
             Err(verr("--display-name必须非空白且不超过50个UTF-16单元"))
@@ -3335,7 +3335,7 @@ impl DingTalkBot {
     }
 
     /// 删除听记自定义标签定义（dws `minutes tag delete`）：随后异步清理所有关联，幂等。
-    pub async fn minutes_tag_delete(&self, tag_id: &str) -> ApiResult {
+    pub async fn delete_tag(&self, tag_id: &str) -> ApiResult {
         let tool = "delete_minutes_tag";
         let args = required(tag_id, "tag-id").map(|t| json!({ "tagId": t }));
         self.mcp_write(tool, "听记删除标签", json!({ "tagId": tag_id }), args)
@@ -3343,7 +3343,7 @@ impl DingTalkBot {
     }
 
     /// 为一条听记添加标签（dws `minutes tag add`）：增量关联，逐项结果不完整时 `ok=false`。
-    pub async fn minutes_tag_add(
+    pub async fn add_tag_to_minutes(
         &self,
         id: &str,
         tag_ids: &[String],
@@ -3362,7 +3362,7 @@ impl DingTalkBot {
     }
 
     /// 从一条听记移除标签关联（dws `minutes tag remove`）：不删除标签定义。
-    pub async fn minutes_tag_remove(&self, id: &str, tag_ids: &[String]) -> ApiResult {
+    pub async fn remove_tag_from_minutes(&self, id: &str, tag_ids: &[String]) -> ApiResult {
         let tool = "remove_tags_from_minutes";
         let args = required(id, "id")
             .and_then(|id| Ok(json!({ "taskUuid": id, "tagIds": self::tag_ids(tag_ids)? })));
@@ -3395,7 +3395,7 @@ impl DingTalkBot {
 
     /// 分页查询系统纪要模板（dws `minutes template list-system`）：`limit` 1..=50（默认 20），
     /// `locale` 默认 `zh_CN`；续页原样传入上一页的 `nextToken` 并保持相同 locale。
-    pub async fn minutes_template_list_system(
+    pub async fn list_system_templates(
         &self,
         limit: Option<i64>,
         cursor: Option<&str>,
@@ -3411,7 +3411,7 @@ impl DingTalkBot {
     }
 
     /// 分页查询个人纪要模板（dws `minutes template list-custom`）：`limit` 1..=10（默认 5）。
-    pub async fn minutes_template_list_custom(
+    pub async fn list_custom_templates(
         &self,
         limit: Option<i64>,
         cursor: Option<&str>,
@@ -3424,7 +3424,7 @@ impl DingTalkBot {
     }
 
     /// 创建个人纪要模板（dws `minutes template create`）。`brief_intro` 省略或空串由服务异步生成。
-    pub async fn minutes_template_create(
+    pub async fn create_template(
         &self,
         title: &str,
         prompt: &str,
@@ -3444,7 +3444,7 @@ impl DingTalkBot {
     }
 
     /// 修改个人纪要模板（dws `minutes template update`）：省略的字段保留旧值，不重新生成已有听记。
-    pub async fn minutes_template_update(&self, o: MinutesTemplateUpdateOptions) -> ApiResult {
+    pub async fn update_template(&self, o: MinutesTemplateUpdateOptions) -> ApiResult {
         let tool = "update_custom_template";
         let args = (|| {
             let key = required(&o.template_key, "template-key")?;
@@ -3479,7 +3479,7 @@ impl DingTalkBot {
     }
 
     /// 删除个人纪要模板（dws `minutes template delete`）：幂等；`wasDefault=null` 表示原默认状态未知。
-    pub async fn minutes_template_delete(&self, template_key: &str) -> ApiResult {
+    pub async fn delete_template(&self, template_key: &str) -> ApiResult {
         let tool = "delete_custom_template";
         let args = required(template_key, "template-key").map(|k| json!({ "templateKey": k }));
         self.mcp_write(
@@ -3493,7 +3493,7 @@ impl DingTalkBot {
 
     /// 设置后续听记的默认纪要模板（dws `minutes template set-default`）：系统 `template_id` 与个人
     /// `template_key` 二选一；个人模板回执 `templateId=diy`。
-    pub async fn minutes_template_set_default(
+    pub async fn set_default_template(
         &self,
         o: MinutesSetDefaultTemplateOptions,
     ) -> ApiResult {
@@ -3534,7 +3534,7 @@ impl DingTalkBot {
     /* ================================================================ */
 
     /// 查询语音备忘、AI 通话与 AI 对话列表（dws `minutes audio-memo list`）。
-    pub async fn minutes_audio_memo_list(&self, o: MinutesAudioMemoListOptions) -> ApiResult {
+    pub async fn list_audio_memos(&self, o: MinutesAudioMemoListOptions) -> ApiResult {
         let tool = "list_audio_memos";
         let args = (|| {
             let max = o.max.unwrap_or(200);
@@ -3580,7 +3580,7 @@ impl DingTalkBot {
     ///
     /// 产物写成 `<artifact>.json`（摘要为 `summary.md`）与 `manifest.json`；先写临时目录、凭据扫描通过后
     /// 才原子改名发布。目标目录已存在时拒绝。`include_media` 时同时下载音视频到 `media/`。
-    pub async fn minutes_export_pack(&self, o: MinutesExportPackOptions) -> ApiResult {
+    pub async fn export_pack(&self, o: MinutesExportPackOptions) -> ApiResult {
         let tool = "+export-pack";
         let id = match required(&o.id, "id") {
             Ok(v) => v,
@@ -3912,7 +3912,7 @@ fn smart_latest(page: &Page) -> DtResult<String> {
     }
 }
 
-/// 一条替换规则（`minutes_replace_batch`）。
+/// 一条替换规则（`batch_replace_text`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReplacePair {
     pub original: String,
@@ -3998,7 +3998,7 @@ fn replace_verified(before: &str, after: &str, p: &ReplacePair, before_src: usiz
     after_src < before_src && after_dst > before_dst
 }
 
-/// `minutes_transcript` 选项（dws `minutes +transcript`）。
+/// `get_transcript` 选项（dws `minutes +transcript`）。
 #[derive(Debug, Clone, Default)]
 pub struct MinutesTranscriptOptions {
     /// 听记 taskUuid；省略时取我最新的一条
@@ -4015,7 +4015,7 @@ pub struct MinutesTranscriptOptions {
     pub page_limit: Option<i64>,
 }
 
-impl DingTalkBot {
+impl crate::products::MinutesApi<'_> {
     /// 我创建的听记里最新一条的 taskUuid（可按关键词缩小范围）；没有听记时报“暂无妙记”。
     async fn smart_latest_minutes(&self, keyword: Option<&str>) -> DtResult<String> {
         let mut a = json!({ "belongingConditionId": "created", "maxResults": 20 });
@@ -4040,7 +4040,7 @@ impl DingTalkBot {
     }
 
     /// 我最新一条听记的基础信息（dws `minutes +latest`）。只读。
-    pub async fn minutes_latest(&self, keyword: Option<&str>) -> ApiResult {
+    pub async fn get_latest_minutes(&self, keyword: Option<&str>) -> ApiResult {
         let tool = "get_minutes_basic_info";
         let r = async {
             let id = self.smart_latest_minutes(keyword).await?;
@@ -4055,7 +4055,7 @@ impl DingTalkBot {
     }
 
     /// 按关键词搜索我创建的听记，最多 20 条（dws `minutes +minutes-search`）。返回 `{count, minutes}`。只读。
-    pub async fn minutes_search_mine(&self, query: &str) -> ApiResult {
+    pub async fn search_my_minutes(&self, query: &str) -> ApiResult {
         let r = async {
             let q = required(query, "query")?;
             let d = self
@@ -4075,7 +4075,7 @@ impl DingTalkBot {
     ///
     /// 默认跟随 nextToken 读完并去重；返回 `{taskUuid, direction, complete, pages, paragraphCount,
     /// duplicateCount, paragraphList, nextToken?}`。中途失败时 `ok=false`，已读到的段落仍在 `data`。只读。
-    pub async fn minutes_transcript(&self, o: MinutesTranscriptOptions) -> ApiResult {
+    pub async fn get_transcript(&self, o: MinutesTranscriptOptions) -> ApiResult {
         let tool = "get_minutes_transcription";
         let dir = o.direction.clone().filter(|d| !d.is_empty()).unwrap_or_else(|| "0".into());
         if dir != "0" && dir != "1" {
@@ -4110,7 +4110,7 @@ impl DingTalkBot {
     /// 指定或最新一条听记里已抽取的行动项（dws `minutes +action-items`）。只读，不会创建钉钉待办。
     ///
     /// 只有服务端明确返回的数组才算结果；空数组表示确实没有行动项，响应异常时 `ok=false`。
-    pub async fn minutes_action_items(&self, id: Option<&str>) -> ApiResult {
+    pub async fn get_action_items(&self, id: Option<&str>) -> ApiResult {
         let tool = "list_minutes_todos";
         let id = match id.map(str::trim).filter(|i| !i.is_empty()) {
             Some(i) => i.to_string(),
@@ -4134,7 +4134,7 @@ impl DingTalkBot {
     /// 先读完整逐字稿确认每条原文都存在（有一条不存在就不写入），再逐条写入并重新读取逐字稿核对。
     /// `continue_on_failure=false`（默认）时首错即停，剩下的标为 unattempted。底层不是事务、没有回滚；
     /// 有任何失败 `ok=false`，`data` 里是 `{applied, failed, unattempted, results}` 账本。
-    pub async fn minutes_replace_batch(
+    pub async fn batch_replace_text(
         &self,
         id: &str,
         pairs: &[ReplacePair],

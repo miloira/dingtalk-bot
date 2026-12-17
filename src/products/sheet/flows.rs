@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 use super::basic::column_letter;
 use super::builders::{self as b, Obj};
 use super::{opt, put_file, req, verr, P};
-use crate::bot::{ApiResult, DingTalkBot};
+use crate::bot::ApiResult;
 use crate::dingtalk::{files, DtError, DtResult};
 use crate::products::oa::common::{done, fail};
 
@@ -15,7 +15,7 @@ use crate::products::oa::common::{done, fail};
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `sheet_export_csv` 选项（`sheet export-csv`）。
+/// `export_csv` 选项（`sheet export-csv`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetExportCsvOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -32,7 +32,7 @@ pub struct SheetExportCsvOptions {
     pub allow_truncated: bool,
 }
 
-/// `sheet_import` 选项（`sheet import` / `sheet import create`）。folder_token 与 workspace 至少一个。
+/// `import_xlsx` 选项（`sheet import` / `sheet import create`）。folder_token 与 workspace 至少一个。
 #[derive(Debug, Clone, Default)]
 pub struct SheetImportOptions {
     /// 本地表格文件（xlsx / xls，≤20MB，相对 cwd）（必填）
@@ -45,7 +45,7 @@ pub struct SheetImportOptions {
     pub name: Option<String>,
 }
 
-/// `sheet_create_with_data` 选项（`sheet create-with-data`）。`values` 与 `sheets` 二选一。
+/// `create_spreadsheet_with_data` 选项（`sheet create-with-data`）。`values` 与 `sheets` 二选一。
 #[derive(Debug, Clone, Default)]
 pub struct SheetCreateWithDataOptions {
     /// 表格名称（必填）
@@ -983,7 +983,7 @@ fn add_created_ids(create: &Value, node: &str, sheet: &str) -> Value {
     Value::Object(env)
 }
 
-impl DingTalkBot {
+impl crate::products::SheetApi<'_> {
     async fn sheet_call(&self, tool: &str, args: Value) -> DtResult<Value> {
         self.caller().call(P, tool, args).await
     }
@@ -995,7 +995,7 @@ impl DingTalkBot {
     /// `submit_export_job {nodeId, exportFormat:"xlsx"}` → 轮询 `query_export_job {jobId}`（渐进退避，最多 30 次约 5 分钟）
     /// → 有 `output`（相对 cwd，文件或已存在目录）时下载。返回 `{success, jobId, downloadUrl, outputPath?}`。
     /// dry_run 时不提交任务。
-    pub async fn sheet_export(&self, node: &str, output: Option<&str>) -> ApiResult {
+    pub async fn export_xlsx(&self, node: &str, output: Option<&str>) -> ApiResult {
         let tool = "submit_export_job";
         if node.is_empty() {
             return fail(P, tool, verr("flag --node is required"));
@@ -1134,7 +1134,7 @@ impl DingTalkBot {
     /// `get_range_as_csv {nodeId, annotateRowNumbers:false, sheetId?, range?, valueRenderOption?}`；数据被截断（hasMore）
     /// 且未允许时报错不写文件。没有 `output` 时返回 `{csv, hasMore}`；有则原子写入并返回 `{outputPath, hasMore}`。
     /// dry_run 时不读取。
-    pub async fn sheet_export_csv(&self, o: SheetExportCsvOptions) -> ApiResult {
+    pub async fn export_csv(&self, o: SheetExportCsvOptions) -> ApiResult {
         let tool = "get_range_as_csv";
         let pre = (|| {
             if o.node.is_empty() {
@@ -1276,7 +1276,7 @@ impl DingTalkBot {
     /// `doc/confirm_import {sessionId}` → 轮询 `doc/query_import_task {taskId}`（最多 30 次约 5 分钟）。
     /// 返回 `{success, taskId, documentUrl, documentName, documentType, targetFolderId?, workspaceId?, targetSource, nodeId}`；
     /// 轮询超时返回 `{success:false, timed_out:true, taskId, status:"processing", next_command}`。
-    pub async fn sheet_import(&self, o: SheetImportOptions) -> ApiResult {
+    pub async fn import_xlsx(&self, o: SheetImportOptions) -> ApiResult {
         let tool = "create_import_session";
         let folder = opt(&o.folder_token).unwrap_or_default().to_string();
         let workspace = opt(&o.workspace).unwrap_or_default().to_string();
@@ -1475,7 +1475,7 @@ impl DingTalkBot {
 
     /// 查询表格导入任务结果（dws `sheet import get`）。`doc/query_import_task {taskId}`；
     /// completed 时补 `nodeId`；processing 原样返回；其他状态返回 ok=false（data 保留响应）。
-    pub async fn sheet_import_get(&self, task_id: &str) -> ApiResult {
+    pub async fn get_import(&self, task_id: &str) -> ApiResult {
         let tool = "query_import_task";
         if task_id.is_empty() {
             return fail("doc", tool, verr("flag --task-id is required"));
@@ -1553,7 +1553,7 @@ impl DingTalkBot {
     /// 用 `get_range_as_csv` 回读首个非空单元格校验 → 按 `styles` 依次 `set_cell_range` / `update_dimension` / `merge_cells`。
     /// 成功返回创建响应并补上 `nodeId`、`sheetId`；中途失败返回 ok=false，`error_code` 为 dws reason，`data` 为 details
     ///（表格已创建，不要重试创建）。
-    pub async fn sheet_create_with_data(&self, o: SheetCreateWithDataOptions) -> ApiResult {
+    pub async fn create_spreadsheet_with_data(&self, o: SheetCreateWithDataOptions) -> ApiResult {
         let tool = "create_workspace_sheet";
         let values_s = o.values.clone().unwrap_or_default();
         let sheets_s = o.sheets.clone().unwrap_or_default();

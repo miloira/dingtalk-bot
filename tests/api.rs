@@ -51,13 +51,13 @@ fn bot(
 #[tokio::test]
 async fn unread_and_conversation_info() {
     let (b, calls) = bot(false, |_, _| Ok(json!({})));
-    b.unread_chats(UnreadChatsOptions {
+    b.list_unread_chats(UnreadChatsOptions {
         count: Some(5),
         exclude_muted: true,
     })
     .await;
-    b.conversation_info(&Target::Group("cid1".into())).await;
-    assert!(!b.conversation_info(&Target::UserId("u".into())).await.ok);
+    b.get_conversation_info(&Target::Group("cid1".into())).await;
+    assert!(!b.get_conversation_info(&Target::UserId("u".into())).await.ok);
     let c = calls.lock().unwrap();
     assert_eq!(c[0].1, "unread_message_conversation_list");
     assert_eq!(c[0].2, json!({ "count": 5, "excludeMuted": true }));
@@ -76,7 +76,7 @@ async fn my_groups_page_all_follows_cursor() {
         })
     });
     let r = b
-        .my_groups(MyGroupsOptions {
+        .list_my_groups(MyGroupsOptions {
             page_all: true,
             ..Default::default()
         })
@@ -100,7 +100,7 @@ async fn chat_members_users_and_bots() {
         })
     });
     let r = b
-        .chat_members("cidABCDEFGHIJK", ChatMembersOptions::default())
+        .list_group_members("cidABCDEFGHIJK", ChatMembersOptions::default())
         .await;
     assert!(r.ok, "{:?}", r.error);
     let d = r.data.unwrap();
@@ -125,7 +125,7 @@ async fn set_top_and_flags_are_batched_writes() {
         }
         Ok(json!({}))
     });
-    let r = b.set_top(["cid1", "cid1", "cid2"], false).await;
+    let r = b.set_conversation_top(["cid1", "cid1", "cid2"], false).await;
     assert!(r.ok);
     let r = b.flag_messages(["m1"], None).await;
     assert!(r.ok);
@@ -148,7 +148,7 @@ async fn set_top_and_flags_are_batched_writes() {
 #[tokio::test]
 async fn set_top_rejects_empty_list() {
     let (b, calls) = bot(false, |_, _| Ok(json!({})));
-    assert!(!b.set_top(Vec::<String>::new(), true).await.ok);
+    assert!(!b.set_conversation_top(Vec::<String>::new(), true).await.ok);
     assert!(calls.lock().unwrap().is_empty());
 }
 

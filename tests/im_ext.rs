@@ -68,7 +68,7 @@ async fn edit_message_args_and_success_check() {
 #[tokio::test]
 async fn dry_run_does_not_call_write_tools() {
     let (b, calls) = bot(true, |t, _| with_message(t));
-    let r = b.chat_dismiss(CID).await;
+    let r = b.dismiss_group(CID).await;
     assert!(r.ok && r.dry_run);
     assert_eq!(r.tool.as_deref(), Some("im/dismiss_group"));
     assert_eq!(r.arguments.unwrap(), json!({ "openConversationId": CID }));
@@ -94,12 +94,12 @@ async fn conversation_and_message_writes() {
     let e = TextEmotion { emotion_id: "e".into(), emotion_name: "赞".into(), text: "nice".into(), background_id: "im_bg_5".into() };
     b.add_text_emotion(CID, "m1", &e).await;
     assert_eq!(last(&calls).2["openMsgId"], "m1");
-    b.category_add_conversation(CID, &[1, 2]).await;
+    b.add_conversation_to_category(CID, &[1, 2]).await;
     assert_eq!(last(&calls).2, json!({ "openConversationId": CID, "categoryIds": [1, 2] }));
     // 参数缺失时不调用
     let n = calls.lock().unwrap().len();
     assert!(!b.mute_conversation(" ", true).await.ok);
-    assert!(!b.chat_mute_members(CID, ["DKx"], true, None).await.ok);
+    assert!(!b.mute_group_members(CID, ["DKx"], true, None).await.ok);
     assert_eq!(calls.lock().unwrap().len(), n);
 }
 
@@ -108,11 +108,11 @@ async fn group_admin_and_owner_split_ids() {
     let (b, calls) = bot(false, |_, _| Ok(json!({})));
     // openDingTalkId 格式：D + base64（8 字节）
     let oid = "DAAAAAAAAAAA=".replace('=', "iE");
-    b.chat_set_admin(CID, [oid.as_str(), "007"], true).await;
+    b.set_group_admin(CID, [oid.as_str(), "007"], true).await;
     let a = last(&calls).2;
     assert_eq!(a["uids"], json!(["007"]));
     assert_eq!(a["openDingTalkIds"], json!([oid]));
-    b.chat_transfer_owner(CID, "007").await;
+    b.transfer_group_owner(CID, "007").await;
     assert_eq!(last(&calls).2["newOwnerUid"], "007");
 }
 
@@ -120,12 +120,12 @@ async fn group_admin_and_owner_split_ids() {
 async fn batch_audit_join_validation() {
     let (b, calls) = bot(false, |_, _| Ok(json!({})));
     let ok = JoinAudit { apply_record_id: 1, status: "AuditApprove".into(), applicant: "u1".into(), inviter: "u2".into(), description: None };
-    b.chat_batch_audit_join(CID, std::slice::from_ref(&ok)).await;
+    b.batch_audit_join_requests(CID, std::slice::from_ref(&ok)).await;
     assert_eq!(last(&calls).2["items"][0], json!({ "applyRecordId": 1, "status": "AuditApprove", "applicantUserId": "u1", "inviterUserId": "u2" }));
     let n = calls.lock().unwrap().len();
     let bad = JoinAudit { status: "AuditDelete".into(), ..ok.clone() };
-    assert!(!b.chat_batch_audit_join(CID, &[bad]).await.ok);
-    assert!(!b.chat_batch_audit_join(CID, &[ok.clone(), ok]).await.ok, "重复 applyRecordId");
+    assert!(!b.batch_audit_join_requests(CID, &[bad]).await.ok);
+    assert!(!b.batch_audit_join_requests(CID, &[ok.clone(), ok]).await.ok, "重复 applyRecordId");
     assert_eq!(calls.lock().unwrap().len(), n);
 }
 
@@ -135,10 +135,10 @@ async fn role_set_user_verifies_by_readback() {
         "query_custom_user_roles" => Ok(json!({ "result": { "roles": [{ "openRoleId": "r1" }] } })),
         _ => Ok(json!({ "success": true })),
     });
-    let r = b.chat_role_set_user(CID, "007", ["r1"]).await;
+    let r = b.set_user_group_role(CID, "007", ["r1"]).await;
     assert!(r.ok, "{:?}", r.error);
     assert_eq!(r.data.unwrap()["verified"], true);
-    let r = b.chat_role_set_user(CID, "007", ["r1", "r2"]).await;
+    let r = b.set_user_group_role(CID, "007", ["r1", "r2"]).await;
     assert!(!r.ok, "回读不一致应失败");
 }
 
@@ -150,7 +150,7 @@ async fn chat_search_paginates() {
             _ => json!({ "result": { "groups": [{ "openConversationId": "cid2aaaaaaaaa" }], "hasMore": false } }),
         })
     });
-    let r = b.chat_search(ChatSearchOptions { query: "项目".into(), page_all: true, ..Default::default() }).await;
+    let r = b.search_groups(ChatSearchOptions { query: "项目".into(), page_all: true, ..Default::default() }).await;
     assert!(r.ok, "{:?}", r.error);
     let d = r.data.unwrap();
     assert_eq!(d["count"], 2);
@@ -169,19 +169,19 @@ async fn reply_as_bot_and_send_status() {
     assert_eq!((p.as_str(), t.as_str()), ("bot", "send_robot_group_message"));
     assert_eq!(a["referenceOpenMessageId"], "m1");
     assert_eq!(a["srcMsgSendOpenDingTalkId"], "DKsrc");
-    let r = b.message_send_status("task1").await;
+    let r = b.get_message_send_status("task1").await;
     assert_eq!(r.data.unwrap()["readyForMessageActions"], true);
 }
 
 #[tokio::test]
 async fn event_schema_and_send_dry_run() {
     let (b, _) = bot(true, |_, _| Ok(json!({})));
-    let r = b.event_schema("user_meeting_invited", None).await;
+    let r = b.get_event_schema("user_meeting_invited", None).await;
     assert!(r.ok);
     assert!(r.data.unwrap()["flattenFields"].as_array().unwrap().iter().any(|f| f == "room_id"));
-    assert!(!b.event_schema("user_meeting_invited", Some("3")).await.ok);
+    assert!(!b.get_event_schema("user_meeting_invited", Some("3")).await.ok);
     let r = b
-        .event_send(AppEventSend {
+        .send_app_event(AppEventSend {
             event_key: "app_x".into(),
             event_id: "e1".into(),
             payload_schema_version: "1".into(),

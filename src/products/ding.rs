@@ -4,13 +4,13 @@
 //! `internal/helpers/ding.go`（`ding message ...` 原子命令）。两边都有的命令合并成一个方法，
 //! 按快捷命令的严格校验实现；方法注释里标了对应的 dws 命令。
 //!
-//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{
     as_int, clean_list, done, fail, post_write, required, rerr, verr,
@@ -20,7 +20,7 @@ use crate::products::oa::common::{
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `ding_list` 选项（`ding +list` / `ding message list`）。
+/// `list_dings` 选项（`ding +list` / `ding message list`）。
 #[derive(Debug, Clone, Default)]
 pub struct DingListOptions {
     /// 分页游标，首次不传或传 0；不能小于 0
@@ -29,7 +29,7 @@ pub struct DingListOptions {
     pub ding_type: Option<String>,
 }
 
-/// `ding_send_personal` 选项（`ding +send-personal` / `ding message send-personal`）。
+/// `send_ding` 选项（`ding +send-personal` / `ding message send-personal`）。
 #[derive(Debug, Clone, Default)]
 pub struct DingSendPersonalOptions {
     /// 接收人 openDingTalkId 列表（必填）
@@ -42,7 +42,7 @@ pub struct DingSendPersonalOptions {
     pub uuid: Option<String>,
 }
 
-/// `ding_send_by_message` 选项（`ding message send-by-message`）。
+/// `send_ding_by_message` 选项（`ding message send-by-message`）。
 #[derive(Debug, Clone, Default)]
 pub struct DingSendByMessageOptions {
     /// 原消息所在会话 openConversationId（必填）
@@ -57,7 +57,7 @@ pub struct DingSendByMessageOptions {
     pub uuid: Option<String>,
 }
 
-/// `ding_robot_send` 选项（`ding message send`）。
+/// `send_robot_ding` 选项（`ding message send`）。
 #[derive(Debug, Clone, Default)]
 pub struct DingRobotSendOptions {
     /// 机器人编码；不传时读环境变量 `DINGTALK_DING_ROBOT_CODE`
@@ -341,13 +341,13 @@ fn conversion_receipt(data: &Value, conversation_id: &str, message_id: &str) -> 
     Ok(Value::Object(env))
 }
 
-impl DingTalkBot {
+impl crate::products::DingApi<'_> {
     /// 查询 DING 消息列表（dws `ding +list`，兼容 `ding message list`）→ `im/list_ding_messages`。
     ///
     /// 严格校验：`success=true`、`result.dingMessages` 数组、稳定且不重复的 openDingId、
     /// `hasMore` 与正整数 `nextCursor`；续页游标与当前游标相同时报错（游标停滞）。
     /// 返回 `{count, messages[{openDingId, content, sourceMessageId, sendTime, senderNick}], complete, nextCursor?}`。
-    pub async fn ding_list(&self, o: DingListOptions) -> ApiResult {
+    pub async fn list_dings(&self, o: DingListOptions) -> ApiResult {
         if o.cursor.is_some_and(|c| c < 0) {
             return ApiResult::invalid("--cursor 不能小于 0");
         }
@@ -392,7 +392,7 @@ impl DingTalkBot {
     ///
     /// 严格校验每条接收状态的 openDingId 与请求一致、`confirmedStatus` 为整数、`receiverNick` 非空；
     /// 空列表视为失败。返回 `{count, receivers[{openDingId, confirmedStatus, receiverNick}]}`。
-    pub async fn ding_receiver_status(&self, open_ding_id: &str) -> ApiResult {
+    pub async fn get_receiver_status(&self, open_ding_id: &str) -> ApiResult {
         let id = match required(open_ding_id, "ding-id") {
             Ok(v) => v,
             Err(e) => return ApiResult::err(&e),
@@ -419,7 +419,7 @@ impl DingTalkBot {
 
     /// 以本人身份发送 DING（dws `ding +send-personal` / `ding message send-personal`）
     /// → `im/send_personal_ding`。写操作；短信 / 电话有成本。
-    pub async fn ding_send_personal(&self, o: DingSendPersonalOptions) -> ApiResult {
+    pub async fn send_ding(&self, o: DingSendPersonalOptions) -> ApiResult {
         let users = clean_list(&o.users);
         let args = (|| {
             if users.is_empty() {
@@ -455,7 +455,7 @@ impl DingTalkBot {
     /// dws 的快捷命令 `ding +send-by-message` 在能力闸门处直接拒绝执行（下游缺少稳定接收人身份和
     /// 可查询的撤回终态）；这里移植的是仍可执行的原子命令。成功回执必须有 `success=true` 和
     /// `result.openDingId`，并补充 `resourceType` / `sourceMessageId` / `sourceConversationId` / `recallTarget`。
-    pub async fn ding_send_by_message(&self, o: DingSendByMessageOptions) -> ApiResult {
+    pub async fn send_ding_by_message(&self, o: DingSendByMessageOptions) -> ApiResult {
         let users = clean_list(&o.users);
         let args = (|| {
             let cid = required(&o.conversation_id, "group")?;
@@ -492,7 +492,7 @@ impl DingTalkBot {
 
     /// 撤回本人发起的 DING（dws `ding +recall-personal` / `ding message recall-personal`）
     /// → `im/recall_personal_ding`。高风险写操作；openDingId 是不透明标识，原样传给服务端。
-    pub async fn ding_recall_personal(&self, open_ding_id: &str) -> ApiResult {
+    pub async fn recall_ding(&self, open_ding_id: &str) -> ApiResult {
         let args = if open_ding_id.trim().is_empty() {
             Err(verr("openDingId 不能为空"))
         } else {
@@ -510,7 +510,7 @@ impl DingTalkBot {
     /// 以企业机器人发送应用内 / 短信 / 电话 DING（dws `ding message send` → `ding/send_ding_message`）。写操作。
     ///
     /// `remindType`：app=1、sms=2、call=3，未知值按 1（与 dws 一致）。
-    pub async fn ding_robot_send(&self, o: DingRobotSendOptions) -> ApiResult {
+    pub async fn send_robot_ding(&self, o: DingRobotSendOptions) -> ApiResult {
         let users = clean_list(&o.users);
         let args = (|| {
             if users.is_empty() {
@@ -544,7 +544,7 @@ impl DingTalkBot {
     }
 
     /// 撤回机器人 DING（dws `ding message recall` → `ding/recall_ding_message`）。写操作。
-    pub async fn ding_robot_recall(
+    pub async fn recall_robot_ding(
         &self,
         robot_code_opt: Option<&str>,
         open_ding_id: &str,

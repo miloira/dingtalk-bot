@@ -2,14 +2,14 @@
 //!
 //! 参数映射与 dws LeafSpec 一致：字符串去空白、空值不传；列表参数支持逗号 / 分号分隔或 JSON 数组；
 //! 列表类命令带 `cursor` / `pageSize`（默认 20）。结果原样透传（dws 的 CLI 展示归一化、
-//! pretty 注解与 nextSteps 提示不移植）。写操作走 [`DingTalkBot::write`]（受 dry_run 控制）。
+//! pretty 注解与 nextSteps 提示不移植）。写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制）。
 //!
 //! `dev app scope get / set` 远端工具名分别是 `get_dev_app_visible_scope` / `update_dev_app_visible_scope`
 //! （dws `devAppRemoteTool`）。
 use serde_json::{json, Value};
 
 use super::shortcuts::{apply_cursor, DevappCursor, Obj, P};
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::DtResult;
 use crate::products::oa::common::{fail, verr};
 
@@ -221,7 +221,7 @@ fn first_name(resp: &Value) -> String {
     String::new()
 }
 
-impl DingTalkBot {
+impl crate::products::DevappApi<'_> {
     async fn da_read(&self, tool: &str, args: DtResult<Obj>) -> ApiResult {
         match args {
             Ok(a) => self.read(P, tool, Value::Object(a)).await,
@@ -248,7 +248,7 @@ impl DingTalkBot {
     /* ---------------- 应用主体 ---------------- */
 
     /// 查询开放平台企业内部应用列表（dws `dev app list`）。
-    pub async fn dev_app_list(&self, o: DevAppListOptions) -> ApiResult {
+    pub async fn list_apps_atomic(&self, o: DevAppListOptions) -> ApiResult {
         let mut a = Obj::new();
         put_t(&mut a, "name", o.name.as_deref());
         put_t(&mut a, "appKey", o.app_key.as_deref());
@@ -270,7 +270,7 @@ impl DingTalkBot {
     }
 
     /// 查询应用详情（dws `dev app get`）。`unified_app_id` 与 `app_key` 二选一。
-    pub async fn dev_app_get(
+    pub async fn get_app_atomic(
         &self,
         unified_app_id: Option<&str>,
         app_key: Option<&str>,
@@ -287,7 +287,7 @@ impl DingTalkBot {
     }
 
     /// 创建应用（dws `dev app create`）。
-    pub async fn dev_app_create(
+    pub async fn create_app_atomic(
         &self,
         name: &str,
         desc: Option<&str>,
@@ -305,7 +305,7 @@ impl DingTalkBot {
     }
 
     /// 修改应用基础信息（dws `dev app update`），至少一项非空。
-    pub async fn dev_app_update(
+    pub async fn update_app_atomic(
         &self,
         unified_app_id: &str,
         name: Option<&str>,
@@ -331,7 +331,7 @@ impl DingTalkBot {
     /// 删除应用（dws `dev app delete`，不可逆）。
     ///
     /// 非 dry_run 时必须传 `confirm_name`，且要与 `get_dev_app` 读到的应用名完全一致，否则中止。
-    pub async fn dev_app_delete(
+    pub async fn delete_app_atomic(
         &self,
         unified_app_id: &str,
         confirm_name: Option<&str>,
@@ -371,7 +371,7 @@ impl DingTalkBot {
     }
 
     /// 启用应用（dws `dev app enable`）。
-    pub async fn dev_app_enable(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn enable_app_atomic(&self, unified_app_id: &str) -> ApiResult {
         self.da_write(
             "启用开放平台应用",
             "enable_dev_app",
@@ -381,7 +381,7 @@ impl DingTalkBot {
     }
 
     /// 停用应用（dws `dev app disable`）。
-    pub async fn dev_app_disable(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn disable_app_atomic(&self, unified_app_id: &str) -> ApiResult {
         self.da_write(
             "停用开放平台应用",
             "disable_dev_app",
@@ -391,19 +391,19 @@ impl DingTalkBot {
     }
 
     /// 读取应用凭证（dws `dev app credentials get`）。
-    pub async fn dev_app_credentials_get(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn get_app_credentials_atomic(&self, unified_app_id: &str) -> ApiResult {
         self.da_read("get_dev_app_credentials", app_args(unified_app_id))
             .await
     }
 
     /// 查询应用可见范围（dws `dev app scope get`，远端工具 `get_dev_app_visible_scope`）。
-    pub async fn dev_app_scope_get(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn get_app_scope(&self, unified_app_id: &str) -> ApiResult {
         self.da_read("get_dev_app_visible_scope", app_args(unified_app_id))
             .await
     }
 
     /// 设置应用可见范围（dws `dev app scope set`，远端工具 `update_dev_app_visible_scope`）。
-    pub async fn dev_app_scope_set(&self, o: DevAppScopeSetOptions) -> ApiResult {
+    pub async fn set_app_scope(&self, o: DevAppScopeSetOptions) -> ApiResult {
         let args = (|| {
             let mut a = app_args(&o.unified_app_id)?;
             let mut any = false;
@@ -436,13 +436,13 @@ impl DingTalkBot {
     /* ---------------- 网页应用 ---------------- */
 
     /// 查询网页应用配置（dws `dev app webapp get`）。
-    pub async fn dev_app_webapp_get(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn get_webapp_atomic(&self, unified_app_id: &str) -> ApiResult {
         self.da_read("get_extension_webapp_config", app_args(unified_app_id))
             .await
     }
 
     /// 配置网页应用（dws `dev app webapp config`），至少一项非空。
-    pub async fn dev_app_webapp_config(
+    pub async fn configure_webapp_atomic(
         &self,
         unified_app_id: &str,
         h5_page_type: Option<&str>,
@@ -468,7 +468,7 @@ impl DingTalkBot {
     /* ---------------- 权限 ---------------- */
 
     /// 查询应用权限点（dws `dev app permission list`）。
-    pub async fn dev_app_permission_list(&self, o: DevAppPermissionListOptions) -> ApiResult {
+    pub async fn list_app_permissions_atomic(&self, o: DevAppPermissionListOptions) -> ApiResult {
         let args = (|| {
             let mut a = app_args(&o.unified_app_id)?;
             put_t(&mut a, "keyword", o.keyword.as_deref());
@@ -502,7 +502,7 @@ impl DingTalkBot {
     }
 
     /// 申请应用权限（dws `dev app permission add`）。`scope_values` 逗号 / 分号分隔。
-    pub async fn dev_app_permission_add(
+    pub async fn add_app_permission(
         &self,
         unified_app_id: &str,
         scope_values: &str,
@@ -516,7 +516,7 @@ impl DingTalkBot {
     }
 
     /// 移除应用权限（dws `dev app permission remove`）。
-    pub async fn dev_app_permission_remove(
+    pub async fn remove_app_permission(
         &self,
         unified_app_id: &str,
         scope_values: &str,
@@ -532,7 +532,7 @@ impl DingTalkBot {
     /* ---------------- 成员 ---------------- */
 
     /// 查询应用成员（dws `dev app member list`）。
-    pub async fn dev_app_member_list(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn list_app_members_atomic(&self, unified_app_id: &str) -> ApiResult {
         self.da_read("list_dev_app_members", app_args(unified_app_id))
             .await
     }
@@ -551,7 +551,7 @@ impl DingTalkBot {
     }
 
     /// 添加应用成员（dws `dev app member add`）。`user_ids` 逗号 / 分号分隔或 JSON 数组。
-    pub async fn dev_app_member_add(
+    pub async fn add_app_members_atomic(
         &self,
         unified_app_id: &str,
         user_ids: &str,
@@ -566,7 +566,7 @@ impl DingTalkBot {
     }
 
     /// 移除应用成员（dws `dev app member remove`）。
-    pub async fn dev_app_member_remove(
+    pub async fn remove_app_members_atomic(
         &self,
         unified_app_id: &str,
         user_ids: &str,
@@ -583,7 +583,7 @@ impl DingTalkBot {
     /* ---------------- 安全配置 ---------------- */
 
     /// 更新应用安全配置（dws `dev app security config`，整组覆盖）。
-    pub async fn dev_app_security_config(&self, o: DevAppSecurityConfigOptions) -> ApiResult {
+    pub async fn configure_app_security(&self, o: DevAppSecurityConfigOptions) -> ApiResult {
         let args = (|| {
             let mut a = app_args(&o.unified_app_id)?;
             let mut any = false;
@@ -603,8 +603,8 @@ impl DingTalkBot {
 
     /* ---------------- 机器人 ---------------- */
 
-    /// 异步提交机器人建号任务（dws `dev app robot submit`）。之后用 [`Self::dev_app_robot_result`] 轮询。
-    pub async fn dev_app_robot_submit(&self, o: DevAppRobotSubmitOptions) -> ApiResult {
+    /// 异步提交机器人建号任务（dws `dev app robot submit`）。之后用 [`Self::get_robot_creation_result`] 轮询。
+    pub async fn submit_robot_creation(&self, o: DevAppRobotSubmitOptions) -> ApiResult {
         let args = (|| {
             let mut a = Obj::new();
             req(&mut a, "name", &o.name, "name")?;
@@ -626,7 +626,7 @@ impl DingTalkBot {
     }
 
     /// 查询机器人建号结果（dws `dev app robot result`）。
-    pub async fn dev_app_robot_result(&self, task_id: &str) -> ApiResult {
+    pub async fn get_robot_creation_result(&self, task_id: &str) -> ApiResult {
         let args = (|| {
             let mut a = Obj::new();
             req(&mut a, "taskId", task_id, "task-id")?;
@@ -636,13 +636,13 @@ impl DingTalkBot {
     }
 
     /// 查询机器人配置（dws `dev app robot get`）。
-    pub async fn dev_app_robot_get(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn get_robot_atomic(&self, unified_app_id: &str) -> ApiResult {
         self.da_read("get_extension_robot_config", app_args(unified_app_id))
             .await
     }
 
     /// 创建或更新机器人配置（dws `dev app robot config`，upsert）。
-    pub async fn dev_app_robot_config(&self, o: DevAppRobotConfigOptions) -> ApiResult {
+    pub async fn configure_robot_atomic(&self, o: DevAppRobotConfigOptions) -> ApiResult {
         let args = (|| {
             let mut a = app_args(&o.unified_app_id)?;
             for (k, v) in [
@@ -698,7 +698,7 @@ impl DingTalkBot {
     }
 
     /// 启用机器人（dws `dev app robot enable`）。
-    pub async fn dev_app_robot_enable(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn enable_robot_atomic(&self, unified_app_id: &str) -> ApiResult {
         self.da_write(
             "启用应用机器人",
             "enable_dev_app_robot",
@@ -708,7 +708,7 @@ impl DingTalkBot {
     }
 
     /// 停用机器人（dws `dev app robot disable`）。
-    pub async fn dev_app_robot_disable(&self, unified_app_id: &str) -> ApiResult {
+    pub async fn disable_robot_atomic(&self, unified_app_id: &str) -> ApiResult {
         self.da_write(
             "停用应用机器人",
             "disable_dev_app_robot",
@@ -720,7 +720,7 @@ impl DingTalkBot {
     /* ---------------- 版本 ---------------- */
 
     /// 创建应用版本（dws `dev app version create`）。
-    pub async fn dev_app_version_create(
+    pub async fn create_version_atomic(
         &self,
         unified_app_id: &str,
         version: Option<&str>,
@@ -736,7 +736,7 @@ impl DingTalkBot {
     }
 
     /// 查询应用版本列表（dws `dev app version list`）。
-    pub async fn dev_app_version_list(
+    pub async fn list_versions_atomic(
         &self,
         unified_app_id: &str,
         page: DevappCursor,
@@ -749,7 +749,7 @@ impl DingTalkBot {
     }
 
     /// 查询版本详情（dws `dev app version get`）。
-    pub async fn dev_app_version_get(&self, unified_app_id: &str, version_id: &str) -> ApiResult {
+    pub async fn get_version_atomic(&self, unified_app_id: &str, version_id: &str) -> ApiResult {
         self.da_read(
             "get_dev_app_version_detail",
             app_version_args(unified_app_id, version_id),
@@ -758,7 +758,7 @@ impl DingTalkBot {
     }
 
     /// 发布前预检审批要求（dws `dev app version check-approval`，`precheckOnly=true`，只读）。
-    pub async fn dev_app_version_check_approval(
+    pub async fn check_version_approval_atomic(
         &self,
         unified_app_id: &str,
         version_id: &str,
@@ -771,7 +771,7 @@ impl DingTalkBot {
     }
 
     /// 发布版本（dws `dev app version publish`，`precheckOnly=false`）。
-    pub async fn dev_app_version_publish(&self, o: DevAppVersionPublishOptions) -> ApiResult {
+    pub async fn publish_version(&self, o: DevAppVersionPublishOptions) -> ApiResult {
         let args = app_version_args(&o.unified_app_id, &o.version_id).map(|mut a| {
             put_t(&mut a, "approverUserId", o.approver_user_id.as_deref());
             if let Some(b) = o.confirmed_sensitive {
@@ -785,7 +785,7 @@ impl DingTalkBot {
     }
 
     /// 查询版本发布 / 审批状态（dws `dev app version status`）。
-    pub async fn dev_app_version_status(
+    pub async fn get_version_status_atomic(
         &self,
         unified_app_id: &str,
         version_id: &str,
@@ -800,7 +800,7 @@ impl DingTalkBot {
     /* ---------------- 事件订阅 ---------------- */
 
     /// 查询应用订阅事件（dws `dev app event list`）。
-    pub async fn dev_app_event_list(
+    pub async fn list_app_events_atomic(
         &self,
         unified_app_id: &str,
         keyword: Option<&str>,
@@ -826,7 +826,7 @@ impl DingTalkBot {
     }
 
     /// 订阅应用事件（dws `dev app event subscribe`）。`event_codes` 逗号 / 分号分隔或 JSON 数组。
-    pub async fn dev_app_event_subscribe(
+    pub async fn subscribe_app_events_atomic(
         &self,
         unified_app_id: &str,
         event_codes: &str,
@@ -840,7 +840,7 @@ impl DingTalkBot {
     }
 
     /// 退订应用事件（dws `dev app event unsubscribe`）。
-    pub async fn dev_app_event_unsubscribe(
+    pub async fn unsubscribe_app_events(
         &self,
         unified_app_id: &str,
         event_codes: &str,

@@ -10,7 +10,6 @@ use serde_json::{json, Map, Value};
 use super::builders::{self as b, Obj};
 use super::{infer_mime, opt, put_file, read_at_file, req, verr, P};
 use crate::bot::ApiResult;
-use crate::bot::DingTalkBot;
 use crate::dingtalk::{files, DtError, DtResult};
 use crate::products::oa::common::{done, fail};
 
@@ -20,7 +19,7 @@ const COMMENT: &str = "doc-comment";
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `sheet_create_float_image` 选项（`sheet create-float-image`）。`file` 与 `src` 二选一。
+/// `create_float_image` 选项（`sheet create-float-image`）。`file` 与 `src` 二选一。
 #[derive(Debug, Clone, Default)]
 pub struct SheetCreateFloatImageOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -43,7 +42,7 @@ pub struct SheetCreateFloatImageOptions {
     pub offset_y: Option<i64>,
 }
 
-/// `sheet_update_float_image` 选项（`sheet update-float-image`）。file / src / range / width / height / offset 至少一个。
+/// `update_float_image` 选项（`sheet update-float-image`）。file / src / range / width / height / offset 至少一个。
 #[derive(Debug, Clone, Default)]
 pub struct SheetUpdateFloatImageOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -68,7 +67,7 @@ pub struct SheetUpdateFloatImageOptions {
     pub offset_y: Option<i64>,
 }
 
-/// `sheet_write_image` 选项（`sheet write-image`）。
+/// `write_image` 选项（`sheet write-image`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetWriteImageOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -89,7 +88,7 @@ pub struct SheetWriteImageOptions {
     pub height: Option<i64>,
 }
 
-/// `sheet_comment_list` 选项（`sheet comment list`）。
+/// `list_comments` 选项（`sheet comment list`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetCommentListOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -106,7 +105,7 @@ pub struct SheetCommentListOptions {
     pub range: Option<String>,
 }
 
-/// `sheet_comment_list_replies` 选项（`sheet comment list-replies`）。
+/// `list_comment_replies` 选项（`sheet comment list-replies`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetCommentListRepliesOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -121,7 +120,7 @@ pub struct SheetCommentListRepliesOptions {
     pub page_token: Option<String>,
 }
 
-/// `sheet_cond_format_create` / `sheet_cond_format_update` 选项（`sheet cond-format create|update`）。
+/// `create_cond_format` / `update_cond_format` 选项（`sheet cond-format create|update`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetCondFormatOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -140,7 +139,7 @@ pub struct SheetCondFormatOptions {
     pub data_bar_style: Option<String>,
 }
 
-/// `sheet_filter_view_create` / `sheet_filter_view_update` 选项（`sheet filter-view create|update`）。
+/// `create_filter_view` / `update_filter_view` 选项（`sheet filter-view create|update`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetFilterViewOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -157,7 +156,7 @@ pub struct SheetFilterViewOptions {
     pub criteria: Option<String>,
 }
 
-/// `sheet_pivot_table_create` 选项（`sheet pivot-table create`）。
+/// `create_pivot_table` 选项（`sheet pivot-table create`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetPivotCreateOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -172,7 +171,7 @@ pub struct SheetPivotCreateOptions {
     pub target_position: Option<String>,
 }
 
-/// `sheet_template_list` / `sheet_template_search` 选项（`sheet template list|search`）。
+/// `list_templates` / `search_templates` 选项（`sheet template list|search`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetTemplateListOptions {
     /// 搜索关键词（search 必填）
@@ -185,7 +184,7 @@ pub struct SheetTemplateListOptions {
     pub cursor: Option<String>,
 }
 
-/// `sheet_template_apply` 选项（`sheet template apply`）。
+/// `apply_template` 选项（`sheet template apply`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetTemplateApplyOptions {
     /// 模板 ID（必填）
@@ -198,7 +197,7 @@ pub struct SheetTemplateApplyOptions {
     pub workspace: Option<String>,
 }
 
-/// `sheet_table_get` 选项（`sheet table-get`）。
+/// `get_table` 选项（`sheet table-get`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetTableGetOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -211,7 +210,7 @@ pub struct SheetTableGetOptions {
     pub no_header: Option<bool>,
 }
 
-/// `sheet_formula_verify` 选项（`sheet formula-verify`）。
+/// `verify_formula` 选项（`sheet formula-verify`）。
 #[derive(Debug, Clone, Default)]
 pub struct SheetFormulaVerifyOptions {
     /// 表格文档 ID 或 URL（必填）
@@ -1171,7 +1170,7 @@ fn find_view(views: Vec<Obj>, id: &str) -> DtResult<Obj> {
         .ok_or_else(|| verr(format!("未找到筛选视图 {id:?}，请检查 --filter-view-id 是否正确（可通过 filter-view list 查看可用 ID）")))
 }
 
-impl DingTalkBot {
+impl crate::products::SheetApi<'_> {
     /* ---------------- 上传 ---------------- */
 
     async fn sheet_upload_credential(
@@ -1258,7 +1257,7 @@ impl DingTalkBot {
     ///
     /// `src` 模式：`create_float_image {sheetId, src, range, width, height, offsetX?, offsetY?, nodeId}`；
     /// `file` 模式：先 `doc/get_doc_attachment_upload_info` 取凭证并上传，再用返回的 resourceUrl 作为 src。
-    pub async fn sheet_create_float_image(&self, o: SheetCreateFloatImageOptions) -> ApiResult {
+    pub async fn create_float_image(&self, o: SheetCreateFloatImageOptions) -> ApiResult {
         let tool = "create_float_image";
         let pre = (|| {
             req(&o.node, "node")?;
@@ -1333,7 +1332,7 @@ impl DingTalkBot {
     }
 
     /// 获取浮动图片（dws `sheet get-float-image`）。`get_float_image {nodeId, sheetId, floatImageId}`。
-    pub async fn sheet_get_float_image(
+    pub async fn get_float_image(
         &self,
         node: &str,
         sheet_id: &str,
@@ -1349,7 +1348,7 @@ impl DingTalkBot {
     }
 
     /// 列出浮动图片（dws `sheet list-float-images`）。`list_float_images {nodeId, sheetId}`。
-    pub async fn sheet_list_float_images(&self, node: &str, sheet_id: &str) -> ApiResult {
+    pub async fn list_float_images(&self, node: &str, sheet_id: &str) -> ApiResult {
         let a = (|| {
             req(node, "node")?;
             req(sheet_id, "sheet-id")?;
@@ -1361,7 +1360,7 @@ impl DingTalkBot {
     /// 更新浮动图片（dws `sheet update-float-image`）。写操作。
     /// `update_float_image {sheetId, floatImageId, src?, range?, width?, height?, offsetX?, offsetY?, nodeId}`；
     /// `file` 模式先上传再用 resourceUrl 作为 src。
-    pub async fn sheet_update_float_image(&self, o: SheetUpdateFloatImageOptions) -> ApiResult {
+    pub async fn update_float_image(&self, o: SheetUpdateFloatImageOptions) -> ApiResult {
         let tool = "update_float_image";
         let pre = (|| {
             if o.file.is_none()
@@ -1453,7 +1452,7 @@ impl DingTalkBot {
     }
 
     /// 删除浮动图片（dws `sheet delete-float-image`）。高危写操作。`delete_float_image {nodeId, sheetId, floatImageId}`。
-    pub async fn sheet_delete_float_image(
+    pub async fn delete_float_image(
         &self,
         node: &str,
         sheet_id: &str,
@@ -1475,7 +1474,7 @@ impl DingTalkBot {
     ///
     /// `doc/get_doc_attachment_upload_info {nodeId, fileName, fileSize, mimeType}` 取凭证 → PUT 文件。
     /// 返回 `{success, resourceId, resourceUrl, fileName, fileSize}`（resourceId 可用于 richText 附件 / 图片）。
-    pub async fn sheet_media_upload(
+    pub async fn upload_media(
         &self,
         node: &str,
         file: &str,
@@ -1543,7 +1542,7 @@ impl DingTalkBot {
     /// 上传图片并写入单元格（dws `sheet write-image`）。写操作。
     ///
     /// 取凭证 → PUT 文件 → `write_image {nodeId, sheetId, rangeAddress, resourceId, resourceUrl, width?, height?}`。
-    pub async fn sheet_write_image(&self, o: SheetWriteImageOptions) -> ApiResult {
+    pub async fn write_image(&self, o: SheetWriteImageOptions) -> ApiResult {
         let tool = "write_image";
         let local = (|| {
             req(&o.node, "node")?;
@@ -1606,7 +1605,7 @@ impl DingTalkBot {
     /* ---------------- 图表 ---------------- */
 
     /// 列出浮动图表（dws `sheet chart list`）。`list_float_charts {nodeId, sheetId, floatChartId?}`。
-    pub async fn sheet_chart_list(
+    pub async fn list_charts(
         &self,
         node: &str,
         sheet_id: &str,
@@ -1636,7 +1635,7 @@ impl DingTalkBot {
 
     /// 创建浮动图表（dws `sheet chart create`）。写操作。`properties` 为完整配置 JSON 或 `@文件路径`
     ///（须含 position / dimensions / chart）。`create_float_chart {nodeId, sheetId, properties}`。
-    pub async fn sheet_chart_create(
+    pub async fn create_chart(
         &self,
         node: &str,
         sheet_id: &str,
@@ -1653,7 +1652,7 @@ impl DingTalkBot {
 
     /// 更新浮动图表（dws `sheet chart update`，PUT 语义整体覆盖）。写操作。
     /// `update_float_chart {nodeId, sheetId, floatChartId, properties}`。
-    pub async fn sheet_chart_update(
+    pub async fn update_chart(
         &self,
         node: &str,
         sheet_id: &str,
@@ -1671,7 +1670,7 @@ impl DingTalkBot {
     }
 
     /// 删除浮动图表（dws `sheet chart delete`）。高危写操作。`delete_float_chart {sheetId, floatChartId, nodeId}`。
-    pub async fn sheet_chart_delete(
+    pub async fn delete_chart(
         &self,
         node: &str,
         sheet_id: &str,
@@ -1696,7 +1695,7 @@ impl DingTalkBot {
 
     /// 列出表格评论（dws `sheet comment list`）。
     /// `doc-comment/list_sheet_comments {nodeId, pageSize?, nextToken?, resolveStatus?, sheetId?, range?}`。
-    pub async fn sheet_comment_list(&self, o: SheetCommentListOptions) -> ApiResult {
+    pub async fn list_comments(&self, o: SheetCommentListOptions) -> ApiResult {
         let a = req(&o.node, "node").map(|_| {
             let mut a = obj(vec![("nodeId", json!(o.node))]);
             if let Some(n) = o.limit {
@@ -1719,7 +1718,7 @@ impl DingTalkBot {
 
     /// 在单元格上创建评论（dws `sheet comment create`）。写操作。
     /// `doc-comment/create_sheet_comment {nodeId, content, sheetId, range, mentionedUserIds?}`（mention 为逗号分隔 uid）。
-    pub async fn sheet_comment_create(
+    pub async fn create_comment(
         &self,
         node: &str,
         sheet_id: &str,
@@ -1749,7 +1748,7 @@ impl DingTalkBot {
 
     /// 回复评论（dws `sheet comment reply`）。写操作。`emoji`=true 时 content 必须是钉钉表情名称。
     /// `doc-comment/reply_comment {nodeId, content, replyCommentKey, emoji?, mentionedUserIds?}`。
-    pub async fn sheet_comment_reply(
+    pub async fn reply_comment(
         &self,
         node: &str,
         comment_key: &str,
@@ -1780,7 +1779,7 @@ impl DingTalkBot {
     }
 
     /// 更新评论内容（dws `sheet comment update`）。写操作。`doc-comment/update_comment {nodeId, commentKey, content}`。
-    pub async fn sheet_comment_update(
+    pub async fn update_comment(
         &self,
         node: &str,
         comment_key: &str,
@@ -1797,7 +1796,7 @@ impl DingTalkBot {
     }
 
     /// 删除评论（dws `sheet comment delete`）。高危写操作。`doc-comment/delete_comment {nodeId, commentKey}`。
-    pub async fn sheet_comment_delete(&self, node: &str, comment_key: &str) -> ApiResult {
+    pub async fn delete_comment(&self, node: &str, comment_key: &str) -> ApiResult {
         let a = (|| {
             req(node, "node")?;
             req(comment_key, "comment-key")?;
@@ -1809,7 +1808,7 @@ impl DingTalkBot {
 
     /// 按 topicId:commentKey 批量查询评论详情（dws `sheet comment batch-query`），最多 100 条。
     /// `doc-comment/batch_query_comments {nodeId, comments:[{topicId, commentKey}]}`。
-    pub async fn sheet_comment_batch_query(
+    pub async fn batch_get_comments(
         &self,
         node: &str,
         comment_refs: &[String],
@@ -1860,20 +1859,20 @@ impl DingTalkBot {
     }
 
     /// 将评论标记为已解决（dws `sheet comment resolve`）。写操作。`doc-comment/resolve_comment {nodeId, commentKey}`。
-    pub async fn sheet_comment_resolve(&self, node: &str, comment_key: &str) -> ApiResult {
+    pub async fn resolve_comment(&self, node: &str, comment_key: &str) -> ApiResult {
         self.sheet_comment_status(node, comment_key, "resolve_comment")
             .await
     }
 
     /// 将已解决评论恢复为未解决（dws `sheet comment restore`）。写操作。`doc-comment/restore_comment {nodeId, commentKey}`。
-    pub async fn sheet_comment_restore(&self, node: &str, comment_key: &str) -> ApiResult {
+    pub async fn restore_comment(&self, node: &str, comment_key: &str) -> ApiResult {
         self.sheet_comment_status(node, comment_key, "restore_comment")
             .await
     }
 
     /// 用钉钉表情回复评论（dws `sheet comment react-reply`）。写操作。
     /// `doc-comment/reply_comment {nodeId, replyCommentKey, content:<表情名>, emoji:true}`。
-    pub async fn sheet_comment_react_reply(
+    pub async fn react_comment(
         &self,
         node: &str,
         comment_key: &str,
@@ -1897,7 +1896,7 @@ impl DingTalkBot {
     /// `doc-comment/list_replies {nodeId, topicId, commentKey, pageSize, pageToken?}`；严格校验 scope=DIRECT、
     /// complete / nextPageToken / scannedCount / stopReason。返回
     /// `{nodeId, scope, topicId, commentKey, replies, complete, scannedCount, stopReason, nextCursor}`。
-    pub async fn sheet_comment_list_replies(&self, o: SheetCommentListRepliesOptions) -> ApiResult {
+    pub async fn list_comment_replies(&self, o: SheetCommentListRepliesOptions) -> ApiResult {
         let tool = "list_replies";
         let (node, topic, key) = (
             o.node.trim().to_string(),
@@ -2031,7 +2030,7 @@ impl DingTalkBot {
     /* ---------------- 条件格式 ---------------- */
 
     /// 查询条件格式（dws `sheet cond-format list`）。`get_cond_format {nodeId, sheetId, ruleId?}`。
-    pub async fn sheet_cond_format_list(
+    pub async fn list_cond_formats(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2093,7 +2092,7 @@ impl DingTalkBot {
 
     /// 创建条件格式（dws `sheet cond-format create`）。写操作。
     /// `create_cond_format {sheetId, ranges, <条件类型>:{...}, cellStyle?, dataBarStyle?, nodeId}`。
-    pub async fn sheet_cond_format_create(&self, o: SheetCondFormatOptions) -> ApiResult {
+    pub async fn create_cond_format(&self, o: SheetCondFormatOptions) -> ApiResult {
         let a = req(&o.node, "node")
             .and_then(|_| Self::cond_input(&o, false))
             .and_then(|i| b::cond_format(&i, false).map(|a| with_node(a, &o.node)));
@@ -2102,7 +2101,7 @@ impl DingTalkBot {
     }
 
     /// 更新条件格式（dws `sheet cond-format update`）。写操作；ranges / condition / cell_style / data_bar_style 至少一个。
-    pub async fn sheet_cond_format_update(&self, o: SheetCondFormatOptions) -> ApiResult {
+    pub async fn update_cond_format(&self, o: SheetCondFormatOptions) -> ApiResult {
         let a = (|| {
             req(&o.node, "node")?;
             if o.ranges.is_none()
@@ -2122,7 +2121,7 @@ impl DingTalkBot {
     }
 
     /// 删除条件格式（dws `sheet cond-format delete`）。高危写操作。`delete_cond_format {sheetId, ruleId, nodeId}`。
-    pub async fn sheet_cond_format_delete(
+    pub async fn delete_cond_format(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2146,7 +2145,7 @@ impl DingTalkBot {
     /* ---------------- 全局筛选 ---------------- */
 
     /// 获取全局筛选（dws `sheet filter get`）。`get_filter {nodeId, sheetId}`。
-    pub async fn sheet_filter_get(&self, node: &str, sheet_id: &str) -> ApiResult {
+    pub async fn get_filter(&self, node: &str, sheet_id: &str) -> ApiResult {
         let a = (|| {
             req(node, "node")?;
             req(sheet_id, "sheet-id")?;
@@ -2157,7 +2156,7 @@ impl DingTalkBot {
 
     /// 创建全局筛选（dws `sheet filter create`）。写操作。`criteria` 为 JSON 数组（可选）。
     /// `create_filter {sheetId, range, criteria?, nodeId}`。
-    pub async fn sheet_filter_create(
+    pub async fn create_filter(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2178,7 +2177,7 @@ impl DingTalkBot {
     }
 
     /// 删除全局筛选（dws `sheet filter delete`）。高危写操作。`delete_filter {sheetId, nodeId}`。
-    pub async fn sheet_filter_delete(&self, node: &str, sheet_id: &str) -> ApiResult {
+    pub async fn delete_filter(&self, node: &str, sheet_id: &str) -> ApiResult {
         let a = req(node, "node").and_then(|_| {
             b::sheet_id_only(&obj(vec![("sheet-id", json!(sheet_id))])).map(|a| with_node(a, node))
         });
@@ -2188,7 +2187,7 @@ impl DingTalkBot {
 
     /// 更新全局筛选条件（dws `sheet filter update`）。写操作。`criteria` 为 JSON 数组（必填，可为空数组）。
     /// `update_filter {sheetId, criteria, nodeId}`。
-    pub async fn sheet_filter_update(
+    pub async fn update_filter(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2211,7 +2210,7 @@ impl DingTalkBot {
     }
 
     /// 清除某列筛选条件（dws `sheet filter clear-criteria`）。写操作。`clear_filter_criteria {nodeId, sheetId, column}`。
-    pub async fn sheet_filter_clear_criteria(
+    pub async fn clear_filter_criteria(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2228,7 +2227,7 @@ impl DingTalkBot {
 
     /// 按列排序筛选区域（dws `sheet filter sort`）。写操作。`ascending` 默认 true。
     /// `sort_filter {nodeId, sheetId, field:{column, ascending}}`。
-    pub async fn sheet_filter_sort(
+    pub async fn sort_by_filter(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2249,7 +2248,7 @@ impl DingTalkBot {
     /* ---------------- 筛选视图 ---------------- */
 
     /// 列出筛选视图（dws `sheet filter-view list`）。`get_filter_views {nodeId, sheetId}`。
-    pub async fn sheet_filter_view_list(&self, node: &str, sheet_id: &str) -> ApiResult {
+    pub async fn list_filter_views(&self, node: &str, sheet_id: &str) -> ApiResult {
         let a = (|| {
             req(node, "node")?;
             req(sheet_id, "sheet-id")?;
@@ -2267,7 +2266,7 @@ impl DingTalkBot {
     }
 
     /// 创建筛选视图（dws `sheet filter-view create`）。写操作。`create_filter_view {sheetId, name, range, criteria?, nodeId}`。
-    pub async fn sheet_filter_view_create(&self, o: SheetFilterViewOptions) -> ApiResult {
+    pub async fn create_filter_view(&self, o: SheetFilterViewOptions) -> ApiResult {
         let a = (|| {
             req(&o.node, "node")?;
             let mut i = obj(vec![
@@ -2284,7 +2283,7 @@ impl DingTalkBot {
 
     /// 更新筛选视图（dws `sheet filter-view update`）。写操作；name / range / criteria 至少一个。
     /// `update_filter_view {sheetId, filterViewId, name?, range?, criteria?, nodeId}`。
-    pub async fn sheet_filter_view_update(&self, o: SheetFilterViewOptions) -> ApiResult {
+    pub async fn update_filter_view(&self, o: SheetFilterViewOptions) -> ApiResult {
         let a = (|| {
             req(&o.node, "node")?;
             if o.name.is_none() && o.range.is_none() && o.criteria.is_none() {
@@ -2311,7 +2310,7 @@ impl DingTalkBot {
     }
 
     /// 删除筛选视图（dws `sheet filter-view delete`）。高危写操作。`delete_filter_view {sheetId, filterViewId, nodeId}`。
-    pub async fn sheet_filter_view_delete(
+    pub async fn delete_filter_view(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2334,7 +2333,7 @@ impl DingTalkBot {
 
     /// 设置筛选视图某列条件（dws `sheet filter-view update-criteria`）。写操作。`filter_criteria` 为 JSON 对象。
     /// `set_filter_view_criteria {nodeId, sheetId, filterViewId, column, filterCriteria}`。
-    pub async fn sheet_filter_view_update_criteria(
+    pub async fn update_filter_view_criteria(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2367,7 +2366,7 @@ impl DingTalkBot {
 
     /// 清除筛选视图某列条件（dws `sheet filter-view delete-criteria`）。高危写操作。
     /// `clear_filter_view_criteria {nodeId, sheetId, filterViewId, column}`。
-    pub async fn sheet_filter_view_delete_criteria(
+    pub async fn delete_filter_view_criteria(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2423,7 +2422,7 @@ impl DingTalkBot {
     }
 
     /// 获取单个筛选视图详情（dws `sheet filter-view info`）：读取 `get_filter_views` 后按 id / filterViewId 查找。
-    pub async fn sheet_filter_view_info(
+    pub async fn get_filter_view(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2436,7 +2435,7 @@ impl DingTalkBot {
     }
 
     /// 列出筛选视图所有列条件（dws `sheet filter-view list-criteria`）：返回 criteria 对象（无条件时为 `{}`）。
-    pub async fn sheet_filter_view_list_criteria(
+    pub async fn list_filter_view_criteria(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2457,7 +2456,7 @@ impl DingTalkBot {
     }
 
     /// 获取筛选视图单列条件（dws `sheet filter-view get-criteria`）：返回 `criteria["<column>"]`。
-    pub async fn sheet_filter_view_get_criteria(
+    pub async fn get_filter_view_criteria(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2496,7 +2495,7 @@ impl DingTalkBot {
     /* ---------------- 透视表 ---------------- */
 
     /// 列出透视表（dws `sheet pivot-table list`）。`list_pivot_tables {nodeId, sheetId, pivotTableId?}`。
-    pub async fn sheet_pivot_table_list(
+    pub async fn list_pivot_tables(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2526,7 +2525,7 @@ impl DingTalkBot {
 
     /// 创建透视表（dws `sheet pivot-table create`）。写操作。
     /// `create_pivot_table {nodeId, source, properties, targetSheetId?, targetPosition?}`。
-    pub async fn sheet_pivot_table_create(&self, o: SheetPivotCreateOptions) -> ApiResult {
+    pub async fn create_pivot_table(&self, o: SheetPivotCreateOptions) -> ApiResult {
         let a = (|| {
             req(&o.node, "node")?;
             req(&o.source, "source")?;
@@ -2550,7 +2549,7 @@ impl DingTalkBot {
     }
 
     /// 更新透视表（dws `sheet pivot-table update`）。写操作。`update_pivot_table {nodeId, sheetId, pivotTableId, properties}`。
-    pub async fn sheet_pivot_table_update(
+    pub async fn update_pivot_table(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2572,7 +2571,7 @@ impl DingTalkBot {
     }
 
     /// 删除透视表（dws `sheet pivot-table delete`）。高危写操作。`delete_pivot_table {sheetId, pivotTableId, nodeId}`。
-    pub async fn sheet_pivot_table_delete(
+    pub async fn delete_pivot_table(
         &self,
         node: &str,
         sheet_id: &str,
@@ -2612,7 +2611,7 @@ impl DingTalkBot {
     }
 
     /// 列出表格模板（dws `sheet template list`）。`list_sheet_templates {templateSource?, maxResults?, nextCursor?}`。
-    pub async fn sheet_template_list(&self, o: SheetTemplateListOptions) -> ApiResult {
+    pub async fn list_templates(&self, o: SheetTemplateListOptions) -> ApiResult {
         self.read(
             P,
             "list_sheet_templates",
@@ -2622,7 +2621,7 @@ impl DingTalkBot {
     }
 
     /// 搜索表格模板（dws `sheet template search`）。`search_sheet_templates {searchName, templateSource?, maxResults?, nextCursor?}`。
-    pub async fn sheet_template_search(&self, o: SheetTemplateListOptions) -> ApiResult {
+    pub async fn search_templates(&self, o: SheetTemplateListOptions) -> ApiResult {
         let a = match opt(&o.query) {
             Some(q) => Ok(Self::template_args(&o, obj(vec![("searchName", json!(q))]))),
             None => Err(verr("flag --query is required")),
@@ -2631,7 +2630,7 @@ impl DingTalkBot {
     }
 
     /// 用模板新建表格（dws `sheet template apply`）。写操作。`apply_sheet_template {templateId, name?, folderId?, workspaceId?}`。
-    pub async fn sheet_template_apply(&self, o: SheetTemplateApplyOptions) -> ApiResult {
+    pub async fn apply_template(&self, o: SheetTemplateApplyOptions) -> ApiResult {
         let a = if o.template_id.is_empty() {
             Err(verr("flag --template-id is required"))
         } else {
@@ -2654,7 +2653,7 @@ impl DingTalkBot {
     /* ---------------- table ---------------- */
 
     /// 按表格结构读取（dws `sheet table-get`）。`table_get {nodeId, sheetId?, range?, noHeader?}`。
-    pub async fn sheet_table_get(&self, o: SheetTableGetOptions) -> ApiResult {
+    pub async fn get_table(&self, o: SheetTableGetOptions) -> ApiResult {
         let a = req(&o.node, "node").map(|_| {
             let mut a = obj(vec![("nodeId", json!(o.node))]);
             if let Some(s) = opt(&o.sheet_id) {
@@ -2674,7 +2673,7 @@ impl DingTalkBot {
     /// 按 typed table 写入（dws `sheet table-put`）。写操作。
     ///
     /// `sheets` 为 JSON（数组、`{"sheets":[...]}` 或单个 sheet spec 对象）或 `@文件路径`。`table_put {nodeId, sheets}`。
-    pub async fn sheet_table_put(&self, node: &str, sheets: &str) -> ApiResult {
+    pub async fn put_table(&self, node: &str, sheets: &str) -> ApiResult {
         let a = (|| {
             req(node, "node")?;
             req(sheets, "sheets")?;
@@ -2703,14 +2702,14 @@ impl DingTalkBot {
     /* ---------------- 版本（doc） ---------------- */
 
     /// 保存表格版本（dws `sheet version save`）。写操作。`doc/save_doc_version {nodeId}`。
-    pub async fn sheet_version_save(&self, node: &str) -> ApiResult {
+    pub async fn save_version(&self, node: &str) -> ApiResult {
         let a = req(node, "node").map(|n| json!({ "nodeId": n }));
         self.sheet_write_on("sheet.version_save", "doc", "save_doc_version", a)
             .await
     }
 
     /// 列出表格历史版本（dws `sheet version list`）。`doc/list_doc_versions {nodeId, maxResults?, nextCursor?}`。
-    pub async fn sheet_version_list(
+    pub async fn list_versions(
         &self,
         node: &str,
         limit: Option<i64>,
@@ -2730,7 +2729,7 @@ impl DingTalkBot {
     }
 
     /// 回滚到历史版本（dws `sheet version revert`）。高危写操作。`doc/revert_doc_version {nodeId, version}`。
-    pub async fn sheet_version_revert(&self, node: &str, version: i64) -> ApiResult {
+    pub async fn revert_version(&self, node: &str, version: i64) -> ApiResult {
         let a = req(node, "node").map(|n| json!({ "nodeId": n, "version": version }));
         self.sheet_write_on("sheet.version_revert", "doc", "revert_doc_version", a)
             .await
@@ -2740,7 +2739,7 @@ impl DingTalkBot {
 
     /// 扫描公式错误（dws `sheet formula-verify`）。`verify_formula {nodeId, targets?, maxLocationsPerError?, maxCells?}`。
     /// `exit_on_error`=true 且发现错误（status=errors_found 或 totalErrors>0）时返回 ok=false（data 仍保留）。
-    pub async fn sheet_formula_verify(&self, o: SheetFormulaVerifyOptions) -> ApiResult {
+    pub async fn verify_formula(&self, o: SheetFormulaVerifyOptions) -> ApiResult {
         let tool = "verify_formula";
         let a = (|| {
             req(&o.node, "node")?;
@@ -2815,7 +2814,7 @@ impl DingTalkBot {
 
     /// 获取工作簿当前持久化 revision（dws `sheet revision-get`）。`get_sheet_revision {nodeId}`；
     /// 校验 success=true、logId 非空、revision 为非负整数。
-    pub async fn sheet_revision_get(&self, node: &str) -> ApiResult {
+    pub async fn get_revision(&self, node: &str) -> ApiResult {
         let tool = "get_sheet_revision";
         let node = node.trim();
         if node.is_empty() {
@@ -2835,7 +2834,7 @@ impl DingTalkBot {
     ///
     /// `get_sheet_changeset {nodeId, startRevision, endRevision?}`；`changesetsJson` 会解码成 `changesets`，并校验区间、
     /// revision 连续性、summary 可由 changesets 复算。
-    pub async fn sheet_changeset_get(
+    pub async fn get_changeset(
         &self,
         node: &str,
         start_revision: &str,

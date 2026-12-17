@@ -91,7 +91,7 @@ fn instances(has_more: Option<bool>) -> Value {
 async fn list_pending_maps_legacy_range_and_projects() {
     let (b, c) = bot(|_, _| Ok(instances(Some(true))));
     let r = b
-        .oa_list_pending(OaApprovalListOptions {
+        .oa().list_pending_approvals(OaApprovalListOptions {
             start: Some("1785513600000".into()),
             end: Some("1788191999000".into()),
             query: Some(" 报销 ".into()),
@@ -150,7 +150,7 @@ async fn list_pending_validates_locally() {
             ..Default::default()
         },
     ] {
-        assert!(!b.oa_list_pending(o).await.ok);
+        assert!(!b.oa().list_pending_approvals(o).await.ok);
     }
     assert!(c.lock().unwrap().is_empty());
 }
@@ -159,7 +159,7 @@ async fn list_pending_validates_locally() {
 async fn list_executed_accepts_empty_terminal_page_without_has_more() {
     let (b, c) = bot(|_, _| Ok(json!({ "success": "true", "result": { "values": [] } })));
     let r = b
-        .oa_list_executed(OaApprovalListOptions {
+        .oa().list_executed_approvals(OaApprovalListOptions {
             process_instance_status: Some("COMPLETED".into()),
             finish_time_from: Some("2026-08-01".into()),
             finish_time_to: Some("2026-08-31".into()),
@@ -187,7 +187,7 @@ async fn list_submitted_and_cc() {
         })
     });
     let r = b
-        .oa_list_submitted(OaApprovalListOptions {
+        .oa().list_submitted_approvals(OaApprovalListOptions {
             page: Some(3),
             ..Default::default()
         })
@@ -196,7 +196,7 @@ async fn list_submitted_and_cc() {
     assert_eq!(r.data.unwrap()["complete"], true);
     // 抄送接口的空页也必须带 hasMore
     let r = b
-        .oa_list_cc(OaApprovalListOptions {
+        .oa().list_cc_approvals(OaApprovalListOptions {
             unread_only: Some(false),
             ..Default::default()
         })
@@ -220,7 +220,7 @@ async fn list_forms_cursor_pagination() {
             "processCodeList": [{ "processCode": "PROC-1", "processName": "请假", "processIconUrl": "i" }],
             "hasMore": true, "nextCursor": "100" } }))
     });
-    let r = b.oa_list_forms(None, None).await;
+    let r = b.oa().list_forms(None, None).await;
     assert!(r.ok, "{r:?}");
     let (_, t, a) = only(&c);
     assert_eq!(t, "list_user_visible_process");
@@ -232,9 +232,9 @@ async fn list_forms_cursor_pagination() {
     );
     assert_eq!(d["nextPage"], "100");
     // 游标没有前进
-    let r = b.oa_list_forms(Some(100), Some(50)).await;
+    let r = b.oa().list_forms(Some(100), Some(50)).await;
     assert_eq!(r.error_code.as_deref(), Some("stalled_cursor"));
-    assert!(!b.oa_list_forms(Some(-1), None).await.ok);
+    assert!(!b.oa().list_forms(Some(-1), None).await.ok);
 }
 
 #[tokio::test]
@@ -242,27 +242,27 @@ async fn search_forms() {
     let (b, c) = bot(|_, _| {
         Ok(json!({ "success": true, "result": [{ "processCode": "PROC-2", "name": "报销" }] }))
     });
-    let r = b.oa_search_forms("  报销 ").await;
+    let r = b.oa().search_forms("  报销 ").await;
     assert_eq!(only(&c).2, json!({ "query": "报销" }));
     assert_eq!(
         r.data.unwrap(),
         json!({ "count": 1, "forms": [{ "processCode": "PROC-2", "name": "报销" }], "complete": true })
     );
-    assert!(!b.oa_search_forms(" ").await.ok);
+    assert!(!b.oa().search_forms(" ").await.ok);
 }
 
 #[tokio::test]
 async fn compat_first_page_commands() {
     let (b, c) = bot(|tool, _| Ok(instances(Some(tool == "get_todo_tasks"))));
-    let r = b.oa_pending(Some(10)).await;
+    let r = b.oa().get_pending_summary(Some(10)).await;
     assert_eq!(r.error_code.as_deref(), Some("unavailable_continuation"));
-    let r = b.oa_done_approvals(None).await;
+    let r = b.oa().get_done_summary(None).await;
     assert!(r.ok);
     assert_eq!(r.data.unwrap()["done"][0]["processInstanceId"], "p1");
-    let r = b.oa_my_initiated(Some("差旅"), Some(2), Some(5)).await;
+    let r = b.oa().list_my_initiated(Some("差旅"), Some(2), Some(5)).await;
     assert!(r.ok);
     assert_eq!(r.data.unwrap()["initiated"][0]["processInstanceId"], "p1");
-    assert!(!b.oa_pending(Some(0)).await.ok);
+    assert!(!b.oa().get_pending_summary(Some(0)).await.ok);
     let v = c.lock().unwrap();
     assert_eq!(v[0].1, "get_todo_tasks");
     assert_eq!(v[0].2["pageSize"], 10);
@@ -301,7 +301,7 @@ fn approve_by_bot(dry: bool, still_pending: bool) -> (DingTalkBot, Calls) {
 #[tokio::test]
 async fn approve_by_locates_writes_and_verifies() {
     let (b, c) = approve_by_bot(false, false);
-    let r = b.oa_approve_by("2026001", Some("同意")).await;
+    let r = b.oa().approve_by_keyword("2026001", Some("同意")).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(
         tools(&c),
@@ -329,17 +329,17 @@ async fn approve_by_locates_writes_and_verifies() {
 #[tokio::test]
 async fn approve_by_fails_when_task_still_pending_and_respects_dry_run() {
     let (b, _) = approve_by_bot(false, true);
-    let r = b.oa_approve_by("报销", None).await;
+    let r = b.oa().approve_by_keyword("报销", None).await;
     assert!(!r.ok);
     assert_eq!(r.error_code.as_deref(), Some("write_not_observed"));
 
     let (b, c) = approve_by_bot(true, false);
-    let r = b.oa_approve_by("报销", None).await;
+    let r = b.oa().approve_by_keyword("报销", None).await;
     assert!(r.ok && r.dry_run);
     assert_eq!(tools(&c), ["get_todo_tasks", "list_pending_tasks"]);
 
     let (b, c) = approve_by_bot(false, false);
-    assert!(!b.oa_approve_by("没有这个", None).await.ok);
+    assert!(!b.oa().approve_by_keyword("没有这个", None).await.ok);
     assert_eq!(tools(&c), ["get_todo_tasks"]);
 }
 
@@ -348,14 +348,14 @@ async fn approve_by_fails_when_task_still_pending_and_respects_dry_run() {
 #[tokio::test]
 async fn raw_reads() {
     let (b, c) = ok();
-    assert!(b.oa_approval_detail(" p1 ").await.ok);
-    assert!(b.oa_approval_records("p1").await.ok);
-    assert!(b.oa_approval_tasks("p1").await.ok);
-    assert!(b.oa_ding_info("t1").await.ok);
-    assert!(b.oa_form_schema("PROC-1").await.ok);
-    assert!(b.oa_revert_activities("123").await.ok);
-    assert!(!b.oa_revert_activities("abc").await.ok);
-    assert!(!b.oa_approval_detail("").await.ok);
+    assert!(b.oa().get_approval(" p1 ").await.ok);
+    assert!(b.oa().list_approval_records("p1").await.ok);
+    assert!(b.oa().list_approval_tasks("p1").await.ok);
+    assert!(b.oa().get_ding_info("t1").await.ok);
+    assert!(b.oa().get_form_schema("PROC-1").await.ok);
+    assert!(b.oa().list_revert_activities("123").await.ok);
+    assert!(!b.oa().list_revert_activities("abc").await.ok);
+    assert!(!b.oa().get_approval("").await.ok);
     let v = c.lock().unwrap();
     let got: Vec<(&str, &str, &Value)> = v
         .iter()
@@ -398,7 +398,7 @@ async fn raw_reads() {
 async fn list_initiated_args() {
     let (b, c) = ok();
     let r = b
-        .oa_list_initiated(OaListInitiatedOptions {
+        .oa().list_initiated_approvals(OaListInitiatedOptions {
             process_code: "PROC-1".into(),
             start: "2026-03-10T00:00:00+08:00".into(),
             end: "2026-03-10 23:59:59".into(),
@@ -420,7 +420,7 @@ async fn list_initiated_args() {
         end: "2026-03-09".into(),
         ..Default::default()
     };
-    assert!(!b.oa_list_initiated(bad).await.ok);
+    assert!(!b.oa().list_initiated_approvals(bad).await.ok);
 }
 
 /* ---------------- 原子写命令 ---------------- */
@@ -428,11 +428,11 @@ async fn list_initiated_args() {
 #[tokio::test]
 async fn approve_reject_revoke() {
     let (b, c) = ok();
-    assert!(b.oa_approve("p1", "123", Some("好")).await.ok);
-    assert!(b.oa_reject("p1", "124", None).await.ok);
-    assert!(b.oa_revoke("p1", Some("误发")).await.ok);
-    assert!(!b.oa_approve("p1", "abc", None).await.ok);
-    assert!(!b.oa_reject("", "1", None).await.ok);
+    assert!(b.oa().approve("p1", "123", Some("好")).await.ok);
+    assert!(b.oa().reject("p1", "124", None).await.ok);
+    assert!(b.oa().revoke("p1", Some("误发")).await.ok);
+    assert!(!b.oa().approve("p1", "abc", None).await.ok);
+    assert!(!b.oa().reject("", "1", None).await.ok);
     let v = c.lock().unwrap();
     assert_eq!(v.len(), 3);
     assert_eq!(v[0].1, "approve_processInstance");
@@ -452,7 +452,7 @@ async fn approve_reject_revoke() {
 #[tokio::test]
 async fn writes_respect_dry_run() {
     let (b, c) = bot_in(std::env::temp_dir(), true, |_, _| Ok(json!({})));
-    let r = b.oa_approve("p1", "1", None).await;
+    let r = b.oa().approve("p1", "1", None).await;
     assert!(r.ok && r.dry_run);
     assert_eq!(
         r.arguments.unwrap(),
@@ -464,11 +464,11 @@ async fn writes_respect_dry_run() {
 #[tokio::test]
 async fn task_operations() {
     let (b, c) = ok();
-    assert!(b.oa_redirect_task("t1", "u2", Some("请处理")).await.ok);
-    assert!(b.oa_comment("p1", "看过了").await.ok);
-    assert!(b.oa_cc_noticer("p1", &["u1, u2".into()]).await.ok);
+    assert!(b.oa().redirect_task("t1", "u2", Some("请处理")).await.ok);
+    assert!(b.oa().add_comment("p1", "看过了").await.ok);
+    assert!(b.oa().add_cc("p1", &["u1, u2".into()]).await.ok);
     assert!(
-        b.oa_append_task(OaAppendTaskOptions {
+        b.oa().append_task(OaAppendTaskOptions {
             instance_id: "p1".into(),
             task_id: "t1".into(),
             append_type: "before".into(),
@@ -480,7 +480,7 @@ async fn task_operations() {
         .ok
     );
     assert!(
-        b.oa_revert_task(OaRevertTaskOptions {
+        b.oa().revert_task(OaRevertTaskOptions {
             instance_id: "p1".into(),
             task_id: "77".into(),
             target_activity_id: "sid-startevent".into(),
@@ -492,7 +492,7 @@ async fn task_operations() {
     );
     // 本地校验
     assert!(
-        !b.oa_append_task(OaAppendTaskOptions {
+        !b.oa().append_task(OaAppendTaskOptions {
             instance_id: "p1".into(),
             task_id: "t1".into(),
             append_type: "middle".into(),
@@ -504,7 +504,7 @@ async fn task_operations() {
         .ok
     );
     assert!(
-        !b.oa_revert_task(OaRevertTaskOptions {
+        !b.oa().revert_task(OaRevertTaskOptions {
             instance_id: "p1".into(),
             task_id: "77".into(),
             target_activity_id: "node-2".into(),
@@ -514,7 +514,7 @@ async fn task_operations() {
         .await
         .ok
     );
-    assert!(!b.oa_comment("p1", "").await.ok);
+    assert!(!b.oa().add_comment("p1", "").await.ok);
     let v = c.lock().unwrap();
     assert_eq!(v.len(), 5);
     assert_eq!(
@@ -567,12 +567,12 @@ async fn template_list_and_detail() {
             json!({ "success": true, "result": [{ "processCode": "PROC-1" }, { "processCode": "PROC-2" }] })
         })
     });
-    let r = b.oa_template_list().await;
+    let r = b.oa().list_templates().await;
     assert_eq!(
         r.data.unwrap(),
         json!({ "templates": [{ "processCode": "PROC-1", "flowTitle": "请假" }] })
     );
-    let r = b.oa_template_detail(" PROC-1 ").await;
+    let r = b.oa().get_template(" PROC-1 ").await;
     assert!(!r.ok, "多个模板必须失败");
     let v = c.lock().unwrap();
     assert_eq!(
@@ -596,7 +596,7 @@ async fn template_create_from_flags() {
     let (b, c) =
         bot(|_, _| Ok(json!({ "success": true, "result": { "processCode": "PROC-NEW" } })));
     let r = b
-        .oa_template_create(OaTemplateWriteOptions {
+        .oa().create_template(OaTemplateWriteOptions {
             name: Some(" 出差申请 ".into()),
             schema_content: Some(SCHEMA.into()),
             description: Some(String::new()),
@@ -644,11 +644,11 @@ async fn template_create_validation_and_rejection() {
             ..Default::default()
         },
     ] {
-        assert!(!b.oa_template_create(o).await.ok);
+        assert!(!b.oa().create_template(o).await.ok);
     }
     assert!(c.lock().unwrap().is_empty());
     let r = b
-        .oa_template_create(OaTemplateWriteOptions {
+        .oa().create_template(OaTemplateWriteOptions {
             name: Some("a".into()),
             schema_content: Some(SCHEMA.into()),
             ..Default::default()
@@ -672,7 +672,7 @@ async fn template_update_from_document() {
         Ok(json!({ "success": true, "result": { "processCode": "PROC-1" } }))
     });
     let r = b
-        .oa_template_update(OaTemplateWriteOptions {
+        .oa().update_template(OaTemplateWriteOptions {
             from_document: Some("tpl.json".into()),
             process_code: Some("PROC-1".into()),
             ..Default::default()
@@ -688,7 +688,7 @@ async fn template_update_from_document() {
     assert_eq!(pc["childNode"]["nodeId"], "n1");
     // 逐项模式缺 process_config
     let r = b
-        .oa_template_update(OaTemplateWriteOptions {
+        .oa().update_template(OaTemplateWriteOptions {
             name: Some("a".into()),
             schema_content: Some(SCHEMA.into()),
             process_code: Some("PROC-1".into()),
@@ -704,7 +704,7 @@ async fn template_update_from_document() {
 async fn forecast_process_modes() {
     let (b, c) = ok();
     assert!(
-        b.oa_forecast_process(OaForecastOptions {
+        b.oa().get_forecast_process(OaForecastOptions {
             process_code: Some("PROC-1".into()),
             dept_id: Some(123),
             form_values: Some(json!({ "金额": "100" })),
@@ -714,7 +714,7 @@ async fn forecast_process_modes() {
         .ok
     );
     assert!(
-        b.oa_forecast_process(OaForecastOptions {
+        b.oa().get_forecast_process(OaForecastOptions {
             request: Some(json!(r#"{"processCode":"PROC-2","deptId":1}"#)),
             ..Default::default()
         })
@@ -722,7 +722,7 @@ async fn forecast_process_modes() {
         .ok
     );
     assert!(
-        !b.oa_forecast_process(OaForecastOptions {
+        !b.oa().get_forecast_process(OaForecastOptions {
             request: Some(json!({})),
             dept_id: Some(1),
             ..Default::default()
@@ -731,7 +731,7 @@ async fn forecast_process_modes() {
         .ok
     );
     assert!(
-        !b.oa_forecast_process(OaForecastOptions {
+        !b.oa().get_forecast_process(OaForecastOptions {
             process_code: Some("P".into()),
             ..Default::default()
         })
@@ -756,7 +756,7 @@ async fn forecast_process_modes() {
 async fn list_by_admin_modes() {
     let (b, c) = ok();
     assert!(
-        b.oa_list_by_admin(OaListByAdminOptions {
+        b.oa().list_instances_by_admin(OaListByAdminOptions {
             process_code: Some("PROC-1".into()),
             start: Some("2026-03-10T00:00:00+08:00".into()),
             end: Some("2026-03-10T23:59:59+08:00".into()),
@@ -767,7 +767,7 @@ async fn list_by_admin_modes() {
         .ok
     );
     assert!(b
-        .oa_list_by_admin(OaListByAdminOptions {
+        .oa().list_instances_by_admin(OaListByAdminOptions {
             request: Some(json!({ "processCode": "PROC-1", "startTime": "2026-03-10 00:00:00", "pageSize": 20 })),
             ..Default::default()
         })
@@ -794,7 +794,7 @@ async fn list_by_admin_modes() {
             ..Default::default()
         },
     ] {
-        assert!(!b.oa_list_by_admin(o).await.ok);
+        assert!(!b.oa().list_instances_by_admin(o).await.ok);
     }
     let v = c.lock().unwrap();
     assert_eq!(v.len(), 2);
@@ -818,7 +818,7 @@ async fn create_instance_simple_mode_and_denial_message() {
         }
     });
     let r = b
-        .oa_create_instance(OaCreateInstanceOptions {
+        .oa().create_instance(OaCreateInstanceOptions {
             process_code: Some("PROC-1".into()),
             form_values: Some(json!({ "事由": "测试" })),
             approvers: vec!["u1,u2".into()],
@@ -829,7 +829,7 @@ async fn create_instance_simple_mode_and_denial_message() {
         .await;
     assert!(r.ok);
     let r = b
-        .oa_create_instance(OaCreateInstanceOptions {
+        .oa().create_instance(OaCreateInstanceOptions {
             process_code: Some("PROC-BAD".into()),
             form_values: Some(json!({})),
             ..Default::default()
@@ -840,7 +840,7 @@ async fn create_instance_simple_mode_and_denial_message() {
         Some("该卡点已补卡完成或有正在进行中的审批流程，请勿重复提交")
     );
     assert!(
-        !b.oa_create_instance(OaCreateInstanceOptions {
+        !b.oa().create_instance(OaCreateInstanceOptions {
             process_code: Some("P".into()),
             form_values: Some(json!({})),
             cc_list: vec!["u".into()],
@@ -873,31 +873,31 @@ async fn attachment_links_and_authorizations() {
             _ => json!({ "success": true, "result": true }),
         })
     });
-    let r = b.oa_attachment_download_url("p1", "f1", Some(true)).await;
+    let r = b.oa().get_attachment_download_url("p1", "f1", Some(true)).await;
     assert_eq!(r.data.unwrap()["downloadUri"], "https://x");
     let r = b
-        .oa_attachment_authorize_download(&json!(
+        .oa().authorize_attachment_download(&json!(
             r#"[{"spaceId":27827223951,"fileId":" 232271651278 "}]"#
         ))
         .await;
     assert_eq!(r.data, Some(json!(true)));
     let r = b
-        .oa_attachment_authorize_preview("p1", &["f1,f2".into()], None)
+        .oa().authorize_attachment_preview("p1", &["f1,f2".into()], None)
         .await;
     assert!(r.ok);
     assert!(
-        !b.oa_attachment_authorize_download(&json!([{ "spaceId": "1", "fileId": "f" }]))
+        !b.oa().authorize_attachment_download(&json!([{ "spaceId": "1", "fileId": "f" }]))
             .await
             .ok
     );
     assert!(
-        !b.oa_attachment_authorize_download(&json!([{ "spaceId": 1, "fileId": "f", "x": 1 }]))
+        !b.oa().authorize_attachment_download(&json!([{ "spaceId": 1, "fileId": "f", "x": 1 }]))
             .await
             .ok
     );
-    assert!(!b.oa_attachment_authorize_download(&json!([])).await.ok);
+    assert!(!b.oa().authorize_attachment_download(&json!([])).await.ok);
     assert!(
-        !b.oa_attachment_authorize_preview("p1", &["f1,".into()], None)
+        !b.oa().authorize_attachment_preview("p1", &["f1,".into()], None)
             .await
             .ok
     );
@@ -987,7 +987,7 @@ async fn attachment_upload_init_put_commit() {
         })
     });
     let r = b
-        .oa_attachment_upload(OaAttachmentUploadOptions {
+        .oa().upload_attachment(OaAttachmentUploadOptions {
             file: "合同.pdf".into(),
             file_name: Some("Q1.pdf".into()),
             md5: None,
@@ -1014,7 +1014,7 @@ async fn attachment_upload_dry_run_and_path_guard() {
     std::fs::write(dir.join("a.txt"), b"hello").unwrap();
     let (b, c) = bot_in(dir, true, |_, _| Ok(json!({})));
     let r = b
-        .oa_attachment_upload(OaAttachmentUploadOptions {
+        .oa().upload_attachment(OaAttachmentUploadOptions {
             file: "a.txt".into(),
             md5: Some("d41d8cd98f00b204e9800998ecf8427e".into()),
             ..Default::default()
@@ -1027,7 +1027,7 @@ async fn attachment_upload_dry_run_and_path_guard() {
         json!({ "fileName": "a.txt", "fileSize": 5, "md5": "d41d8cd98f00b204e9800998ecf8427e" })
     );
     let r = b
-        .oa_attachment_upload(OaAttachmentUploadOptions {
+        .oa().upload_attachment(OaAttachmentUploadOptions {
             file: "../x.txt".into(),
             ..Default::default()
         })
@@ -1045,7 +1045,7 @@ async fn image_upload_uses_approval_image_biz_type() {
     let (b, c) = bot_in(dir, false, |_, _| {
         Ok(json!({ "success": true, "mediaIdV2": "@lAD", "mediaIdV1": "v1" }))
     });
-    let r = b.oa_image_upload("证据.png").await;
+    let r = b.oa().upload_image("证据.png").await;
     assert!(r.ok, "{r:?}");
     let (p, t, a) = only(&c);
     assert_eq!((p.as_str(), t.as_str()), ("dingtalk-file", "upload_media"));

@@ -18,7 +18,7 @@ use crate::products::oa::common::{post_write, rerr, verr};
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `aitable_view_create` 选项（`aitable view create`）。
+/// `create_view` 选项（`aitable view create`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableViewCreateOptions {
     /// Base ID（必填）
@@ -37,7 +37,7 @@ pub struct AitableViewCreateOptions {
     pub config: Option<String>,
 }
 
-/// `aitable_view_update` 选项（`+view-update` / `aitable view update`）。
+/// `update_view` 选项（`+view-update` / `aitable view update`）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableViewUpdateOptions {
     /// Base ID（必填）
@@ -54,7 +54,7 @@ pub struct AitableViewUpdateOptions {
     pub config: Option<String>,
 }
 
-/// `aitable_view_update_card` 选项（`aitable view update card`，Kanban / Gallery）。
+/// `update_view_card` 选项（`aitable view update card`，Kanban / Gallery）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableViewUpdateCardOptions {
     /// Base ID（必填）
@@ -79,7 +79,7 @@ pub struct AitableViewUpdateCardOptions {
     pub json: Option<String>,
 }
 
-/// `aitable_view_update_timebar` 选项（`aitable view update timebar`，仅 Gantt）。
+/// `update_view_timebar` 选项（`aitable view update timebar`，仅 Gantt）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableViewUpdateTimebarOptions {
     /// Base ID（必填）
@@ -104,7 +104,7 @@ pub struct AitableViewUpdateTimebarOptions {
     pub json: Option<String>,
 }
 
-/// `aitable_view_update_aggregate` 选项（`aitable view update aggregate`，仅 Grid）。
+/// `update_view_aggregate` 选项（`aitable view update aggregate`，仅 Grid）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableViewUpdateAggregateOptions {
     /// Base ID（必填）
@@ -123,7 +123,7 @@ pub struct AitableViewUpdateAggregateOptions {
     pub json: Option<String>,
 }
 
-/// `aitable_view_update_field_widths` 选项（`aitable view update field-widths`，仅 Grid）。
+/// `update_view_field_widths` 选项（`aitable view update field-widths`，仅 Grid）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableViewUpdateFieldWidthsOptions {
     /// Base ID（必填）
@@ -242,7 +242,7 @@ async fn get_view_raw(
         return Err(rerr(
             "view_not_found",
             format!(
-                "view {view_id} not found in table {table_id}（用 aitable_view_get 查看可用 viewId 列表）"
+                "view {view_id} not found in table {table_id}（用 aitable().get_view 查看可用 viewId 列表）"
             ),
         ));
     };
@@ -320,7 +320,7 @@ fn put_bool(out: &mut Map<String, Value>, key: &str, v: Option<bool>) {
     }
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /* ---------------- 内部：按属性读写 ---------------- */
 
     #[allow(clippy::too_many_arguments)]
@@ -406,7 +406,7 @@ impl DingTalkBot {
     /// 获取视图完整信息（dws `aitable +view-get`）：返回 `{count, views}`，每项补齐 viewId / viewName / viewType。
     ///
     /// `view_ids` 可选（单次最多 10 个）；为空时返回全表视图。
-    pub async fn aitable_view_get(
+    pub async fn get_view(
         &self,
         base_id: &str,
         table_id: &str,
@@ -432,7 +432,7 @@ impl DingTalkBot {
     }
 
     /// 获取视图详情原始响应（dws `aitable view get`）：不做投影，原样返回 get_views。
-    pub async fn aitable_view_get_raw(
+    pub async fn get_view_raw(
         &self,
         base_id: &str,
         table_id: &str,
@@ -453,7 +453,7 @@ impl DingTalkBot {
     }
 
     /// 获取卡片配置（dws `aitable view get card`）：Kanban→kanbanCard，Gallery→galleryCard。
-    pub async fn aitable_view_get_card(
+    pub async fn get_view_card(
         &self,
         base_id: &str,
         table_id: &str,
@@ -464,7 +464,7 @@ impl DingTalkBot {
     }
 
     /// 获取时间条配置（dws `aitable view get timebar`，仅 Gantt）：返回 ganttTimebar。
-    pub async fn aitable_view_get_timebar(
+    pub async fn get_view_timebar(
         &self,
         base_id: &str,
         table_id: &str,
@@ -483,7 +483,7 @@ impl DingTalkBot {
     }
 
     /// 获取字段聚合配置（dws `aitable view get aggregate`，仅 Grid）。
-    pub async fn aitable_view_get_aggregate(
+    pub async fn get_view_aggregate(
         &self,
         base_id: &str,
         table_id: &str,
@@ -502,7 +502,7 @@ impl DingTalkBot {
     }
 
     /// 获取筛选配置（dws `aitable view get filter`）。
-    pub async fn aitable_view_get_filter(
+    pub async fn get_view_filter(
         &self,
         base_id: &str,
         table_id: &str,
@@ -513,7 +513,7 @@ impl DingTalkBot {
     }
 
     /// 获取排序配置（dws `aitable view get sort`）。
-    pub async fn aitable_view_get_sort(
+    pub async fn get_view_sort(
         &self,
         base_id: &str,
         table_id: &str,
@@ -524,7 +524,7 @@ impl DingTalkBot {
     }
 
     /// 获取分组配置（dws `aitable view get group`）。
-    pub async fn aitable_view_get_group(
+    pub async fn get_view_group(
         &self,
         base_id: &str,
         table_id: &str,
@@ -535,7 +535,7 @@ impl DingTalkBot {
     }
 
     /// 获取可见字段及顺序（dws `aitable view get visible-fields`）：返回 columns。
-    pub async fn aitable_view_get_visible_fields(
+    pub async fn get_view_visible_fields(
         &self,
         base_id: &str,
         table_id: &str,
@@ -554,7 +554,7 @@ impl DingTalkBot {
     }
 
     /// 获取 Grid 列宽（dws `aitable view get field-widths`）：返回 custom.widthMap。
-    pub async fn aitable_view_get_field_widths(
+    pub async fn get_view_field_widths(
         &self,
         base_id: &str,
         table_id: &str,
@@ -573,7 +573,7 @@ impl DingTalkBot {
     }
 
     /// 获取条件填色规则（dws `aitable view get fill-color-rule`）：返回 conditionalFormats。
-    pub async fn aitable_view_get_fill_color_rule(
+    pub async fn get_view_fill_color_rule(
         &self,
         base_id: &str,
         table_id: &str,
@@ -592,7 +592,7 @@ impl DingTalkBot {
     }
 
     /// 获取视图隐藏字段（dws `aitable view get hidden-fields`，服务端直接计算）。
-    pub async fn aitable_view_get_hidden_fields(
+    pub async fn get_view_hidden_fields(
         &self,
         base_id: &str,
         table_id: &str,
@@ -605,7 +605,7 @@ impl DingTalkBot {
     }
 
     /// 获取视图锁定状态（dws `aitable +view-get-lock` / `aitable view get lock`）。
-    pub async fn aitable_view_get_lock(
+    pub async fn get_view_lock(
         &self,
         base_id: &str,
         table_id: &str,
@@ -618,7 +618,7 @@ impl DingTalkBot {
     }
 
     /// 获取视图冻结列数（dws `aitable +view-get-frozen-cols` / `aitable view get frozen-cols`）。
-    pub async fn aitable_view_get_frozen_cols(
+    pub async fn get_view_frozen_cols(
         &self,
         base_id: &str,
         table_id: &str,
@@ -631,7 +631,7 @@ impl DingTalkBot {
     }
 
     /// 获取视图行高（dws `aitable +view-get-row-height` / `aitable view get row-height`）。
-    pub async fn aitable_view_get_row_height(
+    pub async fn get_view_row_height(
         &self,
         base_id: &str,
         table_id: &str,
@@ -646,7 +646,7 @@ impl DingTalkBot {
     /* ---------------- 创建 / 更新 ---------------- */
 
     /// 创建视图（dws `aitable view create`）：校验 viewType，--config 写入前做与 view update filter 相同的校验归一。
-    pub async fn aitable_view_create(&self, o: AitableViewCreateOptions) -> ApiResult {
+    pub async fn create_view(&self, o: AitableViewCreateOptions) -> ApiResult {
         let args = async {
             let base = need(&o.base_id, "base-id")?;
             let table = need(&o.table_id, "table-id")?;
@@ -677,7 +677,7 @@ impl DingTalkBot {
     ///
     /// config 含 `filter` 时：字段类型校验 + 实体名称解析，写前写后各读一次 get_views，
     /// 读回与请求不一致时报错（不自动重放）。服务端返回 INVALID_UPDATE_VIEW_REQUEST 时补充排错建议。
-    pub async fn aitable_view_update(&self, o: AitableViewUpdateOptions) -> ApiResult {
+    pub async fn update_view(&self, o: AitableViewUpdateOptions) -> ApiResult {
         let prepared = (|| {
             let base = need(&o.base_id, "base-id")?;
             let table = need(&o.table_id, "table-id")?;
@@ -723,7 +723,7 @@ impl DingTalkBot {
     }
 
     /// 更新卡片配置（dws `aitable view update card`）：先读 viewType，Kanban→kanbanCard、Gallery→galleryCard。
-    pub async fn aitable_view_update_card(&self, o: AitableViewUpdateCardOptions) -> ApiResult {
+    pub async fn update_view_card(&self, o: AitableViewUpdateCardOptions) -> ApiResult {
         let block = (|| {
             let cover = o.cover_field_id.as_deref().unwrap_or_default();
             if o.no_cover && !cover.is_empty() {
@@ -759,7 +759,7 @@ impl DingTalkBot {
     }
 
     /// 更新时间条配置（dws `aitable view update timebar`，仅 Gantt）。
-    pub async fn aitable_view_update_timebar(
+    pub async fn update_view_timebar(
         &self,
         o: AitableViewUpdateTimebarOptions,
     ) -> ApiResult {
@@ -803,7 +803,7 @@ impl DingTalkBot {
     }
 
     /// 更新字段聚合统计（dws `aitable view update aggregate`，仅 Grid）：值为 `map[fieldId]→action`，null 清除。
-    pub async fn aitable_view_update_aggregate(
+    pub async fn update_view_aggregate(
         &self,
         o: AitableViewUpdateAggregateOptions,
     ) -> ApiResult {
@@ -836,7 +836,7 @@ impl DingTalkBot {
     }
 
     /// 更新 Grid 列宽（dws `aitable view update field-widths`，仅 Grid）：值为 `map[fieldId]→width`。
-    pub async fn aitable_view_update_field_widths(
+    pub async fn update_view_field_widths(
         &self,
         o: AitableViewUpdateFieldWidthsOptions,
     ) -> ApiResult {
@@ -865,7 +865,7 @@ impl DingTalkBot {
     }
 
     /// 更新可见字段及顺序（dws `aitable view update visible-fields`）：整组替换；`json`（字符串数组）优先于 `field_ids`。
-    pub async fn aitable_view_update_visible_fields(
+    pub async fn update_view_visible_fields(
         &self,
         base_id: &str,
         table_id: &str,
@@ -944,7 +944,7 @@ impl DingTalkBot {
     }
 
     /// 更新排序（dws `aitable view update sort`）：`[{"fieldId":"fldX","direction":"asc"}]`，整组替换。
-    pub async fn aitable_view_update_sort(
+    pub async fn update_view_sort(
         &self,
         base_id: &str,
         table_id: &str,
@@ -963,7 +963,7 @@ impl DingTalkBot {
     }
 
     /// 更新分组（dws `aitable view update group`）：`[{"fieldId":"fldX","direction":"asc"}]`，整组替换。
-    pub async fn aitable_view_update_group(
+    pub async fn update_view_group(
         &self,
         base_id: &str,
         table_id: &str,
@@ -982,7 +982,7 @@ impl DingTalkBot {
     }
 
     /// 重命名视图（dws `aitable view update name`）。
-    pub async fn aitable_view_update_name(
+    pub async fn update_view_name(
         &self,
         base_id: &str,
         table_id: &str,
@@ -999,7 +999,7 @@ impl DingTalkBot {
     /* ---------------- 锁定 / 冻结列 / 行高 / 填色 ---------------- */
 
     /// 锁定（默认）或解锁（`off=true`）视图（dws `aitable +view-lock` / `aitable view lock`）。
-    pub async fn aitable_view_lock(
+    pub async fn lock_view(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1015,7 +1015,7 @@ impl DingTalkBot {
     }
 
     /// 设置冻结列数（dws `aitable +view-set-frozen-cols` / `aitable view update frozen-cols`）：0 取消冻结，须 >= 0。
-    pub async fn aitable_view_set_frozen_cols(
+    pub async fn set_view_frozen_cols(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1040,7 +1040,7 @@ impl DingTalkBot {
     }
 
     /// 设置行高（dws `aitable +view-set-row-height` / `aitable view update row-height`）：像素，须 > 0，合法档位 32/56/88/128。
-    pub async fn aitable_view_set_row_height(
+    pub async fn set_view_row_height(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1067,7 +1067,7 @@ impl DingTalkBot {
     /// 全量覆盖条件填色规则（dws `aitable +view-set-fill-color-rule` / `aitable view update fill-color-rule`）。
     ///
     /// `json_array` 为 conditionalFormats JSON 数组（最多 40 条，每项是对象；`[]` 清空）。
-    pub async fn aitable_view_set_fill_color_rule(
+    pub async fn set_view_fill_color_rule(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1094,7 +1094,7 @@ impl DingTalkBot {
     /* ---------------- 复制 / 删除 ---------------- */
 
     /// 复制视图（dws `aitable +view-duplicate` / `aitable view duplicate`）：`new_name` 可选。
-    pub async fn aitable_view_duplicate(
+    pub async fn duplicate_view(
         &self,
         base_id: &str,
         table_id: &str,
@@ -1116,7 +1116,7 @@ impl DingTalkBot {
     }
 
     /// 删除视图（dws `aitable +view-delete` / `aitable view delete`，不可逆；不可删最后一个 / 锁定视图）。
-    pub async fn aitable_view_delete(
+    pub async fn delete_view(
         &self,
         base_id: &str,
         table_id: &str,

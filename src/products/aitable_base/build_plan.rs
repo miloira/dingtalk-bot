@@ -38,14 +38,14 @@ type Obj = Map<String, Value>;
 
 const TOOL: &str = "build_plan";
 
-/// `aitable_build_plan` / `aitable_build_plan_verify` 的参数（路径相对工作目录）。
+/// `run_build_plan` / `verify_build_plan` 的参数（路径相对工作目录）。
 #[derive(Debug, Clone, Default)]
 pub struct AitableBuildPlanOptions {
     /// 版本 1 的计划 JSON 文件（必填）
     pub plan: String,
     /// 私有检查点文件（必填）；新任务拒绝覆盖已有文件，恢复时必须匹配原计划、账号组织和 Base
     pub checkpoint: String,
-    /// 仅 `aitable_build_plan`：先只读核验已有步骤，再继续未执行的步骤
+    /// 仅 `run_build_plan`：先只读核验已有步骤，再继续未执行的步骤
     pub resume: bool,
     /// 本次请求与核验共同的总时限，默认 2 分钟，最长 30 分钟
     pub timeout: Option<Duration>,
@@ -131,7 +131,7 @@ struct Call {
     succeeded: bool,
 }
 
-/// 检查点（dws `buildPlanState`，字段与 dws 一致，`aitable_task_report` 可读）。
+/// 检查点（dws `buildPlanState`，字段与 dws 一致，`summarize_task_report` 可读）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct State {
@@ -790,7 +790,7 @@ impl Runner<'_> {
         let details = json!({ "result": state, "checkpoint": self.checkpoint_arg });
         match cause {
             Some(e) if e.code.as_deref() == Some("deadline_exceeded") => {
-                let e = DtError::api(format!("任务中断（超过总时限）；检查点 {}，先用 aitable_build_plan_verify 只读续验", self.checkpoint_arg))
+                let e = DtError::api(format!("任务中断（超过总时限）；检查点 {}，先用 aitable().verify_build_plan 只读续验", self.checkpoint_arg))
                     .with_code("build_plan_interrupted");
                 err_with_data(MAIN, TOOL, &e, details)
             }
@@ -799,7 +799,7 @@ impl Runner<'_> {
                 let mut data = state;
                 data["operation"] = json!({
                     "id": self.state.run_id, "state": "pending",
-                    "next": format!("aitable_build_plan_verify(plan, checkpoint={:?})", self.checkpoint_arg),
+                    "next": format!("aitable().verify_build_plan(plan, checkpoint={:?})", self.checkpoint_arg),
                 });
                 ok_result(MAIN, TOOL, data)
             }
@@ -1270,7 +1270,7 @@ impl Runner<'_> {
         parse_task_targets(&Value::Array(bound))
     }
 
-    /// run_ai_field 步骤：绑定本轮 taskTargets 后只读等待（与 `aitable_field_wait_ai` 同一套证据），
+    /// run_ai_field 步骤：绑定本轮 taskTargets 后只读等待（与 `wait_field_ai_task` 同一套证据），
     /// 结果可读性无法证实，所以本步和整份计划都停在 pending。
     async fn ai_step(&mut self, i: usize, step: &Step, resources: &mut HashMap<String, Obj>) -> ApiResult {
         let targets = match self.ai_targets(i) {
@@ -1458,20 +1458,20 @@ async fn run_plan(bot: &DingTalkBot, o: AitableBuildPlanOptions, verify_only: bo
     runner.run(&plan, verify_only).await
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 按依赖计划串行搭建 AI 表格，逐步独立回读断言并保存检查点（dws `aitable +build-plan`）。写操作。
     ///
     /// 新任务拒绝覆盖已有检查点；`resume=true` 时先只读核验已有步骤，再继续未执行步骤。
     /// 全部步骤核验通过 `ok=true` 且 `data.status=verified`；还有步骤未执行或 AI 结果未证实可读时
     /// `data.status=pending`（附 `operation`）；效果未知或断言不匹配时 `ok=false`，
-    /// `data = {result: 检查点, checkpoint}`，**不要重放写入**，先用 [`Self::aitable_build_plan_verify`] 只读续验。
+    /// `data = {result: 检查点, checkpoint}`，**不要重放写入**，先用 [`Self::verify_build_plan`] 只读续验。
     /// dry_run 时只校验计划并返回 `status=planned` 的检查点，不访问远端、不写文件。
-    pub async fn aitable_build_plan(&self, o: AitableBuildPlanOptions) -> ApiResult {
+    pub async fn run_build_plan(&self, o: AitableBuildPlanOptions) -> ApiResult {
         run_plan(self, o, false).await
     }
 
     /// 按原计划和检查点只读续验已执行的步骤（dws `aitable +build-plan-verify`）。只读，不会执行尚未执行的步骤。
-    pub async fn aitable_build_plan_verify(&self, o: AitableBuildPlanOptions) -> ApiResult {
+    pub async fn verify_build_plan(&self, o: AitableBuildPlanOptions) -> ApiResult {
         run_plan(self, o, true).await
     }
 }

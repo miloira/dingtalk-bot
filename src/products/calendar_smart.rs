@@ -10,11 +10,11 @@
 //! RFC3339（与 dws `time.Parse(time.RFC3339, ..)` 一致）。
 //!
 //! 列表类命令自动翻页（每页 100，最多 20 页），严格校验每页的 success / events / hasMore / nextCursor
-//! 与每个日程的 id 和起止时间；写操作走 [`DingTalkBot::write`]（受 dry_run 控制），写后按 dws 做读回验证。
+//! 与每个日程的 id 和起止时间；写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制），写后按 dws 做读回验证。
 use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, TimeZone, Utc};
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::resolver::{resolve_user, Need};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::devdoc::rc::{self, Obj};
@@ -33,7 +33,7 @@ type Dt = DateTime<FixedOffset>;
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `calendar_smart_book` 选项（`calendar +book`）。
+/// `book_event` 选项（`calendar +book`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarSmartBookOptions {
     /// 日程标题（必填）
@@ -46,7 +46,7 @@ pub struct CalendarSmartBookOptions {
     pub with: Option<String>,
 }
 
-/// `calendar_smart_free_slots` 选项（`calendar +free-slots`）。
+/// `find_my_free_slots` 选项（`calendar +free-slots`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarSmartFreeSlotsOptions {
     /// 几天后（0=今天，默认 0）
@@ -57,7 +57,7 @@ pub struct CalendarSmartFreeSlotsOptions {
     pub to: Option<i64>,
 }
 
-/// `calendar_smart_suggest_time` 选项（`calendar +suggest-time`）。
+/// `suggest_common_times_by_name` 选项（`calendar +suggest-time`）。
 #[derive(Debug, Clone, Default)]
 pub struct CalendarSmartSuggestTimeOptions {
     /// 参与者姓名（元素可逗号分隔；必填）
@@ -697,7 +697,7 @@ fn post_err(r: ApiResult, e: DtError) -> ApiResult {
     }
 }
 
-impl DingTalkBot {
+impl crate::products::CalendarApi<'_> {
     async fn cal_detail(&self, event_id: &str) -> Result<Value, DtError> {
         self.caller()
             .call(P, "get_calendar_detail", json!({ "eventId": event_id }))
@@ -831,7 +831,7 @@ impl DingTalkBot {
     /// 最后读回日程校验 id、标题、起止时间。返回
     /// `{success, eventId, verified, eventVerified:true, event, attendeesAcknowledged?}`
     /// （带参会人时 verified=false，仅凭添加接口回执确认）。dry_run 返回 `{dryRun, executed:false, wouldCreate, inviteeCount}`。
-    pub async fn calendar_smart_book(&self, o: CalendarSmartBookOptions) -> ApiResult {
+    pub async fn book_event(&self, o: CalendarSmartBookOptions) -> ApiResult {
         if o.title.trim().is_empty() {
             return ApiResult::err(&verr("--title 不能为空"));
         }
@@ -969,7 +969,7 @@ impl DingTalkBot {
     ///
     /// 先读 `get_calendar_detail` 确认日程存在，再 `delete_calendar_event {eventId}`，删除后读回验证已不存在。
     /// 返回 `{success, eventId, deleted:true, verified:true}`；dry_run 返回 `{dryRun, executed:false, eventId}`。
-    pub async fn calendar_smart_cancel_event(&self, event_id: &str) -> ApiResult {
+    pub async fn cancel_event(&self, event_id: &str) -> ApiResult {
         let id = event_id.trim().to_string();
         if id.is_empty() {
             return ApiResult::err(&verr("--event 不能为空"));
@@ -1015,7 +1015,7 @@ impl DingTalkBot {
     ///
     /// 完整翻页后两两比较重叠。返回 `{date, eventCount, conflictCount, hasConflict, conflicts:[{a, b,
     /// overlapStart, overlapEnd}], complete:true}`，a/b 形如 `标题（09:00-10:00）`。
-    pub async fn calendar_smart_conflicts(&self, in_days: Option<i64>) -> ApiResult {
+    pub async fn find_conflicts(&self, in_days: Option<i64>) -> ApiResult {
         let (ds, de) = day_range(in_days.unwrap_or(0));
         let events = match self.cal_range_events(&ds, &de).await {
             Ok(v) => v,
@@ -1060,7 +1060,7 @@ impl DingTalkBot {
     /// 查询指定时间段内所有可用的会议室（dws `calendar +find-room`）。
     ///
     /// `query_available_meeting_room {startTime, endTime}`（毫秒）。返回 `{rooms:[{roomId, name, capacity}]}`。
-    pub async fn calendar_smart_find_room(&self, start: &str, end: &str) -> ApiResult {
+    pub async fn find_available_rooms(&self, start: &str, end: &str) -> ApiResult {
         let s = match parse_millis("start", start) {
             Ok(v) => v,
             Err(e) => return ApiResult::err(&e),
@@ -1108,7 +1108,7 @@ impl DingTalkBot {
     ///
     /// 姓名唯一解析出 userId 后 `query_busy_status {startTime, endTime, userIds:[userId]}`。
     /// 返回 `{who, userId, busy:[{start, end}], free}`。
-    pub async fn calendar_smart_free(&self, who: &str, start: &str, end: &str) -> ApiResult {
+    pub async fn query_busy_by_name(&self, who: &str, start: &str, end: &str) -> ApiResult {
         let user = match resolve_user(self.caller(), who, Need::UserId).await {
             Ok(u) => u,
             Err(e) => return ApiResult::err(&e),
@@ -1137,7 +1137,7 @@ impl DingTalkBot {
     /// 找我某天工作时段内的空闲时间段（dws `calendar +free-slots`），默认今天 09:00-18:00。
     ///
     /// 返回 `{date, window:"09:00-18:00", slotCount, freeSlots:[{start, end, durationMin}], allBusy, complete:true}`。
-    pub async fn calendar_smart_free_slots(&self, o: CalendarSmartFreeSlotsOptions) -> ApiResult {
+    pub async fn find_my_free_slots(&self, o: CalendarSmartFreeSlotsOptions) -> ApiResult {
         let day = midnight(now().date_naive()) + Duration::days(o.in_days.unwrap_or(0));
         let from = o.from.unwrap_or(9);
         let to = o.to.unwrap_or(18);
@@ -1201,7 +1201,7 @@ impl DingTalkBot {
     ///
     /// 解析姓名 → 读 `get_calendar_detail` 确认日程存在 → `add_calendar_participant {eventId, attendeesToAdd}`。
     /// 返回 `{success, eventId, invitedCount, acknowledged:true, verified:false}`。
-    pub async fn calendar_smart_invite(&self, event_id: &str, with: &str) -> ApiResult {
+    pub async fn invite_attendees(&self, event_id: &str, with: &str) -> ApiResult {
         let id = event_id.trim().to_string();
         if id.is_empty() {
             return ApiResult::err(&verr("--event 需要一个有效的日程 eventId"));
@@ -1269,7 +1269,7 @@ impl DingTalkBot {
     /// 查我自己在某时间段的忙闲（dws `calendar +my-free`），默认今天 00:00 到次日 00:00。
     ///
     /// 先 `contact/get_current_user_profile` 取 userId，再 `query_busy_status`。返回 `{userId, busy, free}`。
-    pub async fn calendar_smart_my_free(
+    pub async fn query_my_busy(
         &self,
         start: Option<&str>,
         end: Option<&str>,
@@ -1318,7 +1318,7 @@ impl DingTalkBot {
     ///
     /// 返回 `{event:{title, eventId, start, end, location?}, complete:true}`；没有时
     /// `{event:null, message:"近 7 天无日程", complete:true}`。
-    pub async fn calendar_smart_next_event(&self) -> ApiResult {
+    pub async fn get_next_event(&self) -> ApiResult {
         let n = now();
         let mut p = Map::new();
         p.insert("calendarId".into(), json!("primary"));
@@ -1358,7 +1358,7 @@ impl DingTalkBot {
     ///
     /// 读 `get_calendar_detail` 确认存在 → `update_calendar_event {eventId, startDateTime, endDateTime}` →
     /// 读回校验起止时间。返回 `{success, eventId, verified:true, event}`。
-    pub async fn calendar_smart_reschedule(
+    pub async fn reschedule_event(
         &self,
         event_id: &str,
         start: &str,
@@ -1435,7 +1435,7 @@ impl DingTalkBot {
     ///
     /// `response`：accept / decline / tentative → `respond {eventId, responseStatus: accepted|declined|tentative}`，
     /// 返回服务端原始数据。
-    pub async fn calendar_smart_respond_event(&self, event_id: &str, response: &str) -> ApiResult {
+    pub async fn reply_event_invitation(&self, event_id: &str, response: &str) -> ApiResult {
         let id = event_id.trim().to_string();
         let args = (|| {
             if id.is_empty() {
@@ -1465,7 +1465,7 @@ impl DingTalkBot {
     ///
     /// `list_suggested_event_times {start, end, attendeeUserIds, durationMinutes?}`。
     /// 返回 `{count, suggestions:[{start, end, conflicts?}], complete:true}`。
-    pub async fn calendar_smart_suggest_time(
+    pub async fn suggest_common_times_by_name(
         &self,
         o: CalendarSmartSuggestTimeOptions,
     ) -> ApiResult {
@@ -1510,19 +1510,19 @@ impl DingTalkBot {
     }
 
     /// 列出我今天的日程（dws `calendar +today`）。返回 `{count, events:[{title, eventId, start, end, location?}], complete:true}`。
-    pub async fn calendar_smart_today(&self) -> ApiResult {
+    pub async fn list_today_events(&self) -> ApiResult {
         let (s, e) = day_range(0);
         self.cal_list_projected(s, e).await
     }
 
-    /// 列出我明天的日程（dws `calendar +tomorrow`）。返回同 [`DingTalkBot::calendar_smart_today`]。
-    pub async fn calendar_smart_tomorrow(&self) -> ApiResult {
+    /// 列出我明天的日程（dws `calendar +tomorrow`）。返回同 [`Self::list_today_events`]。
+    pub async fn list_tomorrow_events(&self) -> ApiResult {
         let (s, e) = day_range(1);
         self.cal_list_projected(s, e).await
     }
 
-    /// 列出我本周（周一为周首）的日程（dws `calendar +week`）。返回同 [`DingTalkBot::calendar_smart_today`]。
-    pub async fn calendar_smart_week(&self) -> ApiResult {
+    /// 列出我本周（周一为周首）的日程（dws `calendar +week`）。返回同 [`Self::list_today_events`]。
+    pub async fn list_week_events(&self) -> ApiResult {
         let today = midnight(now().date_naive());
         let offset = today.weekday().num_days_from_monday() as i64;
         let s = today - Duration::days(offset);

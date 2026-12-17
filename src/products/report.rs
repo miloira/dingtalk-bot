@@ -5,13 +5,13 @@
 //! 原子命令及其废弃别名）。两边都有的命令合并成一个方法，按快捷命令的严格校验实现；
 //! 方法注释里标了对应的 dws 命令。
 //!
-//! 写操作走 [`DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
+//! 写操作走 [`crate::DingTalkBot::write`]（受 dry_run 控制、写日志）；读操作不受 dry_run 影响。
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{files, DtResult};
 use crate::products::oa::common::{
     as_int, cst, done, fail, parse_flex_millis, post_write, required, rerr, trim_list, verr,
@@ -32,7 +32,7 @@ const OPEN_LINK_DESC: &str = "点击后打开钉钉客户端的日志详情页�
 /* 选项                                                                */
 /* ------------------------------------------------------------------ */
 
-/// `report_inbox_list` 选项（`report +inbox-list` / `report inbox list`）。
+/// `list_received_reports` 选项（`report +inbox-list` / `report inbox list`）。
 #[derive(Debug, Clone, Default)]
 pub struct ReportInboxListOptions {
     /// 开始时间 ISO-8601（RFC3339，如 `2026-03-10T00:00:00+08:00`），必填
@@ -47,7 +47,7 @@ pub struct ReportInboxListOptions {
     pub sender_user_ids: Vec<String>,
 }
 
-/// `report_outbox_list` 选项（`report +outbox-list` / `report outbox list`）。
+/// `list_sent_reports` 选项（`report +outbox-list` / `report outbox list`）。
 #[derive(Debug, Clone, Default)]
 pub struct ReportOutboxListOptions {
     /// 分页游标（默认 0）
@@ -65,7 +65,7 @@ pub struct ReportOutboxListOptions {
     pub template_name: Option<String>,
 }
 
-/// `report_latest` 选项（`report +report-latest`）。
+/// `get_latest_report` 选项（`report +report-latest`）。
 #[derive(Debug, Clone, Default)]
 pub struct ReportLatestOptions {
     /// 按日志模板名称精确过滤
@@ -75,10 +75,10 @@ pub struct ReportLatestOptions {
     pub end: Option<String>,
 }
 
-/// `report_entry_submit` 选项（`report entry submit` / 废弃别名 `report create`）。
+/// `submit_report` 选项（`report entry submit` / 废弃别名 `report create`）。
 #[derive(Debug, Clone, Default)]
 pub struct ReportSubmitOptions {
-    /// 日志模板 ID（必填，来自 `report_template_list`）
+    /// 日志模板 ID（必填，来自 `list_templates`）
     pub template_id: String,
     /// contents JSON 数组：每项含 key / sort / content / contentType / type
     pub contents: Option<Value>,
@@ -890,7 +890,7 @@ fn attach_url(body: &mut Map<String, Value>, url: &str) {
     }
 }
 
-impl DingTalkBot {
+impl crate::products::ReportApi<'_> {
     /// dws `enrichReportCreateWithDetailURL`：回执里没有 url 时按 reportId 查详情取 `result.url`。
     async fn report_enrich_url(&self, data: Value) -> Value {
         let Value::Object(mut body) = data else {
@@ -933,7 +933,7 @@ impl DingTalkBot {
     ///
     /// 时间必须是 RFC3339，结束晚于开始且跨度 ≤180 天；严格校验 reportId 与分页证据，续页游标必须前进。
     /// 返回 `{count, reports[{reportId, templateName, creatorName, creatorUserId, createTime, modifiedTime}], complete, nextCursor?}`。
-    pub async fn report_inbox_list(&self, o: ReportInboxListOptions) -> ApiResult {
+    pub async fn list_received_reports(&self, o: ReportInboxListOptions) -> ApiResult {
         let (cursor, size) = (o.cursor.unwrap_or(0), o.size.unwrap_or(20));
         let tool = "get_received_report_list";
         let args = (|| {
@@ -971,8 +971,8 @@ impl DingTalkBot {
     /// → `report/get_send_report_list`。
     ///
     /// 不传创建时间时默认“今天 23:59:59（东八区）往前 20 天”；创建 / 修改时间窗都不能超过 20 天，
-    /// 修改时间必须成对提供。返回结构同 [`DingTalkBot::report_inbox_list`]。
-    pub async fn report_outbox_list(&self, o: ReportOutboxListOptions) -> ApiResult {
+    /// 修改时间必须成对提供。返回结构同 [`Self::list_received_reports`]。
+    pub async fn list_sent_reports(&self, o: ReportOutboxListOptions) -> ApiResult {
         let (cursor, size) = (o.cursor.unwrap_or(0), o.size.unwrap_or(20));
         let tool = "get_send_report_list";
         let args = (|| {
@@ -1018,7 +1018,7 @@ impl DingTalkBot {
 
     /// 按名称搜索可用日志模板（dws `report +template-search`）→ `report/get_available_report_templates`，
     /// 本地按名称不区分大小写包含匹配。返回 `{count, templates[{templateId, name, lastModifiedTime}]}`。
-    pub async fn report_template_search(&self, query: &str) -> ApiResult {
+    pub async fn search_templates(&self, query: &str) -> ApiResult {
         let q = query.trim().to_lowercase();
         if q.is_empty() {
             return ApiResult::invalid("--query 不能为空");
@@ -1050,7 +1050,7 @@ impl DingTalkBot {
     /// 遍历 `report/get_send_report_list` 的全部候选（重复 reportId 且 createTime 相同可去重），
     /// 取唯一最大 createTime 的 reportId，再用 `report/get_report_entry_details` 精确读回。
     /// 返回 `{report: {reportId, title, templateName, creatorName, createTime, modifiedTime, fields[]}}`。
-    pub async fn report_latest(&self, o: ReportLatestOptions) -> ApiResult {
+    pub async fn get_latest_report(&self, o: ReportLatestOptions) -> ApiResult {
         const LIST: &str = "get_send_report_list";
         if o.start.is_some() != o.end.is_some() {
             return ApiResult::invalid("--start 与 --end 必须同时提供");
@@ -1188,7 +1188,7 @@ impl DingTalkBot {
     /// 列出我未发送的定时日志（dws `report +scheduled-list` / `report scheduled list`）
     /// → `report/get_scheduled_reports`。success 兼容字符串 "true"，scheduledSendTime（毫秒字符串）投影为整数。
     /// 返回 `{count, reports[{reportId, scheduledSendTime, title, templateId, templateName}], complete, nextCursor?}`。
-    pub async fn report_scheduled_list(&self, cursor: Option<i64>, size: Option<i64>) -> ApiResult {
+    pub async fn list_scheduled_reports(&self, cursor: Option<i64>, size: Option<i64>) -> ApiResult {
         let (cursor, size) = (cursor.unwrap_or(0), size.unwrap_or(20));
         if let Err(e) = validate_page(cursor, size) {
             return ApiResult::err(&e);
@@ -1214,7 +1214,7 @@ impl DingTalkBot {
     ///
     /// 回执必须 `cancelResult` 为 CANCELLED（本次已取消）或 ALREADY_SENT（已不在待发送状态，合法终态），
     /// 且回显的 reportId 与请求一致。返回 `{success, reportId, cancelResult}`。
-    pub async fn report_scheduled_cancel(&self, report_id: &str) -> ApiResult {
+    pub async fn cancel_scheduled_report(&self, report_id: &str) -> ApiResult {
         let id = report_id.trim().to_string();
         let args = required(&id, "report-id").map(|id| json!({ "reportId": id }));
         let r = self
@@ -1229,14 +1229,14 @@ impl DingTalkBot {
     }
 
     /// 获取当前用户可用的日志模板列表（dws `report template list`）→ `report/get_available_report_templates`，原样返回。
-    pub async fn report_template_list(&self) -> ApiResult {
+    pub async fn list_templates(&self) -> ApiResult {
         self.read(P, "get_available_report_templates", json!({}))
             .await
     }
 
     /// 读取单个日志模板的字段定义（dws `report template get` / 废弃别名 `report template detail`）
     /// → `report/get_template_details_by_name`。
-    pub async fn report_template_get(&self, name: &str) -> ApiResult {
+    pub async fn get_template(&self, name: &str) -> ApiResult {
         if name.trim().is_empty() {
             return ApiResult::invalid("--name 不能为空");
         }
@@ -1249,7 +1249,7 @@ impl DingTalkBot {
     }
 
     /// 读取单份日志正文（dws `report entry get` / 废弃别名 `report detail`）→ `report/get_report_entry_details`。
-    pub async fn report_entry_get(&self, report_id: &str) -> ApiResult {
+    pub async fn get_report(&self, report_id: &str) -> ApiResult {
         if report_id.trim().is_empty() {
             return ApiResult::invalid("--report-id 不能为空");
         }
@@ -1262,7 +1262,7 @@ impl DingTalkBot {
     }
 
     /// 读取单份日志的已读统计（dws `report entry stats` / 废弃别名 `report stats`）→ `report/get_report_statistics_by_id`。
-    pub async fn report_entry_stats(&self, report_id: &str) -> ApiResult {
+    pub async fn get_report_stats(&self, report_id: &str) -> ApiResult {
         if report_id.trim().is_empty() {
             return ApiResult::invalid("--report-id 不能为空");
         }
@@ -1280,8 +1280,8 @@ impl DingTalkBot {
     /// 接收人必填。提交成功后若回执没有链接，按 reportId 查详情补 `url` / `dingtalkOpenUrl` /
     /// `dingtalkOpenMarkdownLink` / `dingtalkOpenLink`（查不到时写 `urlLookupError`）。
     /// 定时提交（`scheduled_send_time`）额外要求回执非空、success 为真且带 reportId，否则 `ok=false`
-    /// （请求已到达服务端，效果未知，可用 [`DingTalkBot::report_scheduled_list`] 核对）。
-    pub async fn report_entry_submit(&self, o: ReportSubmitOptions) -> ApiResult {
+    /// （请求已到达服务端，效果未知，可用 [`Self::list_scheduled_reports`] 核对）。
+    pub async fn submit_report(&self, o: ReportSubmitOptions) -> ApiResult {
         let args = self.report_submit_args(&o);
         let scheduled = o
             .scheduled_send_time
@@ -1308,14 +1308,14 @@ impl DingTalkBot {
                 let m = data.as_object().filter(|m| !m.is_empty()).ok_or_else(|| {
                     rerr(
                         "empty_tool_response",
-                        "create_report 对定时创建返回空响应，无法证明已创建（过远的计划时间会被服务端静默拒绝且不创建）；先用 report_scheduled_list 核对",
+                        "create_report 对定时创建返回空响应，无法证明已创建（过远的计划时间会被服务端静默拒绝且不创建）；先用 report().list_scheduled_reports 核对",
                     )
                 })?;
                 require_success_scheduled(&data)?;
                 if report_id_of(m).is_empty() {
                     return Err(rerr(
                         "missing_create_receipt",
-                        "定时创建成功响应缺少稳定 reportId，无法证明已创建；用 report_scheduled_list 核对",
+                        "定时创建成功响应缺少稳定 reportId，无法证明已创建；用 report().list_scheduled_reports 核对",
                     ));
                 }
                 Ok(())
@@ -1340,7 +1340,7 @@ impl DingTalkBot {
         let tpl = o.template_id.trim();
         if tpl.is_empty() {
             return Err(verr(
-                "--template-id 不能为空（用 report_template_list 获取合法 templateId）",
+                "--template-id 不能为空（用 report().list_templates 获取合法 templateId）",
             ));
         }
         let mut contents = match o.contents_file.as_deref().filter(|s| !s.trim().is_empty()) {

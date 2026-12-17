@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 use super::common::*;
 use super::query::unified_data;
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::DtResult;
 
 const MAX_NODES: usize = 100;
@@ -215,10 +215,10 @@ fn check_item(tool: &str, v: &Value) -> DtResult<()> {
     Ok(())
 }
 
-impl DingTalkBot {
+impl crate::products::AitableApi<'_> {
     /// 分页查询记录评论（dws `aitable comment list` → `list_comments`）：`limit` 1-100（默认 50）→ pageSize，
     /// `cursor` → nextToken；返回 `comments` 与 `pagination{endpointExhausted,nextToken}`，comments 为空不代表结束。
-    pub async fn aitable_comment_list(
+    pub async fn list_comments(
         &self,
         base_id: &str,
         table_id: &str,
@@ -294,25 +294,25 @@ impl DingTalkBot {
     }
 
     /// 在记录上创建评论（dws `aitable comment create` → `create_comment`，非幂等；超时先 list 对账）。
-    pub async fn aitable_comment_create(&self, o: AitableCommentWriteOptions) -> ApiResult {
+    pub async fn create_comment(&self, o: AitableCommentWriteOptions) -> ApiResult {
         self.aitable_rec_comment_write("create_comment", None, o)
             .await
     }
 
     /// 回复记录评论（dws `aitable comment reply` → `reply_comment`；comment_key → replyCommentKey）。
-    pub async fn aitable_comment_reply(&self, o: AitableCommentWriteOptions) -> ApiResult {
+    pub async fn reply_comment(&self, o: AitableCommentWriteOptions) -> ApiResult {
         self.aitable_rec_comment_write("reply_comment", Some("replyCommentKey"), o)
             .await
     }
 
     /// 完整替换本人评论正文（dws `aitable comment update` → `update_comment`；content 会移除原 mention 和图片）。
-    pub async fn aitable_comment_update(&self, o: AitableCommentWriteOptions) -> ApiResult {
+    pub async fn update_comment(&self, o: AitableCommentWriteOptions) -> ApiResult {
         self.aitable_rec_comment_write("update_comment", Some("commentKey"), o)
             .await
     }
 
     /// 删除本人评论（dws `aitable comment delete` → `delete_comment`，不可恢复）。
-    pub async fn aitable_comment_delete(
+    pub async fn delete_comment(
         &self,
         base_id: &str,
         table_id: &str,

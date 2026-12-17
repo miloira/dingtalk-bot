@@ -11,7 +11,7 @@
 use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone};
 use serde_json::{json, Map, Value};
 
-use crate::bot::{ApiResult, DingTalkBot, WriteMeta};
+use crate::bot::{ApiResult, WriteMeta};
 use crate::dingtalk::{DtError, DtResult};
 use crate::products::oa::common::{cst, done, fail, rerr, verr};
 
@@ -420,7 +420,7 @@ fn submission_list(v: Option<&Value>) -> DtResult<Vec<Obj>> {
 const SUBMISSION_READ_PAGE_SIZE: i64 = 100;
 const SUBMISSION_MAX_PAGES: i64 = 20;
 
-impl DingTalkBot {
+impl crate::products::AgoalApi<'_> {
     async fn agoal_call(&self, tool: &str, args: Value) -> DtResult<Value> {
         self.caller().call(P, tool, args).await
     }
@@ -460,7 +460,7 @@ impl DingTalkBot {
     /// 查询周月报规则提交统计（dws `agoal +report-statistics-list`）。
     ///
     /// `keyword` 为 `Some` 时原样传（空串也传）。返回 `{count, statistics}`，每项必须有 `templateId`。
-    pub async fn agoal_report_statistics(&self, keyword: Option<&str>) -> ApiResult {
+    pub async fn get_report_statistics(&self, keyword: Option<&str>) -> ApiResult {
         let tool = "list_report_statistics";
         let mut a = Obj::new();
         if let Some(k) = keyword {
@@ -482,7 +482,7 @@ impl DingTalkBot {
     /// 分页查询 Agoal 目标模板（dws `agoal +obj-template-list`）。
     ///
     /// 返回 `{count, templates, page, pageSize, totalCount}`；服务端分页回显必须与请求一致。
-    pub async fn agoal_obj_templates(&self, o: AgoalObjTemplateListOptions) -> ApiResult {
+    pub async fn list_obj_templates(&self, o: AgoalObjTemplateListOptions) -> ApiResult {
         let tool = "list_obj_template";
         let page = o.page.unwrap_or(1);
         let size = o.page_size.unwrap_or(20);
@@ -518,7 +518,7 @@ impl DingTalkBot {
     /// 查询经营合约字段配置（dws `agoal +contract-fields`）。
     ///
     /// `keyword` 在本地对 `id/code/title/category/type` 做大小写不敏感筛选。返回 `{count, fields}`。
-    pub async fn agoal_contract_fields(&self, keyword: Option<&str>) -> ApiResult {
+    pub async fn list_contract_fields(&self, keyword: Option<&str>) -> ApiResult {
         let tool = "list_op_contract_fields";
         let r = async {
             let raw = self.agoal_call(tool, json!({})).await?;
@@ -541,7 +541,7 @@ impl DingTalkBot {
     /// 查询用户 Agoal 规则周期（dws `agoal +user-rules`）。
     ///
     /// `user_id` 为 `Some` 时传 `dingUserId`（省略查本人）；`rule_id` 在本地精确筛选。返回 `{count, rules}`。
-    pub async fn agoal_user_rules(
+    pub async fn list_user_rules(
         &self,
         user_id: Option<&str>,
         rule_id: Option<&str>,
@@ -579,7 +579,7 @@ impl DingTalkBot {
     /// 不带 `keyword` 时读请求页；带 `keyword` 时（服务端忽略该参数）以 100 条/页、最多 20 页
     /// 全量遍历（校验 totalCount 不变、无重复、不空转），按 `user.name` 本地筛选后再按 page/pageSize 切片。
     /// 返回 `{count, submissions, page, pageSize, totalCount}`，人员只投影 `dingUserId/id/name/workNo`。
-    pub async fn agoal_report_submit_detail(&self, o: AgoalSubmitDetailOptions) -> ApiResult {
+    pub async fn get_report_submit_detail(&self, o: AgoalSubmitDetailOptions) -> ApiResult {
         let tool = "get_submit_detail";
         match self.agoal_submit_inner(o).await {
             Ok(d) => done(P, tool, d),
@@ -694,7 +694,7 @@ impl DingTalkBot {
     /* ---------------- 原子命令（dws agoal <组> <命令>） ---------------- */
 
     /// 获取战略解码列表（dws `agoal strategy list`）。`scope_type`：`DEPT` | `PERSONAL`。
-    pub async fn agoal_strategy_list(
+    pub async fn list_strategies(
         &self,
         scope_type: &str,
         scope_id: &str,
@@ -711,7 +711,7 @@ impl DingTalkBot {
     }
 
     /// 获取战略解码详情（dws `agoal strategy detail`）。
-    pub async fn agoal_strategy_detail(
+    pub async fn get_strategy(
         &self,
         profile_id: &str,
         request_id: Option<&str>,
@@ -727,7 +727,7 @@ impl DingTalkBot {
     }
 
     /// 更新战略解码（dws `agoal strategy update`，覆盖写）。`content` 为实体 JSON 数组。
-    pub async fn agoal_strategy_update(
+    pub async fn update_strategy(
         &self,
         profile_id: &str,
         content: &str,
@@ -747,7 +747,7 @@ impl DingTalkBot {
     }
 
     /// 获取经营合约列表（dws `agoal contract list`）。`scope_type`：`DEPT` | `PERSONAL`。
-    pub async fn agoal_contract_list(
+    pub async fn list_contracts(
         &self,
         scope_type: &str,
         scope_id: &str,
@@ -764,14 +764,14 @@ impl DingTalkBot {
     }
 
     /// 获取经营合约字段列表（dws `agoal contract fields`，原子命令，结果透传）。
-    pub async fn agoal_contract_fields_atomic(&self, request_id: Option<&str>) -> ApiResult {
+    pub async fn list_contract_fields_atomic(&self, request_id: Option<&str>) -> ApiResult {
         let mut a = Obj::new();
         put_opt(&mut a, "requestId", &request_id.map(String::from));
         self.agoal_leaf_read("list_op_contract_fields", Ok(a)).await
     }
 
     /// 获取经营合约详情（dws `agoal contract detail`）。
-    pub async fn agoal_contract_detail(
+    pub async fn get_contract(
         &self,
         contract_id: &str,
         request_id: Option<&str>,
@@ -786,7 +786,7 @@ impl DingTalkBot {
     }
 
     /// 更新经营合约（dws `agoal contract update`，覆盖写）。
-    pub async fn agoal_contract_update(&self, o: AgoalContractUpdateOptions) -> ApiResult {
+    pub async fn update_contract(&self, o: AgoalContractUpdateOptions) -> ApiResult {
         let args = (|| {
             let id = req(&o.contract_id, "contract-id")?;
             let dims = json_array("dimensions", &req(&o.dimensions, "dimensions")?)?;
@@ -803,7 +803,7 @@ impl DingTalkBot {
     }
 
     /// 获取计分卡详情（dws `agoal scorecard detail`）。`selected_time` 为 ISO-8601，转毫秒。
-    pub async fn agoal_scorecard_detail(
+    pub async fn get_scorecard(
         &self,
         selected_time: &str,
         dept_id: &str,
@@ -825,7 +825,7 @@ impl DingTalkBot {
     }
 
     /// 获取计分卡实体详情（dws `agoal scorecard entity-detail`）。
-    pub async fn agoal_scorecard_entity_detail(
+    pub async fn get_scorecard_entity(
         &self,
         sc_id: &str,
         entity_id: &str,
@@ -843,7 +843,7 @@ impl DingTalkBot {
     }
 
     /// 更新计分卡（dws `agoal scorecard update`）。
-    pub async fn agoal_scorecard_update(&self, o: AgoalScorecardUpdateOptions) -> ApiResult {
+    pub async fn update_scorecard(&self, o: AgoalScorecardUpdateOptions) -> ApiResult {
         let args = (|| {
             let dept = req(&o.dept_id, "dept-id")?;
             let t = req(&o.selected_time, "selected-time")?;
@@ -866,7 +866,7 @@ impl DingTalkBot {
     }
 
     /// 搜索计分卡指标与关键事项（dws `agoal scorecard search-entities`）。`keyword` 必填。
-    pub async fn agoal_scorecard_search_entities(&self, o: AgoalPageOptions) -> ApiResult {
+    pub async fn search_scorecard_entities(&self, o: AgoalPageOptions) -> ApiResult {
         let args = (|| {
             let mut a = Obj::new();
             a.insert(
@@ -883,7 +883,7 @@ impl DingTalkBot {
     }
 
     /// 获取用户的规则周期列表（dws `agoal user rules`，原子命令，结果透传）。
-    pub async fn agoal_user_rules_atomic(
+    pub async fn list_user_rules_atomic(
         &self,
         user_id: Option<&str>,
         request_id: Option<&str>,
@@ -895,7 +895,7 @@ impl DingTalkBot {
     }
 
     /// 查询用户目标列表（dws `agoal user objectives`）。`period_ids` 为逗号分隔或 JSON 数组。
-    pub async fn agoal_user_objectives(
+    pub async fn list_user_objectives(
         &self,
         user_id: &str,
         rule_id: &str,
@@ -917,7 +917,7 @@ impl DingTalkBot {
     }
 
     /// 获取周月报数据跟催列表（dws `agoal report list-statistics`，原子命令，结果透传）。
-    pub async fn agoal_report_statistics_atomic(&self, o: AgoalPageOptions) -> ApiResult {
+    pub async fn get_report_statistics_atomic(&self, o: AgoalPageOptions) -> ApiResult {
         let mut a = Obj::new();
         put_opt(&mut a, "requestId", &o.request_id);
         put_opt(&mut a, "keyword", &o.keyword);
@@ -925,7 +925,7 @@ impl DingTalkBot {
     }
 
     /// 获取周月报规则提交详情（dws `agoal report submit-detail`，原子命令，结果透传）。
-    pub async fn agoal_report_submit_detail_atomic(
+    pub async fn get_report_submit_detail_atomic(
         &self,
         o: AgoalSubmitDetailAtomicOptions,
     ) -> ApiResult {
@@ -954,7 +954,7 @@ impl DingTalkBot {
     }
 
     /// 获取目标模板列表（dws `agoal obj-template list`，原子命令，结果透传）。
-    pub async fn agoal_obj_templates_atomic(&self, o: AgoalPageOptions) -> ApiResult {
+    pub async fn list_obj_templates_atomic(&self, o: AgoalPageOptions) -> ApiResult {
         let mut a = Obj::new();
         put_opt(&mut a, "requestId", &o.request_id);
         put_nonzero(&mut a, "page", o.page);
@@ -965,7 +965,7 @@ impl DingTalkBot {
 
     /// 新增或更新目标模板（dws `agoal obj-template create-or-update`，覆盖写）。
     /// `dimensions` 作为 JSON 字符串原样传。
-    pub async fn agoal_obj_template_upsert(&self, o: AgoalObjTemplateUpsertOptions) -> ApiResult {
+    pub async fn upsert_obj_template(&self, o: AgoalObjTemplateUpsertOptions) -> ApiResult {
         let args = (|| {
             let dims = req(&o.dimensions, "dimensions")?;
             let mut a = Obj::new();
